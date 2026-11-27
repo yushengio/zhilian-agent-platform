@@ -57,10 +57,7 @@ class CaptchaService:
     async def verify_captcha(self, captcha: CaptchaVerifyRequest) -> bool:
         # 1. 从 Redis 获取验证码
         key = f"{self.CAPTCHA_KEY_PREFIX}{captcha.key}"
-        # 2. 从redis获取数据
-        stored_code = await self.redis.get(key)
-        print(f"stored_code: {stored_code}")
-        print(f"captcha.code: {captcha.code}")
+        stored_code = await self.redis.getdel(key)
 
         if not stored_code:
             raise BizException(code = 10001,message="验证码不存在或已过期")
@@ -68,6 +65,4 @@ class CaptchaService:
         if stored_code.lower() != captcha.code.lower():
             raise BizException(code = 10002,message="验证码错误")
         
-        # 3. 删除已验证的验证码
-        await self.redis.delete(key)
         return True

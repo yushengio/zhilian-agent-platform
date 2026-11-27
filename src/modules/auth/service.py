@@ -20,34 +20,27 @@ class AuthService:
         self.user_repo = UserRepository(db)
     
     async def login(self, data: LoginRequest) -> TokenResponse:
-        # 1. 校验验证码
-        captcha_verify_req = CaptchaVerifyRequest(
-            key=data.captcha_key,
-            code=data.captcha_code,
-        )
-        await self.captcha_svc.verify_captcha(captcha_verify_req)
-        
-        # 2. 走到这里说明校验通过。 查询用户信息
-        user = await self.user_repo.get_by_username(data.username)
-        if not user:
-            raise BizException(code=10002, message="用户不存在")
-        
-        if not user.is_active:
-            raise BizException(code=10004, message="用户已被禁用")
+        try:
+            captcha_verify_req = CaptchaVerifyRequest(
+                key=data.captcha_key,
+                code=data.captcha_code,
+            )
+            await self.captcha_svc.verify_captcha(captcha_verify_req)
 
-        # 3. 校验密码.
-        if not verify_password(data.password, user.hashed_password):
-            raise BizException(code=10003, message="密码错误")
-        # 5. 更新最后一次登录时间
-        user.last_login = datetime.now()
-        await self.user_repo.update(user)
+            user = await self.user_repo.get_by_username(data.username)
+            if not user:
+                raise BizException(code=10002, message="用户不存在")
+            if not user.is_active:
+                raise BizException(code=10004, message="用户已被禁用")
+            if not verify_password(data.password, user.hashed_password):
+                raise BizException(code=10003, message="密码错误")
 
-        # 4. 生成token: 强制必须 sub 是str
-        payload = {"sub": str(user.id), "username": user.username, "email": user.email}
-
-        token = encode_jwt(payload)
-        logger.info(f"生成token: {token}")
-
-
-
-        return TokenResponse(access_token=token)
+            user.last_login = datetime.now()
+            await self.user_repo.update(user)
+            payload = {"sub": str(user.id), "username": user.username, "email": user.email}
+            token = encode_jwt(payload)
+            logger.info(f"用户登录成功: username={data.username}")
+            return TokenResponse(access_token=token)
+        except BizException:
+            logger.warning(f"用户登录失败: username={data.username}")
+            raise

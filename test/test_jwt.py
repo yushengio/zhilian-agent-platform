@@ -1,27 +1,30 @@
-from src.utils.jwt_utils import encode_jwt, verify_jwt
+from datetime import datetime, timedelta, timezone
 
+import jwt
 import pytest
+
+from src.core.config import get_settings
+from src.utils.jwt_utils import ALGORITHM, encode_jwt, verify_jwt
 
 
 def test_encode_jwt():
-    payload = {"id": 123, "username": "leifengyang"}
-    token = encode_jwt(payload)
-    print(f"token: {token}")
-    assert token is not None
+    token = encode_jwt({"sub": "123", "username": "test-user"})
+    assert token
+
 
 def test_verify_jwt():
-    payload = {"sub": "123", "username": "leifengyang"}
-    token = encode_jwt(payload)
-    payload2 = verify_jwt(token)
-    print(f"payload: {payload2}")
-    assert payload2 is not None
-    assert payload2["sub"] == "123"
-    assert payload2["username"] == "leifengyang"
-
-def test_my_token():
-    token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjIsInVzZXJuYW1lIjoibGVpZmVuZ3lhbmciLCJlbWFpbCI6ImxmeUBleGFtcGxlLmNvbSIsImV4cCI6MTc3Mzc1NDkyNiwiaWF0IjoxNzczNzUzMTI2fQ.h4haBMTRcL7TntSMNOjGSaMy_sL8ugPmxk3DJYiGlrw"
+    token = encode_jwt({"sub": "123", "username": "test-user"})
     payload = verify_jwt(token)
-    print(f"payload: {payload}")
-    assert payload is not None
-    assert payload["sub"] == 2
+    assert jwt.decode(token, get_settings().JWT_SECRET_KEY, algorithms=[ALGORITHM])["sub"] == "123"
+    assert payload["sub"] == "123"
+    assert payload["username"] == "test-user"
 
+
+def test_verify_jwt_rejects_expired_token():
+    token = jwt.encode(
+        {"sub": "123", "exp": datetime.now(timezone.utc) - timedelta(minutes=1)},
+        get_settings().JWT_SECRET_KEY,
+        algorithm=ALGORITHM,
+    )
+    with pytest.raises(Exception):
+        verify_jwt(token)

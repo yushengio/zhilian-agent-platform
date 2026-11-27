@@ -1,41 +1,36 @@
-# test_file_uploader.py MinIO Python SDK example
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pytest
 from minio import Minio
-from minio.error import S3Error
+
+from src.core.config import get_settings
 
 
 def test_upload():
-    upload()
-
-def upload():
-    # Create a client with the MinIO server playground, its access key
-    # and secret key.
-    client = Minio("localhost:9000",
-        access_key="NpYsrLCtTyTm6AAT8XYF",
-        secret_key="dFJLaq4pw4IYDMxEwtleSiqrtjRBDOykFmVqzIvN",
-        secure=False,
+    settings = get_settings()
+    client = Minio(
+        settings.MINIO_ENDPOINT,
+        access_key=settings.MINIO_ACCESS_KEY,
+        secret_key=settings.MINIO_SECRET_KEY,
+        secure=settings.MINIO_SECURE,
     )
-
-    # The file to upload, change this path if needed
-    source_file = "C:\\Users\\53409\\Desktop\\aaa.png"
-
-    # The destination bucket and filename on the MinIO server
-    bucket_name = "python-test-bucket"
-    destination_file = "aaa-test.png"
-
-    # Make the bucket if it doesn't exist.
-    found = client.bucket_exists(bucket_name)
-    if not found:
-        client.make_bucket(bucket_name)
-        print("Created bucket", bucket_name)
-    else:
-        print("Bucket", bucket_name, "already exists")
-
-    # Upload the file, renaming it in the process
-    client.fput_object(
-        bucket_name, destination_file, source_file,
-    )
-    print(
-        source_file, "successfully uploaded as object",
-        destination_file, "to bucket", bucket_name,
-    )
-
+    bucket_name = "knowledge-docs-test"
+    object_name = "pytest-upload.txt"
+    try:
+        exists = client.bucket_exists(bucket_name)
+    except Exception as exc:
+        pytest.skip(f"MinIO 不可用: {type(exc).__name__}")
+    try:
+        if not exists:
+            client.make_bucket(bucket_name)
+        with TemporaryDirectory() as temporary_directory:
+            source_path = Path(temporary_directory) / "upload.txt"
+            source_path.write_bytes(b"chenguang test upload")
+            client.fput_object(bucket_name, object_name, str(source_path))
+        assert client.stat_object(bucket_name, object_name).size > 0
+    finally:
+        try:
+            client.remove_object(bucket_name, object_name)
+        except Exception:
+            pass

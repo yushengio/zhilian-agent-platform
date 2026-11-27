@@ -6,7 +6,7 @@ settings = get_settings()
 # 1. 创建引擎(连接池)
 engine = create_async_engine(
     settings.DATABASE_URL,
-    echo=settings.APP_DEBUG, # 调试模式下，会打印出所有的 SQL 语句
+    echo=False, # SQL 可能包含密码哈希等敏感数据，不写入日志
     pool_size=10, # 连接池大小
     max_overflow=20, # 超过连接池大小后，最多可以创建的连接数
     pool_timeout=30, # 连接池获取连接的超时时间，单位秒

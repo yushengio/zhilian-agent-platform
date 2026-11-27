@@ -29,6 +29,8 @@ from contextlib import asynccontextmanager
 async def lifespan(app: FastAPI):
     setup_logger() # 配置日志组件
     settings = get_settings()
+    if len(settings.JWT_SECRET_KEY) < 32:
+        raise RuntimeError("JWT_SECRET_KEY 未配置或长度不足 32 个字符")
     logger.info(f"{settings.APP_NAME} 启动.. | 使用环境： {settings.APP_ENV}")
     # 应用启动时执行
     # 确保 MinIO 桶的存在

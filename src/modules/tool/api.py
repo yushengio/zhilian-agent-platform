@@ -1,3 +1,4 @@
+from src.core.deps import require_permission
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.infra.database import get_db
@@ -16,7 +17,7 @@ def get_tool_service(db: AsyncSession = Depends(get_db)) -> ToolService:
     return ToolService(db)
 
 
-@router.post("", response_model=ResponseSchema[ToolRead], summary="注册工具")
+@router.post("", response_model=ResponseSchema[ToolRead], summary="注册工具", dependencies=[Depends(require_permission("tool:create"))])
 async def create_tool(
     data: ToolCreate,
     svc: ToolService = Depends(get_tool_service),
@@ -25,7 +26,7 @@ async def create_tool(
     return ResponseSchema(data=result)
 
 
-@router.get("", response_model=ResponseSchema[PageResult[ToolRead]], summary="工具列表")
+@router.get("", response_model=ResponseSchema[PageResult[ToolRead]], summary="工具列表", dependencies=[Depends(require_permission("tool:read"))])
 async def list_tools(
     params: PageParams = Depends(),
     svc: ToolService = Depends(get_tool_service),
@@ -34,7 +35,7 @@ async def list_tools(
     return ResponseSchema(data=page_result)
 
 
-@router.get("/{tool_id}", response_model=ResponseSchema[ToolRead], summary="工具详情")
+@router.get("/{tool_id}", response_model=ResponseSchema[ToolRead], summary="工具详情", dependencies=[Depends(require_permission("tool:read"))])
 async def get_tool(
     tool_id: int,
     svc: ToolService = Depends(get_tool_service),
@@ -43,7 +44,7 @@ async def get_tool(
     return ResponseSchema(data=result)
 
 
-@router.put("/{tool_id}", response_model=ResponseSchema[ToolRead], summary="更新工具")
+@router.put("/{tool_id}", response_model=ResponseSchema[ToolRead], summary="更新工具", dependencies=[Depends(require_permission("tool:update"))])
 async def update_tool(
     tool_id: int, data: ToolUpdate,
     svc: ToolService = Depends(get_tool_service),
@@ -52,7 +53,7 @@ async def update_tool(
     return ResponseSchema(data=result)
 
 
-@router.delete("/{tool_id}", response_model=ResponseSchema, summary="删除工具")
+@router.delete("/{tool_id}", response_model=ResponseSchema, summary="删除工具", dependencies=[Depends(require_permission("tool:delete"))])
 async def delete_tool(
     tool_id: int,
     svc: ToolService = Depends(get_tool_service),
@@ -61,7 +62,7 @@ async def delete_tool(
     return ResponseSchema(message="删除成功")
 
 
-@router.post("/{tool_id}/enable", response_model=ResponseSchema[ToolRead], summary="启用工具")
+@router.post("/{tool_id}/enable", response_model=ResponseSchema[ToolRead], summary="启用工具", dependencies=[Depends(require_permission("tool:toggle"))])
 async def enable_tool(
     tool_id: int,
     svc: ToolService = Depends(get_tool_service),
@@ -70,7 +71,7 @@ async def enable_tool(
     return ResponseSchema(data=result)
 
 
-@router.post("/{tool_id}/disable", response_model=ResponseSchema[ToolRead], summary="禁用工具")
+@router.post("/{tool_id}/disable", response_model=ResponseSchema[ToolRead], summary="禁用工具", dependencies=[Depends(require_permission("tool:toggle"))])
 async def disable_tool(
     tool_id: int,
     svc: ToolService = Depends(get_tool_service),
@@ -79,7 +80,7 @@ async def disable_tool(
     return ResponseSchema(data=result)
 
 
-@router.post("/{tool_id}/test", response_model=ResponseSchema[ToolTestResponse], summary="测试工具")
+@router.post("/{tool_id}/test", response_model=ResponseSchema[ToolTestResponse], summary="测试工具", dependencies=[Depends(require_permission("tool:test"))])
 async def test_tool(
     tool_id: int, data: ToolTestRequest,
     svc: ToolService = Depends(get_tool_service),
