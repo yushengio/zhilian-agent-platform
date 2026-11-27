@@ -11,6 +11,13 @@ export interface ProviderRead {
   model_count: number;
 }
 
+export interface ProviderTestResult {
+  success: boolean;
+  message: string;
+  latency_ms: number;
+  models?: string[];
+}
+
 export interface ModelRead {
   id: number;
   name: string;
@@ -56,7 +63,7 @@ export const apiModelService = {
     return apiClient.delete(`/providers/${id}`);
   },
 
-  async testProviderConnection(id: number): Promise<Record<string, any>> {
+  async testProviderConnection(id: number): Promise<ProviderTestResult> {
     return apiClient.post(`/providers/${id}/test`);
   },
 

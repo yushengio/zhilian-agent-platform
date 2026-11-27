@@ -1,4 +1,4 @@
-import type { ProviderRead, ModelRead, PageResult } from '../api/model';
+import type { ProviderRead, ProviderTestResult, ModelRead, PageResult } from '../api/model';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -65,10 +65,10 @@ export const mockModelService = {
     if (idx !== -1) mockProviders.splice(idx, 1);
   },
 
-  async testProviderConnection(id: number): Promise<Record<string, any>> {
+  async testProviderConnection(id: number): Promise<ProviderTestResult> {
     await delay(1000);
-    void id;
-    return { success: true, message: '连接成功', latency_ms: 120 };
+    const provider = mockProviders.find((item) => item.id === id);
+    return { success: true, message: '连接成功', latency_ms: 120, models: mockModels.filter((model) => model.provider_id === provider?.id).map((model) => model.model_id).slice(0, 20) };
   },
 
   async getModels(params?: { provider_id?: number; page?: number; page_size?: number; keyword?: string }): Promise<PageResult<ModelRead>> {

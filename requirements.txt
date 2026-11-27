@@ -61,3 +61,4 @@ watchfiles==1.1.1
 websockets==16.0
 win32_setctime==1.2.0
 minio==7.2.20
+openai==3.60.0

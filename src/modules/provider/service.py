@@ -1,3 +1,6 @@
+import time
+
+import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.exceptions import BizException
 from src.core.base_schema import PageResult
@@ -93,19 +96,41 @@ class ProviderService:
         await self.repo.delete_by_id(provider_id)
 
     async def test_connection(self, provider_id: int) -> dict:
-        """测试供应商连接"""
+        """请求 OpenAI 兼容的 models 接口验证供应商连通性。"""
         provider = await self._get_provider_entity(provider_id)
-
-        # TODO: 实际实现时，根据 provider.type 调用对应的 SDK 测试连接
-        # 这里先返回模拟结果，后续可替换为真实逻辑
+        started = time.perf_counter()
+        headers = {}
+        api_key = await self.get_api_key(provider_id)
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
         try:
-            # 示例：检查 endpoint 是否可达
-            # async with httpx.AsyncClient() as client:
-            #     resp = await client.get(provider.endpoint, timeout=10)
+            async with httpx.AsyncClient(timeout=10) as client:
+                response = await client.get(f"{provider.endpoint.rstrip('/')}/models", headers=headers)
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            if response.status_code >= 400:
+                if response.status_code in (401, 403):
+                    message = "供应商认证失败，请检查 API Key"
+                elif response.status_code == 429:
+                    message = "供应商限流或额度不足"
+                else:
+                    message = f"供应商返回 HTTP {response.status_code}"
+                provider.status = "error"
+                await self.repo.update(provider)
+                return {"success": False, "message": message, "latency_ms": latency_ms}
+            payload = response.json()
+            models = [item["id"] for item in payload.get("data", []) if isinstance(item, dict) and isinstance(item.get("id"), str)][:20]
             provider.status = "connected"
             await self.repo.update(provider)
-            return {"success": True, "message": "连接成功", "latency_ms": 128}
-        except Exception as e:
+            return {"success": True, "message": "连接成功", "latency_ms": latency_ms, "models": models}
+        except httpx.TimeoutException:
             provider.status = "error"
             await self.repo.update(provider)
-            return {"success": False, "message": f"连接失败: {str(e)}"}
+            return {"success": False, "message": "连接供应商超时", "latency_ms": int((time.perf_counter() - started) * 1000)}
+        except httpx.HTTPError:
+            provider.status = "error"
+            await self.repo.update(provider)
+            return {"success": False, "message": "无法连接供应商地址", "latency_ms": int((time.perf_counter() - started) * 1000)}
+        except (ValueError, TypeError):
+            provider.status = "error"
+            await self.repo.update(provider)
+            return {"success": False, "message": "供应商响应格式无效", "latency_ms": int((time.perf_counter() - started) * 1000)}

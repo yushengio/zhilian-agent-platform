@@ -19,8 +19,10 @@ from src.modules.prompt.api import router as prompt_router
 from src.modules.knowledge.api import router as knowledge_router
 from src.modules.tool.api import router as tool_router
 from src.modules.agent.api import router as agent_router
+from src.modules.chat.api import router as chat_router
 from loguru import logger
 
+_FERNET_KEY_COMMAND = 'python -c "from cryptography.fernet import Fernet; print' + '(Fernet.generate_key().decode())"'
 
 
 # 使用上下文管理器感知项目的生命周期
@@ -33,11 +35,11 @@ async def lifespan(app: FastAPI):
     if len(settings.JWT_SECRET_KEY) < 32:
         raise RuntimeError("JWT_SECRET_KEY 未配置或长度不足 32 个字符")
     if not settings.ENCRYPTION_KEY:
-        raise RuntimeError('ENCRYPTION_KEY 未配置，请运行 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` 生成')
+        raise RuntimeError(f"ENCRYPTION_KEY 未配置，请运行 `{_FERNET_KEY_COMMAND}` 生成")
     try:
         Fernet(settings.ENCRYPTION_KEY.encode("utf-8"))
     except (ValueError, TypeError) as exc:
-        raise RuntimeError('ENCRYPTION_KEY 无效，请运行 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` 生成') from exc
+        raise RuntimeError(f"ENCRYPTION_KEY 无效，请运行 `{_FERNET_KEY_COMMAND}` 生成") from exc
     logger.info(f"{settings.APP_NAME} 启动.. | 使用环境： {settings.APP_ENV}")
     # 应用启动时执行
     # 确保 MinIO 桶的存在
@@ -92,6 +94,7 @@ def create_app() -> FastAPI:
     app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(tool_router, prefix="/api/v1")
     app.include_router(agent_router, prefix="/api/v1")
+    app.include_router(chat_router, prefix="/api/v1")
 
     return app
 

@@ -5,6 +5,7 @@ os.environ["REDIS_DB"] = "15"
 os.environ["JWT_SECRET_KEY"] = "test-jwt-secret-key-0123456789abcdef0123456789abcdef0123456789abcd"
 os.environ["ADMIN_PASSWORD"] = "test-admin-password"
 os.environ["ENCRYPTION_KEY"] = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
+os.environ["DEEPSEEK_API_KEY"] = "test-deepseek-api-key"
 os.environ["APP_DEBUG"] = "false"
 
 import pytest_asyncio
@@ -26,6 +27,7 @@ import src.modules.prompt.model
 import src.modules.knowledge.model
 import src.modules.tool.model
 import src.modules.agent.model
+import src.modules.usage.model
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)

@@ -6,6 +6,7 @@ PERMISSIONS = [
     ("permission:read", "查看权限"), ("permission:create", "创建权限"), ("permission:update", "更新权限"), ("permission:delete", "删除权限"),
     ("provider:read", "查看供应商"), ("provider:create", "创建供应商"), ("provider:update", "更新供应商"), ("provider:delete", "删除供应商"), ("provider:test", "测试供应商"),
     ("model:read", "查看模型"), ("model:create", "创建模型"), ("model:update", "更新模型"), ("model:delete", "删除模型"),
+    ("model:test", "测试模型"),
     ("prompt:read", "查看提示词"), ("prompt:create", "创建提示词"), ("prompt:update", "更新提示词"), ("prompt:delete", "删除提示词"), ("prompt:publish", "发布提示词"), ("prompt:rollback", "回滚提示词"),
     ("knowledge:read", "查看知识库"), ("knowledge:create", "创建知识库"), ("knowledge:update", "更新知识库"), ("knowledge:delete", "删除知识库"),
     ("tool:read", "查看工具"), ("tool:create", "创建工具"), ("tool:update", "更新工具"), ("tool:delete", "删除工具"), ("tool:toggle", "启用或禁用工具"), ("tool:test", "测试工具"),

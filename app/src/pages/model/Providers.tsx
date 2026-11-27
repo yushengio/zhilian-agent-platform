@@ -13,7 +13,7 @@ import Pagination from '@/components/Pagination';
 
 const PAGE_SIZE = 5;
 
-const PROVIDER_TYPES = ['openai', 'anthropic', 'aliyun', 'azure', 'local', 'custom'];
+const PROVIDER_TYPES = ['openai', 'deepseek', 'anthropic', 'aliyun', 'azure', 'local', 'custom'];
 
 export default function ModelProviders() {
   const [providers, setProviders] = useState<ProviderRead[]>([]);
@@ -25,6 +25,7 @@ export default function ModelProviders() {
   const [formOpen, setFormOpen] = useState(false);
   const [editingProvider, setEditingProvider] = useState<ProviderRead | null>(null);
   const [testingId, setTestingId] = useState<number | null>(null);
+  const [testResult, setTestResult] = useState<{ providerId: number; success: boolean; message: string; latency_ms: number; models?: string[] } | null>(null);
   const [form, setForm] = useState({ name: '', type: 'openai', endpoint: '', api_key: '', description: '' });
   const [apiKeyVisible, setApiKeyVisible] = useState(false);
 
@@ -82,10 +83,11 @@ export default function ModelProviders() {
   const handleTest = async (id: number) => {
     setTestingId(id);
     try {
-      await modelService.testProviderConnection(id);
-      alert('连接测试成功');
+      const result = await modelService.testProviderConnection(id);
+      setTestResult({ providerId: id, ...result });
+      await loadProviders();
     } catch (error) {
-      alert('连接测试失败');
+      setTestResult({ providerId: id, success: false, message: error instanceof Error ? error.message : '连接测试失败', latency_ms: 0 });
     } finally {
       setTestingId(null);
     }
@@ -158,6 +160,19 @@ export default function ModelProviders() {
           <Pagination page={page} total={total} pageSize={PAGE_SIZE} onChange={setPage} />
         </CardContent>
       </Card>
+
+      {testResult && (
+        <Card>
+          <CardHeader><CardTitle className="text-base">连接测试结果</CardTitle></CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <p className={testResult.success ? 'text-green-600' : 'text-destructive'}>{testResult.message}</p>
+            <p>实测延迟：{testResult.latency_ms} ms</p>
+            {testResult.success && testResult.models && (
+              <p>可用模型：{testResult.models.length ? testResult.models.join('、') : '接口未返回模型列表'}</p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {formOpen && (
         <Card>
