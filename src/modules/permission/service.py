@@ -1,4 +1,5 @@
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from src.modules.permission.schema import PermissionUpdate
 from src.core.exceptions import ERR_PERM_NOT_FOUND, ERR_PERM_NOT_FOUND_MSG
@@ -33,9 +34,7 @@ class PermissionService:
         return perm
 
     async def list_permissions(self) -> list[Permission]:
-        # 调用 repo.get_all()
-        perms = await self.repo.get_all()
-        return perms
+        return list((await self.repo.db.scalars(select(Permission).order_by(Permission.id))).all())
 
 
     async def update_permission(self, permission_id: int, data: PermissionUpdate) -> Permission:

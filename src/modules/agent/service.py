@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.exceptions import BizException
 from src.core.base_schema import PageResult
@@ -7,8 +7,13 @@ from src.modules.agent.model import Agent, AgentVersion
 from src.modules.agent.repository import AgentRepository, AgentVersionRepository
 from src.modules.agent.schema import (
     AgentCreate, AgentUpdate, AgentRead,
-    AgentVersionRead, PublishRequest, RollbackRequest,
+    AgentConfigSchema, AgentVersionRead, PublishRequest, RollbackRequest,
 )
+from src.modules.knowledge.model import KnowledgeBase
+from src.modules.tool.model import Tool
+from src.modules.prompt.model import Prompt
+from src.modules.model.model import LLMModel
+from sqlalchemy import select
 
 
 class AgentService:
@@ -24,7 +29,7 @@ class AgentService:
             type=agent.type,
             status=agent.status,
             model_id=agent.model_id,
-            config=agent.config,
+            config=AgentConfigSchema.model_validate(agent.config or {}).model_dump(),
             success_rate=float(agent.success_rate),
             call_count_7d=agent.call_count_7d,
             version=agent.version,
@@ -36,18 +41,39 @@ class AgentService:
     # ===== CRUD =====
 
     async def create_agent(self, data: AgentCreate, current_user: str = None) -> AgentRead:
+        config = data.config or AgentConfigSchema()
+        await self._validate_references(config, data.model_id)
         agent = Agent(
             name=data.name,
             description=data.description,
             type=data.type,
             model_id=data.model_id,
-            config=data.config.model_dump() if data.config else None,
+            config=config.model_dump(),
             status="draft",
             version="v0.1",
             created_by=current_user,
         )
         agent = await self.repo.create(agent)
         return self._to_read(agent)
+
+    async def _validate_references(self, config: AgentConfigSchema | None, model_id: int | None) -> None:
+        if model_id is not None and await self.repo.db.get(LLMModel, model_id) is None:
+            raise BizException(code=45005, message=f"模型 ID 不存在: {model_id}")
+        if config is None:
+            return
+        references = (
+            (KnowledgeBase, config.knowledge_base_ids, "知识库"),
+            (Tool, config.tool_ids, "工具"),
+        )
+        for model, ids, label in references:
+            if not ids:
+                continue
+            found = set((await self.repo.db.scalars(select(model.id).where(model.id.in_(ids)))).all())
+            missing = next((item_id for item_id in ids if item_id not in found), None)
+            if missing is not None:
+                raise BizException(code=45005, message=f"{label} ID 不存在: {missing}")
+        if config.prompt_id is not None and await self.repo.db.get(Prompt, config.prompt_id) is None:
+            raise BizException(code=45005, message=f"Prompt ID 不存在: {config.prompt_id}")
 
     async def get_agent(self, agent_id: int) -> AgentRead:
         agent = await self.repo.get_by_id(agent_id)
@@ -74,6 +100,7 @@ class AgentService:
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
 
+        await self._validate_references(data.config, data.model_id if data.model_id is not None else agent.model_id)
         if data.name is not None:
             agent.name = data.name
         if data.description is not None:
@@ -137,7 +164,7 @@ class AgentService:
             changelog=data.changelog,
             is_current=True,
             published_by=current_user,
-            published_at=datetime.now(),
+            published_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         await self.version_repo.create(version)
 
@@ -156,7 +183,13 @@ class AgentService:
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
 
-        target = await self.version_repo.get_by_id(data.version_id)
+        if data.version_id is not None:
+            target = await self.version_repo.get_by_id(data.version_id)
+        else:
+            target = next(
+                (version for version in await self.version_repo.get_versions_by_agent(agent_id) if version.version == data.version),
+                None,
+            )
         if not target or target.agent_id != agent_id:
             raise BizException(code=45004, message="版本不存在")
 

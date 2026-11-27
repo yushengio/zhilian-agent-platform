@@ -1,14 +1,29 @@
-from pydantic import BaseModel
+from typing import Literal
+from pydantic import BaseModel, Field, model_validator
 from datetime import datetime
+from src.core.base_schema import UtcDateTime
 
 
 class AgentConfigSchema(BaseModel):
-    """Agent 配置"""
-    model: dict | None = None       # {modelId, temperature, maxTokens, topP}
-    prompt: dict | None = None      # {systemPrompt, promptTemplateId}
-    rag: dict | None = None         # {enabled, knowledgeBaseIds, ...}
-    tools: dict | None = None       # {enabled, toolIds}
-    advanced: dict | None = None    # {welcomeMessage, suggestedQuestions, ...}
+    """与前端一致的扁平 Agent 配置。"""
+    system_prompt: str = Field(default="", max_length=20000)
+    prompt_id: int | None = None
+    temperature: float = Field(default=0.7, ge=0, le=2)
+    max_tokens: int = Field(default=4096, ge=1, le=32768)
+    top_p: float = Field(default=1.0, ge=0, le=1)
+    rag_enabled: bool = False
+    knowledge_base_ids: list[int] = Field(default_factory=list, max_length=10)
+    retrieval_strategy: Literal["vector", "fulltext", "hybrid"] = "hybrid"
+    top_k: int = Field(default=5, ge=1, le=20)
+    similarity_threshold: float = Field(default=0.5, ge=0, le=1)
+    tools_enabled: bool = False
+    tool_ids: list[int] = Field(default_factory=list, max_length=20)
+    welcome_message: str = Field(default="", max_length=1000)
+    suggested_questions: list[str] = Field(default_factory=list, max_length=5)
+    max_turns: int = Field(default=20, ge=1, le=100)
+    timeout: int = Field(default=60, ge=5, le=300)
+
+    model_config = {"extra": "forbid"}
 
 
 class AgentCreate(BaseModel):
@@ -39,8 +54,8 @@ class AgentRead(BaseModel):
     call_count_7d: int
     version: str
     created_by: str | None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDateTime
+    updated_at: UtcDateTime
 
     model_config = {"from_attributes": True}
 
@@ -53,7 +68,7 @@ class AgentVersionRead(BaseModel):
     changelog: str | None
     is_current: bool
     published_by: str | None
-    published_at: datetime | None
+    published_at: UtcDateTime | None
 
     model_config = {"from_attributes": True}
 
@@ -63,4 +78,11 @@ class PublishRequest(BaseModel):
 
 
 class RollbackRequest(BaseModel):
-    version_id: int
+    version_id: int | None = None
+    version: str | None = None
+
+    @model_validator(mode="after")
+    def require_one_version_selector(self):
+        if (self.version_id is None) == (self.version is None):
+            raise ValueError("version_id 和 version 必须且只能提供一个")
+        return self

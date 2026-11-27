@@ -1,4 +1,5 @@
 import uuid
+import asyncio
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import BackgroundTasks
@@ -16,6 +17,7 @@ from src.modules.knowledge.schema import (
     KnowledgeBaseRead, DocumentRead, SegmentRead, SegmentUpdate,
     RetrievalTestRequest, RetrievalTestResult,
 )
+from loguru import logger
 
 
 
@@ -94,11 +96,23 @@ class KnowledgeService:
         kb = await self.kb_repo.update(kb)
         return KnowledgeBaseRead.model_validate(kb)
 
-    async def delete_kb(self, kb_id: int) -> None:
+    async def delete_kb(self, kb_id: int, background_tasks: BackgroundTasks) -> None:
         kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             raise BizException(code=43001, message="知识库不存在")
+        documents = await self.doc_repo.get_all_by_kb(kb_id)
+        minio_paths = [document.minio_path for document in documents if document.minio_path]
         await self.kb_repo.delete(kb)
+        if minio_paths:
+            background_tasks.add_task(self._delete_minio_objects, minio_paths)
+
+    @staticmethod
+    async def _delete_minio_objects(object_paths: list[str]) -> None:
+        for object_path in object_paths:
+            try:
+                await asyncio.to_thread(delete_object, object_path)
+            except Exception as exc:
+                logger.warning(f"MinIO 文件清理失败，异常类型: {type(exc).__name__}")
 
     # ===== 文档管理 =====
     async def upload_document(
@@ -137,7 +151,7 @@ class KnowledgeService:
 
         # 上传到 MinIO，文件名加 UUID 避免重复
         object_name = f"kb/{kb_id}/{uuid.uuid4().hex}.{ext}"
-        upload_file(object_name, file_bytes, content_type=file_type)
+        await asyncio.to_thread(upload_file, object_name, file_bytes, content_type=file_type)
 
         # 计算文件大小（人类可读）
         size_bytes = len(file_bytes)
@@ -185,7 +199,7 @@ class KnowledgeService:
 
         # 从 MinIO 删除文件
         if doc.minio_path:
-            delete_object(doc.minio_path)
+            await asyncio.to_thread(delete_object, doc.minio_path)
 
         # 更新知识库计数
         kb = await self.kb_repo.get_by_id(kb_id)

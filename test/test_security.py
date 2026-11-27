@@ -219,6 +219,16 @@ async def test_short_jwt_secret_rejects_application_start(monkeypatch):
             pass
 
 
+@pytest.mark.asyncio(loop_scope="session")
+async def test_invalid_fernet_key_rejects_application_start(monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "JWT_SECRET_KEY", "0123456789abcdef" * 4)
+    monkeypatch.setattr(settings, "ENCRYPTION_KEY", "invalid-key")
+    with pytest.raises(RuntimeError, match="ENCRYPTION_KEY.*Fernet.generate_key"):
+        async with lifespan(app):
+            pass
+
+
 def test_all_business_routes_require_current_user_dependency():
     public = {("GET", "/api/v1/captcha"), ("POST", "/api/v1/auth/login")}
 

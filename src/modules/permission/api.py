@@ -1,5 +1,5 @@
 from src.core.deps import require_permission
-from fastapi import  APIRouter
+from fastapi import APIRouter, Query
 from fastapi.params import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,16 +43,20 @@ async def get_permission(permission_id: int,
     # api 封装返回值； 把 entity 转成 vo(value object)
     return ResponseSchema(data=PermissionRead.model_validate(perm))
 
-@router.get("", response_model=ResponseSchema[list[PermissionRead]], summary="获取所有权限列表", dependencies=[Depends(require_permission("permission:read"))])
-@router.get("/", response_model=ResponseSchema[list[PermissionRead]], summary="获取所有权限列表", dependencies=[Depends(require_permission("permission:read"))], include_in_schema=False)
-async def list_permissions(service: PermissionService = Depends(get_permission_service)):
-    """获取所有权限"""
-    permissions = await service.list_permissions()
-
-    # 列表推导式
-    perms = [PermissionRead.model_validate(p) for p in permissions]
-
-    return ResponseSchema(data=perms)
+@router.get("", response_model=ResponseSchema[PageResult[PermissionRead]], summary="获取权限列表", dependencies=[Depends(require_permission("permission:read"))])
+@router.get("/", response_model=ResponseSchema[PageResult[PermissionRead]], summary="获取权限列表", dependencies=[Depends(require_permission("permission:read"))], include_in_schema=False)
+async def list_permissions(
+    params: PageParams = Depends(),
+    all: bool = Query(False),
+    service: PermissionService = Depends(get_permission_service),
+):
+    if all:
+        permissions = await service.list_permissions()
+        result = PageResult(items=[PermissionRead.model_validate(item) for item in permissions], total=len(permissions), page=1, page_size=len(permissions))
+    else:
+        permissions, total = await service.search_page(params.offset, params.page_size, params.keyword)
+        result = PageResult(items=[PermissionRead.model_validate(item) for item in permissions], total=total, page=params.page, page_size=params.page_size)
+    return ResponseSchema(data=result)
 
 # POST	/api/v1/permissions	创建权限
 @router.post("",response_model= ResponseSchema[PermissionRead],summary="创建权限", dependencies=[Depends(require_permission("permission:create"))])

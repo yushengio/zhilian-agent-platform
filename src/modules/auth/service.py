@@ -35,7 +35,7 @@ class AuthService:
             if not verify_password(data.password, user.hashed_password):
                 raise BizException(code=10003, message="密码错误")
 
-            user.last_login = datetime.now()
+            user.last_login = datetime.now(timezone.utc).replace(tzinfo=None)
             await self.user_repo.update(user)
             payload = {"sub": str(user.id), "username": user.username, "email": user.email}
             token = encode_jwt(payload)

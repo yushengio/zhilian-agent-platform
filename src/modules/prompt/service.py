@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.exceptions import BizException
 from src.core.base_schema import PageResult
@@ -114,7 +114,7 @@ class PromptService:
             changelog=data.changelog,
             is_current=True,
             published_by=current_user,
-            published_at=datetime.now(),
+            published_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         await self.version_repo.create(version)
 
@@ -137,7 +137,13 @@ class PromptService:
             raise BizException(code=42001, message="Prompt 不存在")
 
         # 1. 查找目标版本
-        target_version = await self.version_repo.get_by_id(data.version_id)
+        if data.version_id is not None:
+            target_version = await self.version_repo.get_by_id(data.version_id)
+        else:
+            target_version = next(
+                (version for version in await self.version_repo.get_versions_by_prompt(prompt_id) if version.version == data.version),
+                None,
+            )
         if not target_version or target_version.prompt_id != prompt_id:
             raise BizException(code=42002, message="版本不存在")
 

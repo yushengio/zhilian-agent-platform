@@ -9,7 +9,22 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { agentService } from '@/services/agent';
-import type { AgentRead } from '@/services/agent';
+import type { AgentRead, AgentConfig } from '@/services/agent';
+import { knowledgeService } from '@/services/knowledge';
+import type { KnowledgeBaseRead } from '@/services/knowledge';
+import { toolService } from '@/services/tool';
+import type { ToolRead } from '@/services/tool';
+import { promptService } from '@/services/prompt';
+import type { PromptRead } from '@/services/prompt';
+import { modelService } from '@/services/model';
+import type { ModelRead } from '@/services/model';
+
+const DEFAULT_CONFIG: AgentConfig = {
+  system_prompt: '', prompt_id: null, temperature: 0.7, max_tokens: 4096, top_p: 1,
+  rag_enabled: false, knowledge_base_ids: [], retrieval_strategy: 'hybrid', top_k: 5,
+  similarity_threshold: 0.5, tools_enabled: false, tool_ids: [], welcome_message: '',
+  suggested_questions: [], max_turns: 20, timeout: 60,
+};
 
 export default function AgentCreate() {
   const { id } = useParams<{ id: string }>();
@@ -20,23 +35,34 @@ export default function AgentCreate() {
     description: '',
     type: 'conversational',
     model_id: undefined as number | undefined,
-    config: {
-      temperature: 0.7,
-      max_tokens: 4096,
-      top_p: 1.0,
-      system_prompt: '',
-      rag_enabled: false,
-      retrieval_strategy: 'hybrid',
-      top_k: 5,
-      similarity_threshold: 0.7,
-      tools_enabled: false,
-      welcome_message: '',
-      max_turns: 20,
-      timeout: 30,
-    },
+    config: DEFAULT_CONFIG,
   });
+  const [knowledgeBases, setKnowledgeBases] = useState<KnowledgeBaseRead[]>([]);
+  const [tools, setTools] = useState<ToolRead[]>([]);
+  const [prompts, setPrompts] = useState<PromptRead[]>([]);
+  const [models, setModels] = useState<ModelRead[]>([]);
 
-  useEffect(() => { if (id) loadAgent(); }, [id]);
+  useEffect(() => {
+    void loadOptions();
+    if (id) void loadAgent();
+  }, [id]);
+
+  const loadOptions = async () => {
+    try {
+      const [knowledgeResult, toolResult, promptResult, modelResult] = await Promise.all([
+        knowledgeService.getKnowledgeBases({ page: 1, page_size: 100 }),
+        toolService.getTools({ page: 1, page_size: 100 }),
+        promptService.getPrompts({ page: 1, page_size: 100 }),
+        modelService.getModels({ page: 1, page_size: 100 }),
+      ]);
+      setKnowledgeBases(knowledgeResult.items);
+      setTools(toolResult.items.filter((tool) => tool.status === 'enabled'));
+      setPrompts(promptResult.items);
+      setModels(modelResult.items);
+    } catch (error) {
+      console.error('加载Agent选项失败:', error);
+    }
+  };
 
   const loadAgent = async () => {
     try {
@@ -46,20 +72,7 @@ export default function AgentCreate() {
         description: agent.description ?? '',
         type: agent.type,
         model_id: agent.model_id ?? undefined,
-        config: {
-          temperature: agent.config?.temperature ?? 0.7,
-          max_tokens: agent.config?.max_tokens ?? 4096,
-          top_p: agent.config?.top_p ?? 1.0,
-          system_prompt: agent.config?.system_prompt ?? '',
-          rag_enabled: agent.config?.rag_enabled ?? false,
-          retrieval_strategy: agent.config?.retrieval_strategy ?? 'hybrid',
-          top_k: agent.config?.top_k ?? 5,
-          similarity_threshold: agent.config?.similarity_threshold ?? 0.7,
-          tools_enabled: agent.config?.tools_enabled ?? false,
-          welcome_message: agent.config?.welcome_message ?? '',
-          max_turns: agent.config?.max_turns ?? 20,
-          timeout: agent.config?.timeout ?? 30,
-        },
+        config: { ...DEFAULT_CONFIG, ...agent.config },
       });
     } catch (error) {
       console.error('加载Agent失败:', error);
@@ -170,6 +183,14 @@ export default function AgentCreate() {
                     onChange={(e) => setConfig({ timeout: parseInt(e.target.value) })} />
                 </div>
               </div>
+              <div className="space-y-1.5">
+                <Label>建议问题（每行一个，最多 5 个）</Label>
+                <Textarea
+                  value={formData.config.suggested_questions.join('\n')}
+                  onChange={(e) => setConfig({ suggested_questions: e.target.value.split('\n').map((item) => item.trim()).filter(Boolean).slice(0, 5) })}
+                  rows={3}
+                />
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -180,6 +201,16 @@ export default function AgentCreate() {
             <CardHeader className="pb-3"><CardTitle className="text-base">模型配置</CardTitle></CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
+                <Label>关联模型</Label>
+                <Select value={formData.model_id?.toString() ?? 'none'} onValueChange={(value) => setFormData({ ...formData, model_id: value === 'none' ? undefined : Number(value) })}>
+                  <SelectTrigger><SelectValue placeholder="选择模型（可选）" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">不指定模型</SelectItem>
+                    {models.map((model) => <SelectItem key={model.id} value={model.id.toString()}>{model.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
                 <Label>系统提示词</Label>
                 <Textarea
                   value={formData.config.system_prompt}
@@ -187,6 +218,20 @@ export default function AgentCreate() {
                   placeholder="定义 Agent 的角色、任务和约束条件"
                   rows={5}
                 />
+                <Select
+                  value={formData.config.prompt_id?.toString() ?? 'none'}
+                  onValueChange={(value) => {
+                    const promptId = value === 'none' ? null : Number(value);
+                    const prompt = prompts.find((item) => item.id === promptId);
+                    setConfig({ prompt_id: promptId, ...(prompt ? { system_prompt: prompt.content } : {}) });
+                  }}
+                >
+                  <SelectTrigger><SelectValue placeholder="选择 Prompt 模板（可选）" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">不使用模板</SelectItem>
+                    {prompts.map((prompt) => <SelectItem key={prompt.id} value={prompt.id.toString()}>{prompt.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
@@ -223,7 +268,7 @@ export default function AgentCreate() {
                   <div className="space-y-1.5">
                     <Label>检索策略</Label>
                     <Select value={formData.config.retrieval_strategy}
-                      onValueChange={(v) => setConfig({ retrieval_strategy: v })}>
+                      onValueChange={(v) => setConfig({ retrieval_strategy: v as AgentConfig['retrieval_strategy'] })}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="vector">向量检索</SelectItem>
@@ -236,6 +281,19 @@ export default function AgentCreate() {
                     <Label>Top K</Label>
                     <Input type="number" value={formData.config.top_k}
                       onChange={(e) => setConfig({ top_k: parseInt(e.target.value) })} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>相似度阈值</Label>
+                    <Input type="number" min="0" max="1" step="0.05" value={formData.config.similarity_threshold}
+                      onChange={(e) => setConfig({ similarity_threshold: Number(e.target.value) })} />
+                  </div>
+                  <div className="col-span-2 space-y-1.5">
+                    <Label>知识库</Label>
+                    <select multiple className="min-h-24 w-full rounded-md border px-3 py-2 text-sm"
+                      value={formData.config.knowledge_base_ids.map(String)}
+                      onChange={(e) => setConfig({ knowledge_base_ids: Array.from(e.target.selectedOptions, (option) => Number(option.value)) })}>
+                      {knowledgeBases.map((knowledgeBase) => <option key={knowledgeBase.id} value={knowledgeBase.id}>{knowledgeBase.name}</option>)}
+                    </select>
                   </div>
                 </div>
               )}
@@ -250,6 +308,16 @@ export default function AgentCreate() {
                 <Switch checked={formData.config.tools_enabled}
                   onCheckedChange={(v) => setConfig({ tools_enabled: v })} />
               </div>
+              {formData.config.tools_enabled && (
+                <div className="space-y-1.5">
+                  <Label>可用工具</Label>
+                  <select multiple className="min-h-24 w-full rounded-md border px-3 py-2 text-sm"
+                    value={formData.config.tool_ids.map(String)}
+                    onChange={(e) => setConfig({ tool_ids: Array.from(e.target.selectedOptions, (option) => Number(option.value)) })}>
+                    {tools.map((tool) => <option key={tool.id} value={tool.id}>{tool.name}</option>)}
+                  </select>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>

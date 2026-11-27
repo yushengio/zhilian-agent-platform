@@ -1,4 +1,5 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, model_validator
+from src.core.base_schema import UtcDateTime
 from datetime import datetime
 
 
@@ -52,7 +53,7 @@ class PromptVersionRead(BaseModel):
     changelog: str | None
     is_current: bool
     published_by: str | None
-    published_at: datetime | None
+    published_at: UtcDateTime | None
 
     model_config = {"from_attributes": True}
 
@@ -64,4 +65,11 @@ class PublishRequest(BaseModel):
 
 class RollbackRequest(BaseModel):
     """回滚请求"""
-    version_id: int    # 要回滚到的版本 ID
+    version_id: int | None = None
+    version: str | None = None
+
+    @model_validator(mode="after")
+    def require_one_version_selector(self):
+        if (self.version_id is None) == (self.version is None):
+            raise ValueError("version_id 和 version 必须且只能提供一个")
+        return self

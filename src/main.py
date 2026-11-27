@@ -3,6 +3,7 @@ from starlette.middleware.cors import CORSMiddleware
 
 from src.infra.minio_client import ensure_bucket_exists
 from src.core.config import get_settings
+from cryptography.fernet import Fernet
 from src.middlewares.logging import LoggingMiddleware
 from src.core.exceptions import register_exception_handlers
 from src.core.logger import setup_logger
@@ -31,6 +32,12 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     if len(settings.JWT_SECRET_KEY) < 32:
         raise RuntimeError("JWT_SECRET_KEY 未配置或长度不足 32 个字符")
+    if not settings.ENCRYPTION_KEY:
+        raise RuntimeError('ENCRYPTION_KEY 未配置，请运行 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` 生成')
+    try:
+        Fernet(settings.ENCRYPTION_KEY.encode("utf-8"))
+    except (ValueError, TypeError) as exc:
+        raise RuntimeError('ENCRYPTION_KEY 无效，请运行 `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` 生成') from exc
     logger.info(f"{settings.APP_NAME} 启动.. | 使用环境： {settings.APP_ENV}")
     # 应用启动时执行
     # 确保 MinIO 桶的存在

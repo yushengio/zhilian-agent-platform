@@ -71,9 +71,10 @@ async def update_kb_config(
 @router.delete("/{kb_id}", response_model=ResponseSchema, summary="删除知识库", dependencies=[Depends(require_permission("knowledge:delete"))])
 async def delete_kb(
     kb_id: int,
+    background_tasks: BackgroundTasks,
     svc: KnowledgeService = Depends(get_knowledge_service),
 ):
-    await svc.delete_kb(kb_id)
+    await svc.delete_kb(kb_id, background_tasks)
     return ResponseSchema(message="删除成功")
 
 

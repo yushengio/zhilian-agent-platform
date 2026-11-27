@@ -6,7 +6,7 @@ export interface ProviderRead {
   type: string;
   status: string;
   endpoint: string;
-  api_key: string | null;
+  has_api_key: boolean;
   description: string | null;
   model_count: number;
 }

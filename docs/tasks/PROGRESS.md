@@ -6,8 +6,8 @@
 
 | 编号 | 任务 | 状态 | 提交 | 验收结果摘要 |
 |---|---|---|---|---|
-| 01 | 安全基线 | 已完成 | 待记录 | 最终 `python -m pytest -q`：26 passed；短 JWT 密钥启动被拒绝；seed_admin 两次运行幂等（第二次新建权限/角色均为 0）；print 与旧 JWT 硬编码扫描无匹配。初始 pytest 收集曾因 docker/mysql/data/mysql.sock 的 WinError 1920 失败，新增 pytest.ini 后消除。 |
-| 02 | 契约修复与数据一致性 | 未开始 | | |
+| 01 | 安全基线 | 已完成 | `3e79840` | 最终 `python -m pytest -q`：26 passed；短 JWT 密钥启动被拒绝；seed_admin 两次运行幂等（第二次新建权限/角色均为 0）；print 与旧 JWT 硬编码扫描无匹配。初始 pytest 收集曾因 docker/mysql/data/mysql.sock 的 WinError 1920 失败，新增 pytest.ini 后消除。 |
+| 02 | 契约修复与数据一致性 | 已完成 | 待提交 | 最终 `python -m pytest -q`：40 passed；两份数据迁移脚本幂等测试通过；前端类型诊断由基线 204 降至 196，本任务修改的 TypeScript 文件为 0 个诊断。 |
 | 03 | 大模型接入层 | 未开始 | | |
 | 04 | 知识库 RAG | 未开始 | | |
 | 05 | 工具与 Agent 运行时 | 未开始 | | |
@@ -22,3 +22,4 @@
 ## 需要用户处理
 
 - 任务 01：在本机 `.env` 中确认 `JWT_SECRET_KEY` 至少 32 个字符；本次没有读取该文件，验收使用了固定测试密钥。
+- 任务 02：确认 `.env` 中的 `ENCRYPTION_KEY` 是有效 Fernet 密钥并妥善保管；本次未读取 `.env`，自动化测试使用独立测试密钥。

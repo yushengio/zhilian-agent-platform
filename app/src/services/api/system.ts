@@ -62,7 +62,8 @@ export const apiSystemService = {
 
   // ---- 角色 ----
   async getRoles(): Promise<BackendRole[]> {
-    return apiClient.get('/roles/')
+    const result = await apiClient.get<PageResult<BackendRole>>('/roles', { params: { all: true } })
+    return result.items
   },
 
   async searchRoles(params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<BackendRole>> {
@@ -91,7 +92,8 @@ export const apiSystemService = {
 
   // ---- 权限 ----
   async getPermissions(): Promise<BackendPermission[]> {
-    return apiClient.get('/permissions/')
+    const result = await apiClient.get<PageResult<BackendPermission>>('/permissions', { params: { all: true } })
+    return result.items
   },
 
   async searchPermissions(params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<BackendPermission>> {

@@ -5,6 +5,7 @@ from src.modules.role.schema import RoleCreate
 from src.modules.permission.repository import PermissionRepository
 from src.modules.role.repository import RoleRepository
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 
 class RoleService:
@@ -30,8 +31,7 @@ class RoleService:
         return role
 
     async def list_roles(self) -> list[Role]:
-        roles = await self.repo.get_all()
-        return roles
+        return list((await self.repo.db.scalars(select(Role).order_by(Role.id))).all())
 
     async def update_role(self, role_id: int, data: RoleUpdate) -> Role:
         # 查不到抛异常

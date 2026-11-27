@@ -46,7 +46,8 @@ export default function ModelProviders() {
   const handleSubmit = async () => {
     try {
       if (editingProvider) {
-        await modelService.updateProvider(editingProvider.id, form);
+        const update = { ...form, ...(form.api_key ? { api_key: form.api_key } : { api_key: undefined }) };
+        await modelService.updateProvider(editingProvider.id, update);
       } else {
         await modelService.createProvider(form);
       }
@@ -61,7 +62,7 @@ export default function ModelProviders() {
 
   const handleEdit = (provider: ProviderRead) => {
     setEditingProvider(provider);
-    setForm({ name: provider.name, type: provider.type, endpoint: provider.endpoint, api_key: provider.api_key || '', description: provider.description || '' });
+    setForm({ name: provider.name, type: provider.type, endpoint: provider.endpoint, api_key: '', description: provider.description || '' });
     setFormOpen(true);
   };
 
@@ -187,7 +188,7 @@ export default function ModelProviders() {
                   type={apiKeyVisible ? "text" : "password"} 
                   value={form.api_key} 
                   onChange={e => setForm({ ...form, api_key: e.target.value })} 
-                  placeholder="sk-..." 
+                  placeholder={editingProvider ? '留空表示不修改' : 'sk-...'}
                 />
                 <Button 
                   variant="ghost" 
@@ -198,6 +199,9 @@ export default function ModelProviders() {
                   {apiKeyVisible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </Button>
               </div>
+              {editingProvider && (
+                <p className="text-sm text-muted-foreground">API Key 状态：{editingProvider.has_api_key ? '已配置' : '未配置'}</p>
+              )}
             </div>
             <div className="space-y-2">
               <Label>描述</Label>

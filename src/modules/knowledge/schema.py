@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field
 from datetime import datetime
+from src.core.base_schema import UtcDateTime
 
 
 # ===== 知识库 =====
@@ -50,8 +51,8 @@ class KnowledgeBaseRead(BaseModel):
     top_k: int
     similarity_threshold: float
     created_by: str | None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDateTime
+    updated_at: UtcDateTime
 
     model_config = {"from_attributes": True}
 
@@ -70,8 +71,8 @@ class DocumentRead(BaseModel):
     word_count: int
     error_message: str | None
     uploaded_by: str | None
-    uploaded_at: datetime | None   # 对应 created_at
-    processed_at: datetime | None
+    uploaded_at: UtcDateTime | None   # 对应 created_at
+    processed_at: UtcDateTime | None
 
     model_config = {"from_attributes": True}
 
@@ -106,8 +107,8 @@ class SegmentRead(BaseModel):
     word_count: int
     token_count: int
     hit_count: int
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDateTime
+    updated_at: UtcDateTime
 
     model_config = {"from_attributes": True}
 

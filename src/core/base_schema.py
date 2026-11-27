@@ -1,7 +1,22 @@
-from typing import TypeVar, Generic, Optional
-from pydantic import BaseModel
+from typing import TypeVar, Generic, Optional, Annotated
+from datetime import datetime, timezone
+from pydantic import BaseModel, PlainSerializer
 
 T = TypeVar("T")
+
+
+def _serialize_utc_datetime(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    else:
+        value = value.astimezone(timezone.utc)
+    return value.isoformat().replace("+00:00", "Z")
+
+
+UtcDateTime = Annotated[
+    datetime,
+    PlainSerializer(_serialize_utc_datetime, return_type=str, when_used="json"),
+]
 
 
 class ResponseSchema(BaseModel, Generic[T]):

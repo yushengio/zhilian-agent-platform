@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.base_repository import BaseRepository
 from src.modules.model.model import LLMModel
@@ -30,12 +30,14 @@ class ModelRepository(BaseRepository[LLMModel]):
         return result.scalar_one_or_none()
 
     async def search_page(
-        self, offset: int, limit: int, keyword: str | None
+        self, offset: int, limit: int, keyword: str | None, provider_id: int | None = None
     ) -> tuple[list[LLMModel], int]:
         """分页 + 搜索"""
-        return await self.get_page(
-            offset=offset,
-            limit=limit,
-            keyword=keyword,
-            search_fields=self.SEARCH_FIELDS,
-        )
+        stmt = select(LLMModel)
+        if provider_id is not None:
+            stmt = stmt.where(LLMModel.provider_id == provider_id)
+        if keyword:
+            stmt = stmt.where(LLMModel.name.like(f"%{keyword}%") | LLMModel.model_id.like(f"%{keyword}%"))
+        total = int(await self.db.scalar(select(func.count()).select_from(stmt.subquery())) or 0)
+        result = await self.db.execute(stmt.order_by(LLMModel.id).offset(offset).limit(limit))
+        return list(result.scalars().all()), total

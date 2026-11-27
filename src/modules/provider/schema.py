@@ -28,5 +28,6 @@ class ProviderRead(BaseModel):
     endpoint: str
     description: str | None
     model_count: int = 0       # 关联模型数量，Service 层计算后填入
+    has_api_key: bool = False
 
     model_config = {"from_attributes": True}

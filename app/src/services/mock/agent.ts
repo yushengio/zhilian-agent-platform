@@ -1,14 +1,21 @@
-import type { AgentRead, AgentVersionRead, PageResult } from '../api/agent';
+import type { AgentConfig, AgentRead, AgentVersionRead, PageResult } from '../api/agent';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+const defaultConfig: AgentConfig = {
+  system_prompt: '', prompt_id: null, temperature: 0.7, max_tokens: 4096, top_p: 1,
+  rag_enabled: false, knowledge_base_ids: [], retrieval_strategy: 'hybrid', top_k: 5,
+  similarity_threshold: 0.5, tools_enabled: false, tool_ids: [], welcome_message: '',
+  suggested_questions: [], max_turns: 20, timeout: 60,
+};
+
 const mockAgents: AgentRead[] = [
-  { id: 1, name: '客服助手', description: '处理客户咨询', type: 'conversation', status: 'active', model_id: 1, config: {}, success_rate: 95.2, call_count_7d: 1240, version: 'v1.2', created_by: 'admin', created_at: '2024-01-10T10:00:00Z', updated_at: '2024-03-01T08:00:00Z' },
-  { id: 2, name: '数据分析Agent', description: '分析业务数据', type: 'analysis', status: 'active', model_id: 2, config: {}, success_rate: 88.5, call_count_7d: 560, version: 'v2.0', created_by: 'admin', created_at: '2024-02-01T10:00:00Z', updated_at: '2024-03-05T08:00:00Z' },
-  { id: 3, name: '内容创作Agent', description: '生成营销文案', type: 'creative', status: 'inactive', model_id: 1, config: {}, success_rate: 91.0, call_count_7d: 320, version: 'v1.0', created_by: 'admin', created_at: '2024-02-15T10:00:00Z', updated_at: '2024-03-10T08:00:00Z' },
-  { id: 4, name: '工具调用Agent', description: '调用外部工具', type: 'tool', status: 'draft', model_id: null, config: {}, success_rate: 0, call_count_7d: 0, version: 'v0.1', created_by: 'admin', created_at: '2024-03-01T10:00:00Z', updated_at: '2024-03-01T10:00:00Z' },
-  { id: 5, name: '工作流Agent', description: '自动化工作流', type: 'workflow', status: 'error', model_id: 2, config: {}, success_rate: 72.3, call_count_7d: 180, version: 'v1.1', created_by: 'admin', created_at: '2024-01-20T10:00:00Z', updated_at: '2024-03-12T08:00:00Z' },
-  { id: 6, name: '销售助手', description: '辅助销售流程', type: 'conversation', status: 'active', model_id: 1, config: {}, success_rate: 93.1, call_count_7d: 890, version: 'v1.3', created_by: 'admin', created_at: '2024-01-25T10:00:00Z', updated_at: '2024-03-08T08:00:00Z' },
+  { id: 1, name: '客服助手', description: '处理客户咨询', type: 'conversation', status: 'active', model_id: 1, config: { ...defaultConfig }, success_rate: 95.2, call_count_7d: 1240, version: 'v1.2', created_by: 'admin', created_at: '2024-01-10T10:00:00Z', updated_at: '2024-03-01T08:00:00Z' },
+  { id: 2, name: '数据分析Agent', description: '分析业务数据', type: 'analysis', status: 'active', model_id: 2, config: { ...defaultConfig }, success_rate: 88.5, call_count_7d: 560, version: 'v2.0', created_by: 'admin', created_at: '2024-02-01T10:00:00Z', updated_at: '2024-03-05T08:00:00Z' },
+  { id: 3, name: '内容创作Agent', description: '生成营销文案', type: 'creative', status: 'inactive', model_id: 1, config: { ...defaultConfig }, success_rate: 91.0, call_count_7d: 320, version: 'v1.0', created_by: 'admin', created_at: '2024-02-15T10:00:00Z', updated_at: '2024-03-10T08:00:00Z' },
+  { id: 4, name: '工具调用Agent', description: '调用外部工具', type: 'tool', status: 'draft', model_id: null, config: { ...defaultConfig }, success_rate: 0, call_count_7d: 0, version: 'v0.1', created_by: 'admin', created_at: '2024-03-01T10:00:00Z', updated_at: '2024-03-01T10:00:00Z' },
+  { id: 5, name: '工作流Agent', description: '自动化工作流', type: 'workflow', status: 'error', model_id: 2, config: { ...defaultConfig }, success_rate: 72.3, call_count_7d: 180, version: 'v1.1', created_by: 'admin', created_at: '2024-01-20T10:00:00Z', updated_at: '2024-03-12T08:00:00Z' },
+  { id: 6, name: '销售助手', description: '辅助销售流程', type: 'conversation', status: 'active', model_id: 1, config: { ...defaultConfig }, success_rate: 93.1, call_count_7d: 890, version: 'v1.3', created_by: 'admin', created_at: '2024-01-25T10:00:00Z', updated_at: '2024-03-08T08:00:00Z' },
 ];
 
 export const mockAgentService = {
@@ -33,7 +40,7 @@ export const mockAgentService = {
 
   async createAgent(data: any): Promise<AgentRead> {
     await delay(400);
-    const newAgent: AgentRead = { id: mockAgents.length + 1, name: data.name, description: data.description || null, type: data.type, status: 'draft', model_id: data.model_id || null, config: data.config || {}, success_rate: 0, call_count_7d: 0, version: 'v0.1', created_by: 'admin', created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+    const newAgent: AgentRead = { id: mockAgents.length + 1, name: data.name, description: data.description || null, type: data.type, status: 'draft', model_id: data.model_id || null, config: { ...defaultConfig, ...data.config }, success_rate: 0, call_count_7d: 0, version: 'v0.1', created_by: 'admin', created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
     mockAgents.push(newAgent);
     return newAgent;
   },
@@ -70,6 +77,7 @@ export const mockAgentService = {
 
   async publishAgent(id: number, changelog?: string): Promise<AgentRead> {
     await delay(400);
+    void changelog;
     const agent = mockAgents.find(a => a.id === id);
     if (!agent) throw new Error('Agent not found');
     return agent;
@@ -78,8 +86,8 @@ export const mockAgentService = {
   async getAgentVersions(id: number): Promise<AgentVersionRead[]> {
     await delay(200);
     return [
-      { id: 1, agent_id: id, version: 'v1.0', config: {}, changelog: '初始版本', is_current: false, published_by: 'admin', published_at: '2024-01-10T10:00:00Z' },
-      { id: 2, agent_id: id, version: 'v1.1', config: {}, changelog: '优化提示词', is_current: true, published_by: 'admin', published_at: '2024-02-01T10:00:00Z' },
+      { id: 1, agent_id: id, version: 'v1.0', config: { ...defaultConfig }, changelog: '初始版本', is_current: false, published_by: 'admin', published_at: '2024-01-10T10:00:00Z' },
+      { id: 2, agent_id: id, version: 'v1.1', config: { ...defaultConfig }, changelog: '优化提示词', is_current: true, published_by: 'admin', published_at: '2024-02-01T10:00:00Z' },
     ];
   },
 

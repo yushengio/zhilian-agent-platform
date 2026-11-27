@@ -23,6 +23,10 @@ class DocumentRepository(BaseRepository[Document]):
     def __init__(self, db: AsyncSession):
         super().__init__(Document, db)
 
+    async def get_all_by_kb(self, kb_id: int) -> list[Document]:
+        result = await self.db.scalars(select(Document).where(Document.knowledge_base_id == kb_id))
+        return list(result.all())
+
     async def get_page_by_kb(
         self, kb_id: int, offset: int = 0, limit: int = 20, keyword: str | None = None
     ) -> tuple[list[Document], int]:

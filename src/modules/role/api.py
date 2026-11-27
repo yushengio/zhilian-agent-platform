@@ -4,7 +4,7 @@ from src.modules.role.schema import RoleAssignPermissions
 from src.modules.permission.schema import PermissionRead
 from src.core.base_schema import ResponseSchema, PageResult
 from src.modules.role.schema import RoleRead
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.modules.role.schema import RoleCreate, RoleUpdate, RoleAssignPermissions
 
@@ -52,11 +52,20 @@ async def get_role(role_id: int, service: RoleService = Depends(get_role_service
     return ResponseSchema[RoleRead](data=rd)
 
 # GET   /api/v1/roles   角色列表
-@router.get("", response_model=ResponseSchema[list[RoleRead]], dependencies=[Depends(require_permission("role:read"))])
-@router.get("/", response_model=ResponseSchema[list[RoleRead]], dependencies=[Depends(require_permission("role:read"))], include_in_schema=False)
-async def get_roles(service: RoleService = Depends(get_role_service)):
-    data = await service.list_roles()
-    return ResponseSchema[list[RoleRead]](data=[RoleRead.model_validate(r) for r in data])
+@router.get("", response_model=ResponseSchema[PageResult[RoleRead]], dependencies=[Depends(require_permission("role:read"))])
+@router.get("/", response_model=ResponseSchema[PageResult[RoleRead]], dependencies=[Depends(require_permission("role:read"))], include_in_schema=False)
+async def get_roles(
+    params: PageParams = Depends(),
+    all: bool = Query(False),
+    service: RoleService = Depends(get_role_service),
+):
+    if all:
+        roles = await service.list_roles()
+        result = PageResult(items=[RoleRead.model_validate(role) for role in roles], total=len(roles), page=1, page_size=len(roles))
+    else:
+        roles, total = await service.search_page(params.offset, params.page_size, params.keyword)
+        result = PageResult(items=[RoleRead.model_validate(role) for role in roles], total=total, page=params.page, page_size=params.page_size)
+    return ResponseSchema[PageResult[RoleRead]](data=result)
 
 # PUT   /api/v1/roles/{role_id} 更新角色
 @router.put("/{role_id}", response_model=ResponseSchema[RoleRead], dependencies=[Depends(require_permission("role:update"))])

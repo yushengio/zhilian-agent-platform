@@ -4,6 +4,7 @@ os.environ["DB_NAME"] = "chenguang_test"
 os.environ["REDIS_DB"] = "15"
 os.environ["JWT_SECRET_KEY"] = "test-jwt-secret-key-0123456789abcdef0123456789abcdef0123456789abcd"
 os.environ["ADMIN_PASSWORD"] = "test-admin-password"
+os.environ["ENCRYPTION_KEY"] = "MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA="
 os.environ["APP_DEBUG"] = "false"
 
 import pytest_asyncio

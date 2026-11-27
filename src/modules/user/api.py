@@ -60,14 +60,16 @@ async def get_user(
     return ResponseSchema(data=UserWithRolesRead.model_validate(user))
 
 
-@router.get("", response_model=ResponseSchema[list[UserRead]], dependencies=[Depends(require_permission("user:read"))])
+@router.get("", response_model=ResponseSchema[PageResult[UserRead]], dependencies=[Depends(require_permission("user:read"))])
 async def list_users(
-    offset: int = 0,
-    limit: int = 100,
+    params: PageParams = Depends(),
     svc: UserService = Depends(get_user_service),
 ):
-    users = await svc.list_users(offset, limit)
-    return ResponseSchema(data=[UserRead.model_validate(u) for u in users])
+    users, total = await svc.search_page(params.offset, params.page_size, params.keyword)
+    return ResponseSchema(data=PageResult(
+        items=[UserRead.model_validate(user) for user in users],
+        total=total, page=params.page, page_size=params.page_size,
+    ))
 
 # PUT	/api/v1/users/{user_id}/roles	给用户分配角色
 @router.put("/{user_id}/roles", response_model=ResponseSchema[UserWithRolesRead], dependencies=[Depends(require_permission("user:assign-role"))])
