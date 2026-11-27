@@ -138,3 +138,8 @@ dmypy.json
 
 # Cython debug symbols
 cython_debug/
+
+# docker 数据卷（本地运行产生）
+docker/mysql/
+docker/redis_data/
+docker/minio_data/

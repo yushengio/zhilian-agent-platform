@@ -26,6 +26,30 @@ class Settings(BaseSettings):
     MINIO_BUCKET: str = "knowledge-docs"
     MINIO_SECURE: bool = False
 
+    # 敏感字段加密（Fernet 密钥），任务 02 使用
+    ENCRYPTION_KEY: str = ""
+
+    # JWT
+    JWT_SECRET_KEY: str = ""
+    JWT_EXPIRE_MINUTES: int = 30
+
+    # 对话模型：DeepSeek
+    DEEPSEEK_API_KEY: str = ""
+    DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
+    DEEPSEEK_MODEL: str = "deepseek-chat"
+
+    # 向量化模型
+    EMBEDDING_PROVIDER: str = "dashscope"
+    EMBEDDING_API_KEY: str = ""
+    EMBEDDING_BASE_URL: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    EMBEDDING_MODEL: str = "qwen3.7-text-embedding-flash"
+    EMBEDDING_DIM: int = 1024
+
+    # 初始管理员（seed_admin.py 使用）
+    ADMIN_USERNAME: str = "admin"
+    ADMIN_PASSWORD: str = ""
+    ADMIN_EMAIL: str = "admin@example.com"
+
 
     LOG_LEVEL: str = "DEBUG"
     LOG_DIR: str = "logs"
