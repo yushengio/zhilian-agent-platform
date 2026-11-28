@@ -38,6 +38,7 @@ class LLMTarget:
     output_price: Decimal
     currency: str
     capabilities: list[str]
+    context_length: int = 128000
 
 
 @dataclass
@@ -147,6 +148,7 @@ async def resolve_target(db: AsyncSession, model_db_id: int) -> LLMTarget:
         output_price=Decimal(str(model.output_price or 0)),
         currency=model.currency,
         capabilities=[item for item in (model.capabilities or "").split(",") if item],
+        context_length=model.context_length,
     )
 
 

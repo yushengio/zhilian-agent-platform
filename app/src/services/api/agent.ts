@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import { streamSSE, type StreamEvent } from './sse';
 
 export interface AgentConfig {
   system_prompt: string;
@@ -53,6 +54,28 @@ export interface PageResult<T> {
   page_size: number;
 }
 
+export interface AgentChatEvent extends StreamEvent {
+  conversation_id?: number;
+  message_id?: number;
+  message?: string;
+  delta?: string;
+  chunks?: Array<{ segment_id: number; document_name: string; position: number; score: number; content: string }>;
+  id?: string;
+  name?: string;
+  arguments?: Record<string, unknown>;
+  output?: unknown;
+  success?: boolean;
+  latency_ms?: number;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  cost?: string;
+  status?: string;
+  round?: number;
+  model?: string;
+  trace?: unknown[];
+}
+
 export const apiAgentService = {
   async getAgents(params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<AgentRead>> {
     return apiClient.get('/agents', { params });
@@ -92,5 +115,9 @@ export const apiAgentService = {
 
   async rollbackAgent(id: number, version: string): Promise<AgentRead> {
     return apiClient.post(`/agents/${id}/rollback`, { version });
+  },
+
+  async chat(id: number, body: { message: string; conversation_id: number | null; use_draft: boolean }, onEvent: (event: string, data: AgentChatEvent) => void, signal?: AbortSignal): Promise<void> {
+    return streamSSE<AgentChatEvent>(`/agents/${id}/chat`, body, { onData: data => onEvent('message', data), onEvent, signal });
   },
 };

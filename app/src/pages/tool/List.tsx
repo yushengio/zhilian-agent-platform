@@ -76,7 +76,7 @@ export default function ToolList() {
   };
 
   const getTypeLabel = (type: string) => {
-    const labels: Record<string, string> = { builtin: '内置', http_api: 'HTTP API', custom_function: '自定义函数' };
+    const labels: Record<string, string> = { builtin: '内置', http_api: 'HTTP API' };
     return labels[type] || type;
   };
 
@@ -159,12 +159,8 @@ export default function ToolList() {
                       <Button variant="ghost" size="sm" onClick={() => handleToggle(tool)} title={tool.status === 'enabled' ? '停用' : '启用'}>
                         {tool.status === 'enabled' ? <ToggleRight className="h-4 w-4 text-green-600" /> : <ToggleLeft className="h-4 w-4" />}
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => navigate(`/tools/${tool.id}/edit`)}>
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => { setToolToDelete(tool.id); setDeleteDialogOpen(true); }}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      {tool.type !== 'builtin' && <Button variant="ghost" size="sm" onClick={() => navigate(`/tools/${tool.id}/edit`)}><Edit className="h-4 w-4" /></Button>}
+                      {tool.type !== 'builtin' && <Button variant="ghost" size="sm" onClick={() => { setToolToDelete(tool.id); setDeleteDialogOpen(true); }}><Trash2 className="h-4 w-4 text-destructive" /></Button>}
                     </div>
                   </TableCell>
                 </TableRow>

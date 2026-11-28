@@ -5,7 +5,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { toolService } from '@/services/tool';
@@ -68,11 +67,11 @@ export default function ToolDetail() {
             <p className="text-muted-foreground">{tool.description}</p>
             <div className="flex gap-2 mt-2">
               <Badge variant={statusVariant}>{tool.status === 'enabled' ? '启用' : '停用'}</Badge>
-              <Badge variant="outline">{tool.type}</Badge>
+              <Badge variant="outline">{tool.type === 'builtin' ? '内置' : 'HTTP API'}</Badge>
             </div>
           </div>
         </div>
-        <Button variant="outline" onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>
+        {tool.type !== 'builtin' && <Button variant="outline" onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -102,7 +101,7 @@ export default function ToolDetail() {
             <CardContent className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">工具类型</span>
-                <span>{tool.type}</span>
+                <span>{tool.type === 'builtin' ? '内置' : 'HTTP API'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">状态</span>

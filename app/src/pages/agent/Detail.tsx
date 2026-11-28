@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Edit, Play, Pause } from 'lucide-react';
+import { ArrowLeft, Edit, Play, Pause, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -77,6 +77,9 @@ export default function AgentDetail() {
           <Button variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/edit`)}>
             <Edit className="h-4 w-4 mr-2" />编辑
           </Button>
+          <Button variant="default" size="sm" onClick={() => navigate(`/agents/${id}/test`)}>
+            <MessageSquare className="h-4 w-4 mr-2" />测试对话
+          </Button>
           <Button variant="outline" size="sm" onClick={handleToggleStatus}>
             {agent.status === 'active' ? (
               <><Pause className="h-4 w-4 mr-2" />停止</>
@@ -86,6 +89,7 @@ export default function AgentDetail() {
           </Button>
         </div>
       </div>
+      <p className="px-1 text-xs text-muted-foreground">运行状态“运行中”表示 Agent 可通过开放接口调用；测试对话不受此状态限制。</p>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
@@ -101,7 +105,7 @@ export default function AgentDetail() {
             <CardTitle className="text-sm font-medium">成功率</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{(agent.success_rate * 100).toFixed(1)}%</div>
+            <div className="text-2xl font-bold">{agent.success_rate.toFixed(1)}%</div>
           </CardContent>
         </Card>
         <Card>

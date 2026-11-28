@@ -12,6 +12,7 @@ export interface StreamEvent {
 
 export interface StreamSSEOptions<T> {
   onData: (data: T) => void;
+  onEvent?: (event: string, data: T) => void;
   onError?: (error: Error) => void;
   signal?: AbortSignal;
 }
@@ -54,14 +55,15 @@ export async function streamSSE<T extends StreamEvent>(
   let finished = false;
 
   const dispatch = (event: string): boolean => {
-    const data = event.split('\n')
-      .filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trimStart())
-      .join('\n');
+    const lines = event.split('\n');
+    const eventName = lines.find(line => line.startsWith('event:'))?.slice(6).trim() || 'message';
+    const data = lines.filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart()).join('\n');
     if (!data) return false;
     if (data.trim() === '[DONE]') return true;
     const parsed = JSON.parse(data) as T;
     if (parsed.error) options.onError?.(new Error(parsed.error.message ?? '模型调用失败'));
+    else if (options.onEvent) options.onEvent(eventName, parsed);
     else options.onData(parsed);
     return false;
   };

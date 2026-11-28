@@ -1,4 +1,4 @@
-import type { AgentConfig, AgentRead, AgentVersionRead, PageResult } from '../api/agent';
+import type { AgentConfig, AgentRead, AgentVersionRead, PageResult, AgentChatEvent } from '../api/agent';
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -19,6 +19,22 @@ const mockAgents: AgentRead[] = [
 ];
 
 export const mockAgentService = {
+  async chat(id: number, body: { message: string; conversation_id: number | null; use_draft: boolean }, onEvent: (event: string, data: AgentChatEvent) => void, signal?: AbortSignal): Promise<void> {
+    void id;
+    void body.use_draft;
+    if (signal?.aborted) return;
+    const conversation_id = body.conversation_id ?? Date.now();
+    onEvent('conversation', { conversation_id, message_id: Date.now() });
+    onEvent('retrieval', { latency_ms: 0, chunks: [] });
+    const response = `我收到你的问题：“${body.message}”。`;
+    for (const delta of response.match(/.{1,4}/gu) || []) {
+      if (signal?.aborted) return;
+      await delay(30);
+      onEvent('token', { delta });
+    }
+    onEvent('usage', { round: 1, model: 'mock-model', prompt_tokens: 12, completion_tokens: 8, latency_ms: 30, first_token_ms: 20 });
+    onEvent('done', { message_id: Date.now(), total_tokens: 20, cost: '0', latency_ms: 30, status: 'success' });
+  },
   async getAgents(params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<AgentRead>> {
     await delay(300);
     let filtered = [...mockAgents];

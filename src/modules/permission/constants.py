@@ -10,6 +10,6 @@ PERMISSIONS = [
     ("prompt:read", "查看提示词"), ("prompt:create", "创建提示词"), ("prompt:update", "更新提示词"), ("prompt:delete", "删除提示词"), ("prompt:publish", "发布提示词"), ("prompt:rollback", "回滚提示词"),
     ("knowledge:read", "查看知识库"), ("knowledge:create", "创建知识库"), ("knowledge:update", "更新知识库"), ("knowledge:delete", "删除知识库"),
     ("tool:read", "查看工具"), ("tool:create", "创建工具"), ("tool:update", "更新工具"), ("tool:delete", "删除工具"), ("tool:toggle", "启用或禁用工具"), ("tool:test", "测试工具"),
-    ("agent:read", "查看Agent"), ("agent:create", "创建Agent"), ("agent:update", "更新Agent"), ("agent:delete", "删除Agent"), ("agent:start", "启动Agent"), ("agent:stop", "停止Agent"), ("agent:publish", "发布Agent"), ("agent:rollback", "回滚Agent"),
+    ("agent:read", "查看Agent"), ("agent:create", "创建Agent"), ("agent:update", "更新Agent"), ("agent:delete", "删除Agent"), ("agent:start", "启动Agent"), ("agent:stop", "停止Agent"), ("agent:publish", "发布Agent"), ("agent:rollback", "回滚Agent"), ("agent:debug", "调试Agent"),
     ("conversation:read", "查看对话"), ("analytics:read", "查看数据统计"),
 ]

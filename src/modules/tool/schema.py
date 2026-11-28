@@ -1,18 +1,22 @@
-from pydantic import BaseModel
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
 
 
 class FunctionDefinitionSchema(BaseModel):
-    """OpenAI Function Calling 格式"""
-    name: str
-    description: str
-    parameters: dict  # JSON Schema 格式
+    """OpenAI Function Calling 格式。"""
+    name: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    description: str = Field(min_length=1)
+    parameters: dict
+
+    model_config = {"extra": "forbid"}
 
 
 class ToolCreate(BaseModel):
     name: str
     description: str | None = None
-    type: str                                    # builtin / http_api / custom_function
-    config: dict | None = None                   # 工具配置
+    type: Literal["http_api", "builtin"]
+    config: dict | None = None
     function_definition: FunctionDefinitionSchema | None = None
 
 
@@ -21,6 +25,7 @@ class ToolUpdate(BaseModel):
     description: str | None = None
     config: dict | None = None
     function_definition: FunctionDefinitionSchema | None = None
+    status: Literal["enabled", "disabled"] | None = None
 
 
 class ToolRead(BaseModel):
@@ -36,17 +41,13 @@ class ToolRead(BaseModel):
     avg_latency: int
     created_by: str | None
 
-    model_config = {"from_attributes": True}
-
 
 class ToolTestRequest(BaseModel):
-    """测试工具请求"""
-    input: dict  # 测试输入参数
+    input: dict
 
 
 class ToolTestResponse(BaseModel):
-    """测试工具响应"""
     success: bool
-    output: dict | None = None
+    output: Any = None
     error: str | None = None
     latency_ms: int = 0

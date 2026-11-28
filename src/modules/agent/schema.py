@@ -86,3 +86,9 @@ class RollbackRequest(BaseModel):
         if (self.version_id is None) == (self.version is None):
             raise ValueError("version_id 和 version 必须且只能提供一个")
         return self
+
+
+class AgentChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    conversation_id: int | None = None
+    use_draft: bool = True

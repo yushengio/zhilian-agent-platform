@@ -13,14 +13,17 @@ interface ToolParameter {
   name: string; type: string; required: boolean; description: string;
 }
 
+const makeFunctionName = (name: string) => name.toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 64) || 'tool';
+
 export default function ToolCreate() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
-    name: '', description: '', type: 'api',
-    config: { method: 'GET', url: '', headers: {} as Record<string, string>, timeout: 10000 },
+    name: '', description: '', type: 'http_api', function_name: '',
+    config: { method: 'GET', url: '', headers: {} as Record<string, string>, timeout: 10000, body_template: null as string | null, max_response_chars: 4000 },
     parameters: [] as ToolParameter[],
   });
+  const [functionNameTouched, setFunctionNameTouched] = useState(false);
   const [newHeader, setNewHeader] = useState({ key: '', value: '' });
   const [newParam, setNewParam] = useState<ToolParameter>({ name: '', type: 'string', required: true, description: '' });
 
@@ -28,12 +31,16 @@ export default function ToolCreate() {
     e.preventDefault();
     try {
       setLoading(true);
+      if (!/^[A-Za-z0-9_-]{1,64}$/.test(formData.function_name)) {
+        alert('函数名只允许字母、数字、下划线和连字符，长度为 1 到 64');
+        return;
+      }
       const function_definition = {
-        name: formData.name.toLowerCase().replace(/\s+/g, '_'),
+        name: formData.function_name,
         description: formData.description,
         parameters: {
           type: 'object',
-          properties: formData.parameters.reduce((acc, p) => { acc[p.name] = { type: p.type, description: p.description }; return acc; }, {} as Record<string, any>),
+          properties: formData.parameters.reduce<Record<string, { type: string; description: string }>>((acc, p) => { acc[p.name] = { type: p.type, description: p.description }; return acc; }, {}),
           required: formData.parameters.filter((p) => p.required).map((p) => p.name),
         },
       };
@@ -93,7 +100,11 @@ export default function ToolCreate() {
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
                 <Label>工具名称 *</Label>
-                <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="例如：天气查询" required />
+                <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value, function_name: functionNameTouched ? formData.function_name : makeFunctionName(e.target.value) })} placeholder="例如：天气查询" required />
+              </div>
+              <div className="space-y-1.5">
+                <Label>函数名 *</Label>
+                <Input value={formData.function_name} onChange={(e) => { setFunctionNameTouched(true); setFormData({ ...formData, function_name: e.target.value }); }} placeholder="weather_lookup" required maxLength={64} pattern="[A-Za-z0-9_-]{1,64}" />
               </div>
               <div className="space-y-1.5">
                 <Label>工具描述 *</Label>
@@ -104,9 +115,7 @@ export default function ToolCreate() {
                 <Select value={formData.type} onValueChange={(v) => setFormData({ ...formData, type: v })}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="api">HTTP API</SelectItem>
-                    <SelectItem value="function">自定义函数</SelectItem>
-                    <SelectItem value="database">数据库</SelectItem>
+                    <SelectItem value="http_api">HTTP API</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -116,7 +125,7 @@ export default function ToolCreate() {
 
         {/* 右：API配置 + 参数 */}
         <div className="overflow-y-auto p-6 space-y-4">
-          {formData.type === 'api' && (
+          {formData.type === 'http_api' && (
             <Card>
               <CardHeader className="pb-3"><CardTitle className="text-base">HTTP API 配置</CardTitle></CardHeader>
               <CardContent className="space-y-4">
@@ -130,6 +139,7 @@ export default function ToolCreate() {
                         <SelectItem value="POST">POST</SelectItem>
                         <SelectItem value="PUT">PUT</SelectItem>
                         <SelectItem value="DELETE">DELETE</SelectItem>
+                        <SelectItem value="PATCH">PATCH</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -138,9 +148,15 @@ export default function ToolCreate() {
                     <Input value={formData.config.url} onChange={(e) => setFormData({ ...formData, config: { ...formData.config, url: e.target.value } })} placeholder="https://api.example.com/endpoint" />
                   </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label>超时(毫秒)</Label>
-                  <Input type="number" value={formData.config.timeout} onChange={(e) => setFormData({ ...formData, config: { ...formData.config, timeout: parseInt(e.target.value) } })} />
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label>超时（毫秒，1000–30000）</Label>
+                    <Input type="number" min={1000} max={30000} value={formData.config.timeout} onChange={(e) => setFormData({ ...formData, config: { ...formData.config, timeout: parseInt(e.target.value) } })} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>最大响应字符（1–20000）</Label>
+                    <Input type="number" min={1} max={20000} value={formData.config.max_response_chars} onChange={(e) => setFormData({ ...formData, config: { ...formData.config, max_response_chars: parseInt(e.target.value) } })} />
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <Label>请求头</Label>

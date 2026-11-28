@@ -17,6 +17,12 @@ from src.modules.knowledge.schema import KnowledgeBaseCreate
 from src.modules.knowledge.service import KnowledgeService
 from src.modules.knowledge.processing.pipeline import process_document
 from src.modules.usage.model import LLMUsageLog
+from src.modules.agent.model import Agent, AgentVersion
+from src.modules.agent.schema import AgentConfigSchema
+from src.modules.knowledge.model import KnowledgeBase
+from src.modules.tool.builtins.registry import sync_builtins
+from src.modules.tool.model import Tool
+from src.utils.crypto_utils import encrypt
 
 
 # 定价来源（查询日期：2026-11-28）：
@@ -143,11 +149,85 @@ async def seed_knowledge_demo() -> tuple[str, int]:
     return (doc.status if doc else "missing"), int(token_count or 0)
 
 
+async def seed_agent_demo() -> tuple[int, int]:
+    """创建 Agent 运行时演示数据。返回 (agent_created, http_tool_created)。"""
+    settings = get_settings()
+    async with AsyncSessionLocal() as session:
+        async with session.begin():
+            await sync_builtins(session)
+            model = await session.scalar(select(LLMModel).where(LLMModel.model_id == "deepseek-chat"))
+            knowledge_base = await session.scalar(select(KnowledgeBase).where(KnowledgeBase.name == "\u8fb0\u5149\u5e73\u53f0\u4f7f\u7528\u624b\u518c"))
+            if model is None or knowledge_base is None:
+                return 0, 0
+            builtins = list((await session.scalars(select(Tool).where(Tool.name.in_(["get_current_time", "calculator"])))).all())
+            http_tool = await session.scalar(select(Tool).where(Tool.name == "github_zen"))
+            http_created = 0
+            if http_tool is None:
+                http_tool = Tool(
+                    name="github_zen", description="从 GitHub 获取一条随机的 Zen 句子。", type="http_api", status="disabled",
+                    config={
+                        "method": "GET", "url": "https://api.github.com/zen", "timeout": 10000,
+                        "max_response_chars": 4000,
+                        "headers": {
+                            "Accept": encrypt("text/plain"),
+                            "X-GitHub-Api-Version": encrypt("2026-03-10"),
+                            "User-Agent": encrypt("Chenguang-Agent-Platform-Demo"),
+                        },
+                    },
+                    function_definition={
+                        "name": "github_zen", "description": "获取一条 GitHub Zen 句子。", "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+                    },
+                )
+                session.add(http_tool)
+                http_created = 1
+            else:
+                http_tool.status = "disabled"
+            agent = await session.scalar(select(Agent).where(Agent.name == "\u5e73\u53f0\u52a9\u624b"))
+            config = AgentConfigSchema(
+                system_prompt="你是辰光 Agent 平台助手。优先依据知识库资料回答，缺少依据时明确说明。",
+                rag_enabled=True, knowledge_base_ids=[knowledge_base.id], retrieval_strategy="hybrid",
+                top_k=5, similarity_threshold=0.4, tools_enabled=True,
+                tool_ids=[tool.id for tool in builtins] + [http_tool.id],
+                welcome_message="你好，我可以帮你了解辰光 Agent 平台。",
+                suggested_questions=[
+                    "这个平台的知识库支持哪些文件格式？",
+                    "今天星期几？",
+                    "计算（12 + 8）乘以 3。",
+                ],
+            ).model_dump()
+            agent_created = 0
+            if agent is None:
+                agent = Agent(
+                    name="\u5e73\u53f0\u52a9\u624b", description="辰光 Agent 平台知识库与工具演示。",
+                    type="conversation", status="inactive", model_id=model.id, config=config,
+                    version="v0.1", created_by="seed_demo",
+                )
+                session.add(agent)
+                await session.flush()
+                agent_created = 1
+            else:
+                agent.model_id = model.id
+                agent.config = config
+            current_version = await session.scalar(select(AgentVersion).where(AgentVersion.agent_id == agent.id, AgentVersion.is_current.is_(True)))
+            if current_version is None:
+                version = "v0.2" if agent.version == "v0.1" else agent.version
+                session.add(AgentVersion(
+                    agent_id=agent.id, version=version, config=config,
+                    changelog="任务 05 运行时演示配置", is_current=True,
+                    published_by="seed_demo",
+                ))
+                agent.version = version
+                agent.status = "inactive"
+    return agent_created, http_created
+
+
 async def main() -> None:
     providers, models = await seed_demo()
     print(f"新建供应商: {providers}，新建模型: {models}")
     status, tokens = await seed_knowledge_demo()
     print(f"演示知识库文档状态: {status}，向量化 token: {tokens}")
+    agents, http_tools = await seed_agent_demo()
+    print(f"新建演示 Agent: {agents}，新建 HTTP 演示工具: {http_tools}")
 
 
 if __name__ == "__main__":

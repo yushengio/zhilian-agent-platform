@@ -1,5 +1,6 @@
 from src.core.deps import require_permission
 from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.infra.database import get_db
 from src.core.base_schema import ResponseSchema, PageResult
@@ -9,6 +10,9 @@ from src.modules.agent.schema import (
     AgentVersionRead, PublishRequest, RollbackRequest,
 )
 from src.modules.agent.service import AgentService
+from src.modules.agent.schema import AgentChatRequest
+from src.modules.agent.runtime import prepare_agent_chat, stream_agent_chat
+from src.modules.user.model import User
 
 router = APIRouter(prefix="/agents", tags=["Agent管理"])
 
@@ -105,3 +109,21 @@ async def rollback_agent(
 ):
     result = await svc.rollback(agent_id, data)
     return ResponseSchema(data=result)
+
+
+@router.post("/{agent_id}/chat", summary="Agent 流式对话", dependencies=[Depends(require_permission("agent:debug"))])
+async def chat_with_agent(
+    agent_id: int,
+    data: AgentChatRequest,
+    user: User = Depends(require_permission("agent:debug")),
+    svc: AgentService = Depends(get_agent_service),
+):
+    context = await prepare_agent_chat(
+        svc.repo.db, agent_id, user.id, message=data.message,
+        conversation_id=data.conversation_id, use_draft=data.use_draft,
+    )
+    return StreamingResponse(
+        stream_agent_chat(context, data.message),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

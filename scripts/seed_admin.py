@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+from sqlalchemy import select
 
 from src.core.config import get_settings
 from src.infra.database import AsyncSessionLocal
@@ -11,6 +12,7 @@ from src.modules.role.repository import RoleRepository
 from src.modules.user.model import User
 from src.modules.user.repository import UserRepository
 from src.utils.password_utils import hash_password
+from src.modules.tool.builtins.registry import sync_builtins
 
 
 async def seed_admin(reset_password: bool = False) -> tuple[int, int, bool]:
@@ -21,6 +23,7 @@ async def seed_admin(reset_password: bool = False) -> tuple[int, int, bool]:
     permission_count = role_count = 0
     async with AsyncSessionLocal() as session:
         async with session.begin():
+            await sync_builtins(session)
             permission_repo = PermissionRepository(session)
             role_repo = RoleRepository(session)
             user_repo = UserRepository(session)

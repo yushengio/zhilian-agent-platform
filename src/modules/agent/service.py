@@ -13,7 +13,9 @@ from src.modules.knowledge.model import KnowledgeBase
 from src.modules.tool.model import Tool
 from src.modules.prompt.model import Prompt
 from src.modules.model.model import LLMModel
-from sqlalchemy import select
+from sqlalchemy import select, func, case
+from datetime import timedelta
+from src.modules.conversation.model import Conversation, Message
 
 
 class AgentService:
@@ -21,7 +23,15 @@ class AgentService:
         self.repo = AgentRepository(db)
         self.version_repo = AgentVersionRepository(db)
 
-    def _to_read(self, agent: Agent) -> AgentRead:
+    async def _to_read(self, agent: Agent) -> AgentRead:
+        since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
+        calls, successes = (await self.repo.db.execute(
+            select(
+                func.count(Message.id),
+                func.coalesce(func.sum(case((Message.status == "success", 1), else_=0)), 0),
+            ).join(Conversation, Conversation.id == Message.conversation_id)
+            .where(Conversation.agent_id == agent.id, Message.role == "assistant", Message.created_at >= since)
+        )).one()
         return AgentRead(
             id=agent.id,
             name=agent.name,
@@ -30,8 +40,8 @@ class AgentService:
             status=agent.status,
             model_id=agent.model_id,
             config=AgentConfigSchema.model_validate(agent.config or {}).model_dump(),
-            success_rate=float(agent.success_rate),
-            call_count_7d=agent.call_count_7d,
+            success_rate=round(float(successes) * 100 / calls, 2) if calls else 0,
+            call_count_7d=int(calls),
             version=agent.version,
             created_by=agent.created_by,
             created_at=agent.created_at,
@@ -54,7 +64,7 @@ class AgentService:
             created_by=current_user,
         )
         agent = await self.repo.create(agent)
-        return self._to_read(agent)
+        return await self._to_read(agent)
 
     async def _validate_references(self, config: AgentConfigSchema | None, model_id: int | None) -> None:
         if model_id is not None and await self.repo.db.get(LLMModel, model_id) is None:
@@ -79,7 +89,7 @@ class AgentService:
         agent = await self.repo.get_by_id(agent_id)
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
-        return self._to_read(agent)
+        return await self._to_read(agent)
 
     async def list_agents(self, params: PageParams) -> PageResult[AgentRead]:
         """分页查询 Agent 列表"""
@@ -89,7 +99,7 @@ class AgentService:
             keyword=params.keyword,
         )
         return PageResult(
-            items=[self._to_read(a) for a in items],
+            items=[await self._to_read(a) for a in items],
             total=total,
             page=params.page,
             page_size=params.page_size,
@@ -113,7 +123,7 @@ class AgentService:
             agent.config = data.config.model_dump()
 
         agent = await self.repo.update(agent)
-        return self._to_read(agent)
+        return await self._to_read(agent)
 
     async def delete_agent(self, agent_id: int) -> None:
         agent = await self.repo.get_by_id(agent_id)
@@ -133,7 +143,7 @@ class AgentService:
         # TODO: 实际启动逻辑（加载模型、初始化连接等）
         agent.status = "active"
         agent = await self.repo.update(agent)
-        return self._to_read(agent)
+        return await self._to_read(agent)
 
     async def stop_agent(self, agent_id: int) -> AgentRead:
         agent = await self.repo.get_by_id(agent_id)
@@ -144,7 +154,7 @@ class AgentService:
 
         agent.status = "inactive"
         agent = await self.repo.update(agent)
-        return self._to_read(agent)
+        return await self._to_read(agent)
 
     # ===== 版本管理 =====
 
@@ -172,7 +182,7 @@ class AgentService:
         agent.status = "inactive"  # 发布后默认停止，需要手动启动
         await self.repo.update(agent)
 
-        return self._to_read(agent)
+        return await self._to_read(agent)
 
     async def get_versions(self, agent_id: int) -> list[AgentVersionRead]:
         versions = await self.version_repo.get_versions_by_agent(agent_id)
@@ -201,7 +211,7 @@ class AgentService:
         await self.version_repo.update(target)
         await self.repo.update(agent)
 
-        return self._to_read(agent)
+        return await self._to_read(agent)
 
     @staticmethod
     def _next_version(current: str) -> str:

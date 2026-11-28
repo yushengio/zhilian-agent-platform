@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     MILVUS_COLLECTION_PREFIX: str = "cg_kb_"
     KB_MAX_FILE_MB: int = 20
     KB_INDEX_CONCURRENCY: int = 2
+    TOOL_HTTP_ALLOW_PRIVATE: bool = False
 
     # 敏感字段加密（Fernet 密钥），任务 02 使用
     ENCRYPTION_KEY: str = ""
