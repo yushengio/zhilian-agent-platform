@@ -627,7 +627,7 @@ npm run dev    # 默认Mock模式，访问 http://localhost:5173
 7. ~~**权限管理页**：`/system/permissions` 完整 CRUD + 分页 + 模块分类~~ ✅ 已完成
 8. ~~**业务模块页面对接**：Agent/Prompt/Knowledge/Tool 的创建、详情、版本管理页面全部使用新 API 类型~~ ✅ 已完成
 9. **表单校验**：集成 React Hook Form + Zod
-10. **图表集成**：集成 Recharts 展示趋势图
+10. **图表集成**：集成 ECharts 展示趋势图
 
 ---
 

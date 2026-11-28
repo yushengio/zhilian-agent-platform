@@ -39,7 +39,9 @@ export default function DashboardLayout() {
     { path: '/knowledge', icon: Database, label: '知识库' },
     { path: '/tools', icon: Wrench, label: '工具管理' },
     { path: '/conversations', icon: MessageSquare, label: '对话日志' },
-    { path: '/analytics', icon: BarChart3, label: '数据统计' },
+    { path: '/analytics', icon: BarChart3, label: '用量统计' },
+    { path: '/analytics/costs', icon: BarChart3, label: '费用统计' },
+    { path: '/analytics/evaluation', icon: BarChart3, label: '效果评估' },
   ]
 
   const systemMenuItems = [

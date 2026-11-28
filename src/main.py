@@ -19,6 +19,9 @@ from src.modules.prompt.api import router as prompt_router
 from src.modules.knowledge.api import router as knowledge_router
 from src.modules.tool.api import router as tool_router
 from src.modules.agent.api import router as agent_router
+from src.modules.conversation.api import router as conversation_router
+from src.modules.analytics.api import router as analytics_router
+from src.modules.analytics.dashboard_api import router as dashboard_router
 from src.modules.chat.api import router as chat_router
 from loguru import logger
 
@@ -27,6 +30,8 @@ _FERNET_KEY_COMMAND = 'python -c "from cryptography.fernet import Fernet; print'
 
 # 使用上下文管理器感知项目的生命周期
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone, timedelta
+import asyncio
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -56,7 +61,25 @@ async def lifespan(app: FastAPI):
     except Exception as exc:
         logger.warning(f"知识库待处理文档恢复失败，异常类型: {type(exc).__name__}")
 
+    from src.modules.analytics.service import rebuild_daily_stats
+    from src.infra.redis_cache import _redis_client
+    async def refresh_stats():
+        while True:
+            try:
+                now = datetime.now(timezone.utc) + timedelta(hours=8)
+                if await _redis_client.set("chenguang:usage-daily-stats-lock", "1", nx=True, ex=590):
+                    await rebuild_daily_stats(now.date() - timedelta(days=1), now.date())
+            except Exception as exc:
+                logger.warning(f"日用量汇总失败，异常类型: {type(exc).__name__}")
+            await asyncio.sleep(600)
+    stats_task = asyncio.create_task(refresh_stats())
+
     yield
+    stats_task.cancel()
+    try:
+        await stats_task
+    except asyncio.CancelledError:
+        pass
     # 应用关闭时执行
     # 关闭数据库连接池
     await engine.dispose()
@@ -102,6 +125,9 @@ def create_app() -> FastAPI:
     app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(tool_router, prefix="/api/v1")
     app.include_router(agent_router, prefix="/api/v1")
+    app.include_router(conversation_router, prefix="/api/v1")
+    app.include_router(analytics_router, prefix="/api/v1")
+    app.include_router(dashboard_router, prefix="/api/v1")
     app.include_router(chat_router, prefix="/api/v1")
 
     return app

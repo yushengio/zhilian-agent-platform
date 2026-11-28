@@ -21,6 +21,8 @@ export const mockAuthService = {
     return { access_token: token, token_type: 'bearer' }
   },
 
+  async getPermissions(): Promise<string[]> { return ['analytics:read', 'conversation:read', 'conversation:annotate', 'conversation:export'] },
+
   logout() {
     tokenStorage.remove()
     localStorage.removeItem('user')

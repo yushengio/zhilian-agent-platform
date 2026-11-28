@@ -80,6 +80,7 @@ export default function AgentDetail() {
           <Button variant="default" size="sm" onClick={() => navigate(`/agents/${id}/test`)}>
             <MessageSquare className="h-4 w-4 mr-2" />测试对话
           </Button>
+          <Button variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/monitor`)}>监控</Button>
           <Button variant="outline" size="sm" onClick={handleToggleStatus}>
             {agent.status === 'active' ? (
               <><Pause className="h-4 w-4 mr-2" />停止</>

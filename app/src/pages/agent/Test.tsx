@@ -2,8 +2,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { ArrowLeft, Copy, Loader2, Plus, Send, Square } from 'lucide-react';
+import { ArrowLeft, Copy, Loader2, Plus, Send, Square, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { agentService } from '@/services/agent';
+import { conversationService } from '@/services/conversation';
 import type { AgentChatEvent, AgentRead } from '@/services/agent';
 import { modelService } from '@/services/model';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-type ChatMessage = { role: 'user' | 'assistant'; content: string; reasoning?: string };
+type ChatMessage = { role: 'user' | 'assistant'; content: string; reasoning?: string; id?: number; feedback?: 'like' | 'dislike' | null };
 
 export default function AgentTest() {
   const { id } = useParams<{ id: string }>();
@@ -65,7 +66,17 @@ export default function AgentTest() {
     });
     if (event === 'usage') setUsage(current => [...current, data]);
     if (event === 'error') alert(data.message || '对话失败');
-    if (event === 'done') { setDoneStats(data); setLoading(false); }
+    if (event === 'done') { setDoneStats(data); setMessages(current => current.map((message, index) => index === current.length - 1 && message.role === 'assistant' ? { ...message, id: data.message_id } : message)); setLoading(false); }
+  };
+
+  const submitFeedback = async (message: ChatMessage, feedback: 'like' | 'dislike') => {
+    if (!message.id) return;
+    const comment = feedback === 'dislike' ? window.prompt('请填写点踩原因（可选）') : undefined;
+    if (feedback === 'dislike' && comment === null) return;
+    try {
+      await conversationService.feedback(message.id, { feedback, comment: comment || undefined });
+      setMessages(current => current.map(item => item.id === message.id ? { ...item, feedback } : item));
+    } catch (error) { alert(error instanceof Error ? error.message : '提交反馈失败'); }
   };
 
   const sendMessage = async (value = input) => {
@@ -144,6 +155,7 @@ export default function AgentTest() {
                     {item.role === 'assistant' ? <div className="prose prose-sm dark:prose-invert max-w-none"><ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{(item.content || (loading && index === messages.length - 1 ? '…' : '')).replace(/\[(\d+)\]/g, '[$1](citation:$1)')}</ReactMarkdown></div> : <p className="whitespace-pre-wrap text-sm">{item.content}</p>}
                     {item.role === 'assistant' && item.reasoning && <details className="mt-2 text-xs text-muted-foreground"><summary>推理内容</summary><p className="whitespace-pre-wrap pt-2">{item.reasoning}</p></details>}
                     {item.role === 'assistant' && item.content && <Button className="mt-2 h-7" size="sm" variant="ghost" onClick={() => void navigator.clipboard.writeText(item.content)}><Copy className="mr-1 h-3 w-3" />复制</Button>}
+                    {item.role === 'assistant' && item.id && <div className="mt-2 flex gap-1"><Button size="sm" variant="ghost" aria-label="点赞回答" onClick={() => void submitFeedback(item, 'like')}><ThumbsUp className={`h-4 w-4 ${item.feedback === 'like' ? 'text-primary' : ''}`} /></Button><Button size="sm" variant="ghost" aria-label="点踩回答" onClick={() => void submitFeedback(item, 'dislike')}><ThumbsDown className={`h-4 w-4 ${item.feedback === 'dislike' ? 'text-destructive' : ''}`} /></Button></div>}
                   </div>
                 </div>
               ))}

@@ -1,0 +1,73 @@
+from datetime import date, datetime, timedelta, timezone
+
+from sqlalchemy import case, delete, func, insert, literal, select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.modules.analytics.model import UsageDailyStat
+from src.modules.usage.model import LLMUsageLog
+
+
+async def rebuild_daily_stats(date_from: date, date_to: date, db: AsyncSession | None = None):
+    """幂等重建北京时间自然日汇总；时间戳列以 UTC 保存。"""
+    own = db is None
+    if own:
+        from src.infra.database import AsyncSessionLocal
+        db = AsyncSessionLocal()
+    assert db is not None
+    try:
+        await db.execute(delete(UsageDailyStat).where(UsageDailyStat.stat_date.between(date_from, date_to)))
+        # MySQL 时区表未必安装，固定加 8 小时转换到 Asia/Shanghai 日期。
+        local_date = func.date(func.date_add(LLMUsageLog.created_at, text("INTERVAL 8 HOUR")))
+        stmt = insert(UsageDailyStat).from_select(
+            ["stat_date", "source", "kind", "agent_id", "model_id", "user_id", "model_name", "call_count",
+             "success_count", "error_count", "prompt_tokens", "completion_tokens", "total_tokens", "cost",
+             "latency_ms_sum", "first_token_ms_sum", "first_token_count"],
+            select(local_date, LLMUsageLog.source, LLMUsageLog.kind, func.coalesce(LLMUsageLog.agent_id, 0),
+                func.coalesce(LLMUsageLog.model_id, 0), func.coalesce(LLMUsageLog.user_id, 0), func.max(LLMUsageLog.model_name),
+                func.count(), func.sum(case((LLMUsageLog.status == "success", 1), else_=0)),
+                func.sum(case((LLMUsageLog.status != "success", 1), else_=0)), func.sum(LLMUsageLog.prompt_tokens),
+                func.sum(LLMUsageLog.completion_tokens), func.sum(LLMUsageLog.total_tokens), func.sum(LLMUsageLog.cost),
+                func.sum(LLMUsageLog.latency_ms), func.sum(func.coalesce(LLMUsageLog.first_token_ms, 0)),
+                func.sum(case((LLMUsageLog.first_token_ms.is_not(None), 1), else_=0)))
+            .where(local_date.between(date_from, date_to)).group_by(local_date, LLMUsageLog.source, LLMUsageLog.kind,
+                func.coalesce(LLMUsageLog.agent_id, 0), func.coalesce(LLMUsageLog.model_id, 0),
+                func.coalesce(LLMUsageLog.user_id, 0)))
+        await db.execute(stmt)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+    finally:
+        if own: await db.close()
+
+
+async def aggregate_range(db: AsyncSession, start: date, end: date, *, agent_id: int | None = None, model_id: int | None = None):
+    today = (datetime.now(timezone.utc) + timedelta(hours=8)).date()
+    records = []
+    historical_end = min(end, today - timedelta(days=1))
+    if start <= historical_end:
+        query = select(UsageDailyStat).where(UsageDailyStat.stat_date.between(start, historical_end))
+        if agent_id is not None: query = query.where(UsageDailyStat.agent_id == agent_id)
+        if model_id is not None: query = query.where(UsageDailyStat.model_id == model_id)
+        records.extend((await db.scalars(query)).all())
+    if end >= today:
+        # 今日始终直接读原始日志，让统计在下一次后台汇总前也保持实时。
+        start_utc = datetime.combine(max(start, today), datetime.min.time()) - timedelta(hours=8)
+        end_utc = datetime.combine(today + timedelta(days=1), datetime.min.time()) - timedelta(hours=8)
+        query = select(LLMUsageLog).where(LLMUsageLog.created_at >= start_utc, LLMUsageLog.created_at < end_utc)
+        if agent_id is not None: query = query.where(LLMUsageLog.agent_id == agent_id)
+        if model_id is not None: query = query.where(LLMUsageLog.model_id == model_id)
+        records.extend((await db.scalars(query)).all())
+    return records
+
+
+def normalize_record(row):
+    if isinstance(row, LLMUsageLog):
+        local_date = (row.created_at.replace(tzinfo=timezone.utc) + timedelta(hours=8)).date()
+        return {"date": local_date, "source": row.source, "kind": row.kind, "agent_id": row.agent_id or 0,
+            "model_id": row.model_id or 0, "user_id": row.user_id or 0, "model_name": row.model_name,
+            "call_count": 1, "success_count": int(row.status == "success"), "error_count": int(row.status != "success"),
+            "prompt_tokens": row.prompt_tokens, "completion_tokens": row.completion_tokens, "total_tokens": row.total_tokens,
+            "cost": row.cost, "latency_ms_sum": row.latency_ms, "first_token_ms_sum": row.first_token_ms or 0,
+            "first_token_count": int(row.first_token_ms is not None)}
+    return {"date": row.stat_date, **{k: getattr(row, k) for k in ("source", "kind", "agent_id", "model_id", "user_id", "model_name", "call_count", "success_count", "error_count", "prompt_tokens", "completion_tokens", "total_tokens", "cost", "latency_ms_sum", "first_token_ms_sum", "first_token_count")}}

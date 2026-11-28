@@ -7,7 +7,7 @@ export const apiDashboardService = {
   },
 
   async getTrendData(): Promise<TrendData[]> {
-    return apiClient.get('/dashboard/trends')
+    return apiClient.get('/dashboard/trends', { params: { days: 7 } })
   },
 
   async getTopAgents(): Promise<AgentRanking[]> {

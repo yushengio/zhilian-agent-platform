@@ -41,6 +41,7 @@ import src.modules.tool.model
 import src.modules.agent.model
 import src.modules.usage.model
 import src.modules.conversation.model
+import src.modules.analytics.model
 
 from src.core.base_model import Base
 target_metadata = Base.metadata

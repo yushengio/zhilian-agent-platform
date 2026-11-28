@@ -1,9 +1,12 @@
 import asyncio
 import hashlib
+import argparse
+import random
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, delete
 
 from src.core.config import get_settings
 from src.infra.database import AsyncSessionLocal
@@ -22,6 +25,8 @@ from src.modules.agent.schema import AgentConfigSchema
 from src.modules.knowledge.model import KnowledgeBase
 from src.modules.tool.builtins.registry import sync_builtins
 from src.modules.tool.model import Tool
+from src.modules.conversation.model import Conversation, Message
+from src.modules.user.model import User
 from src.utils.crypto_utils import encrypt
 
 
@@ -221,13 +226,80 @@ async def seed_agent_demo() -> tuple[int, int]:
     return agent_created, http_created
 
 
+async def seed_history(clear: bool = False) -> int:
+    if clear:
+        async with AsyncSessionLocal() as session:
+            ids = list((await session.scalars(select(Conversation.id).where(Conversation.title.like("[演示]%")))).all())
+            if ids:
+                await session.execute(delete(LLMUsageLog).where(LLMUsageLog.conversation_id.in_(ids)))
+                await session.execute(delete(Conversation).where(Conversation.id.in_(ids)))
+            await session.commit()
+        from src.modules.analytics.service import rebuild_daily_stats
+        today = (datetime.now(timezone.utc) + timedelta(hours=8)).date()
+        await rebuild_daily_stats(today - timedelta(days=30), today)
+        return len(ids)
+    await seed_agent_demo()
+    async with AsyncSessionLocal() as session:
+        user = await session.scalar(select(User).order_by(User.id))
+        agent = await session.scalar(select(Agent).where(Agent.name == "平台助手"))
+        if user is None or agent is None:
+            return 0
+        existing = await session.scalar(select(func.count(Conversation.id)).where(Conversation.title.like("[演示]%"))) or 0
+        if existing:
+            from src.modules.analytics.service import rebuild_daily_stats
+            today = (datetime.now(timezone.utc) + timedelta(hours=8)).date()
+            await rebuild_daily_stats(today - timedelta(days=30), today)
+            return 0
+        rng = random.Random(20261128)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        topics = ["知识库文件格式", "账号权限", "如何创建 Agent", "模型调用失败", "如何上传文档", "API 接口配置"]
+        for i in range(300):
+            created = now - timedelta(days=rng.randrange(30), hours=rng.randrange(24), minutes=rng.randrange(60))
+            question = rng.choice(topics)
+            status = "error" if i % 29 == 0 else "completed"
+            total_cost = Decimal(rng.randrange(0, 1000)) / Decimal(100000)
+            conversation = Conversation(agent_id=agent.id, agent_name=agent.name, agent_version=agent.version,
+                user_id=user.id, source="debug", title=f"[演示] {question} #{i+1}", status=status,
+                message_count=2, total_tokens=rng.randrange(200, 1800), total_cost=total_cost,
+                last_message_at=created+timedelta(seconds=4),
+                satisfaction=("positive" if i % 5 == 0 else "negative" if i % 17 == 0 else None),
+                tags=["已解决"] if i % 4 == 0 else ["需要跟进"] if i % 17 == 0 else [])
+            session.add(conversation); await session.flush()
+            latency = rng.randrange(200, 1800)
+            session.add_all([Message(conversation_id=conversation.id,role="user",content=question,status="success",created_at=created),
+                Message(conversation_id=conversation.id,role="assistant",content=f"关于{question}的演示答复。",status="error" if status=="error" else "success",
+                    prompt_tokens=400,completion_tokens=100,latency_ms=latency,cost=total_cost,
+                    feedback="dislike" if i % 17 == 0 else "like" if i % 5 == 0 else None,
+                    feedback_comment="需要更具体的说明" if i % 17 == 0 else None,created_at=created+timedelta(seconds=4))])
+            session.add(LLMUsageLog(source="agent_debug",kind="chat",user_id=user.id,model_id=agent.model_id,model_name="DeepSeek Chat",
+                agent_id=agent.id,conversation_id=conversation.id,prompt_tokens=400,completion_tokens=100,total_tokens=500,
+                cost=total_cost,latency_ms=latency,status="error" if status=="error" else "success",created_at=created+timedelta(seconds=4)))
+        await session.commit()
+    from src.modules.analytics.service import rebuild_daily_stats
+    today=(datetime.now(timezone.utc)+timedelta(hours=8)).date()
+    await rebuild_daily_stats(today-timedelta(days=30),today)
+    return 300
+
+
 async def main() -> None:
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--with-history", action="store_true")
+    group.add_argument("--clear-history", action="store_true")
+    args = parser.parse_args()
+    if args.clear_history:
+        count = await seed_history(clear=True)
+        print(f"删除演示历史会话: {count}")
+        return
     providers, models = await seed_demo()
     print(f"新建供应商: {providers}，新建模型: {models}")
     status, tokens = await seed_knowledge_demo()
     print(f"演示知识库文档状态: {status}，向量化 token: {tokens}")
     agents, http_tools = await seed_agent_demo()
     print(f"新建演示 Agent: {agents}，新建 HTTP 演示工具: {http_tools}")
+    if args.with_history:
+        count = await seed_history()
+        print(f"生成演示历史会话: {count}")
 
 
 if __name__ == "__main__":

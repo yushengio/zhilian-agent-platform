@@ -11,7 +11,7 @@
 | 03 | 大模型接入层 | 已完成 | `f162b43` | `python -m pytest -q`：56 passed、1 个 live 测试按默认标记排除；live 命令：1 passed，实测 49 token；Alembic 用量表迁移成功；seed_admin/seed_demo 重复执行幂等；前端 TypeScript 诊断与任务 02 基线一致，改动文件为 0。 |
 | 04 | 知识库 RAG | 已完成 | `5527d57` | `python -m pytest -q`：77 passed、3 deselected；`python -m pytest -m live -q`：3 passed、77 deselected；Alembic 从空 `chenguang_test` 升级及 downgrade/upgrade 往返成功；Milvus 2.6.22、etcd、MinIO healthy；seed_demo 文档 completed，实测 10,188 向量 token；知识库 TS/TSX 文件 0 条诊断（全项目仍有 194 条历史诊断）；Milvus 主机端口因冲突映射为 19531/19091。 |
 | 05 | 工具与 Agent 运行时 | 已完成 | | `python -m pytest -q`：99 passed、4 deselected；`python -m pytest -m live -q`：4 passed、99 deselected，实际 Agent 工具调用 772 tokens，最终 live Suite 合计 898 tokens；迁移空库升级及 downgrade/upgrade 往返成功，head=`9903938583ea`；seed_admin/seed_demo 两次运行幂等；前端 calculator 返回 9，HTTP 内网工具提示“禁止访问内网地址”，Agent 页面显示知识检索与工具调用；新增缺失的 `app/src/lib/utils.ts` 后全项目仍有 174 条历史诊断，本任务修改的 TS/TSX 文件 0 条诊断。 |
-| 06 | 对话日志与数据统计 | 未开始 | | |
+| 06 | 对话日志与数据统计 | 已完成 | | 最终 `python -m pytest -q`：106 passed、4 deselected；Alembic `a9e4d9176b21` 空表升级及 downgrade/upgrade 往返成功；30 天用量查询实测 59 ms（目标 <500 ms）；演示历史生成/清理 300 条，真实记录保留；浏览器验证列表分页、会话标注与点踩、评估最近点踩、工作台及统计页；`npx tsc -b` 全项目 151 条既有诊断，本任务范围 0 条。交付说明见 `delivery/06.md`。 |
 | 07 | 系统管理扩展与安全加固 | 未开始 | | |
 | 08 | 前端收尾与交付 | 未开始 | | |
 

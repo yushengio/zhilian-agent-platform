@@ -34,8 +34,9 @@ async function rawPost<T>(path: string, body: unknown): Promise<T> {
 }
 
 async function rawGet<T>(path: string): Promise<T> {
+  const token = tokenStorage.get()
   const res = await fetch(`${RAW_BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   })
   const json = await res.json()
   if (!res.ok) throw new Error(json.message || '请求失败')
@@ -51,6 +52,11 @@ export const apiAuthService = {
     const result = await rawPost<TokenResponse>('/auth/login', data)
     tokenStorage.set(result.access_token)
     return result
+  },
+
+  async getPermissions(): Promise<string[]> {
+    const result = await rawGet<{ permissions: string[] }>('/auth/me/permissions')
+    return result.permissions
   },
 
   logout() {

@@ -7,6 +7,8 @@ from src.infra.database import get_db
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import APIRouter, Depends
 from src.modules.auth.schema import LoginRequest, TokenResponse
+from src.core.deps import get_current_user
+from src.modules.user.model import User
 from src.core.base_schema import ResponseSchema
 
 
@@ -25,4 +27,12 @@ async def login(
 ):
     resp =  await svc.login(data)
     return ResponseSchema(data=resp)
+
+
+@router.get("/me/permissions", summary="当前用户权限")
+async def my_permissions(user: User = Depends(get_current_user)):
+    codes = {permission.code for role in user.roles for permission in role.permissions}
+    if user.is_superuser:
+        codes.update({"analytics:read", "conversation:read", "conversation:annotate", "conversation:export"})
+    return ResponseSchema(data={"permissions": sorted(codes)})
 

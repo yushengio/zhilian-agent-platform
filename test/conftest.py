@@ -29,6 +29,7 @@ import src.modules.tool.model
 import src.modules.agent.model
 import src.modules.usage.model
 import src.modules.conversation.model
+import src.modules.analytics.model
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)

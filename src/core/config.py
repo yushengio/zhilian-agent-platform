@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     EMBEDDING_DIM: int = 1024
     EMBEDDING_BATCH_SIZE: int = 10
     EMBEDDING_PRICE_PER_1K: float = 0.000125
+    MONTHLY_BUDGET_CNY: float = 100.0
 
     # 初始管理员（seed_admin.py 使用）
     ADMIN_USERNAME: str = "admin"

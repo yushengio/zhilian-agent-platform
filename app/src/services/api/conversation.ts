@@ -1,27 +1,29 @@
-import { apiClient } from './client';
-import type { Conversation, ConversationTurn, TraceStep, PaginatedResponse } from '../types/common';
+import { apiClient } from './client'
+import type { Conversation, ConversationDetail, ConversationFilters, PageResult, TraceStep } from '../types/conversation'
 
 export const apiConversationService = {
-  async getConversations(params?: any): Promise<PaginatedResponse<Conversation>> {
-    return apiClient.get('/conversations', { params });
+  getConversations(params: ConversationFilters = {}): Promise<PageResult<Conversation>> {
+    return apiClient.get('/conversations', { params: params as Record<string, unknown> })
   },
-
-  async getConversation(id: string): Promise<Conversation> {
-    return apiClient.get(`/conversations/${id}`);
+  getConversation(id: number | string): Promise<ConversationDetail> {
+    return apiClient.get(`/conversations/${id}`)
   },
-
-  async getConversationTurns(conversationId: string): Promise<ConversationTurn[]> {
-    return apiClient.get(`/conversations/${conversationId}/turns`);
+  getTraceSteps(messageId: number): Promise<TraceStep[]> {
+    return apiClient.get(`/messages/${messageId}/trace`)
   },
-
-  async getTraceSteps(turnId: string): Promise<TraceStep[]> {
-    return apiClient.get(`/turns/${turnId}/trace`);
+  getTags(): Promise<Array<{ tag: string; count: number }>> {
+    return apiClient.get('/conversations/tags')
   },
-
-  async exportConversation(id: string, format: 'json' | 'txt'): Promise<Blob> {
-    return apiClient.get(`/conversations/${id}/export`, {
-      params: { format },
-      responseType: 'blob',
-    });
+  annotate(id: number, data: { satisfaction: 'positive' | 'negative' | null; tags: string[] }): Promise<unknown> {
+    return apiClient.put(`/conversations/${id}/annotation`, data)
   },
-};
+  feedback(messageId: number, data: { feedback: 'like' | 'dislike' | null; comment?: string }): Promise<unknown> {
+    return apiClient.post(`/messages/${messageId}/feedback`, data)
+  },
+  async exportConversation(id: number | string, format: 'json' | 'markdown') {
+    return apiClient.getBlob(`/conversations/${id}/export`, { format })
+  },
+  async exportCsv(params: ConversationFilters) {
+    return apiClient.getBlob('/conversations/export', params as Record<string, unknown>)
+  },
+}

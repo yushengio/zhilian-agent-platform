@@ -49,6 +49,26 @@ class ApiClient {
     return this.handleResponse<T>(res)
   }
 
+  async getBlob(path: string, params?: Record<string, unknown>): Promise<{ blob: Blob; filename: string }> {
+    const url = new URL(`${this.baseUrl}${path}`)
+    Object.entries(params || {}).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) url.searchParams.set(key, String(value))
+    })
+    const res = await fetch(url.toString(), { headers: this.getHeaders() })
+    if (res.status === 401) {
+      tokenStorage.remove()
+      window.location.href = '/login'
+      throw new Error('Unauthorized')
+    }
+    if (!res.ok) throw new Error(`API Error: ${res.status}`)
+    const disposition = res.headers.get('Content-Disposition') || ''
+    const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+    const plain = disposition.match(/filename="?([^";]+)"?/i)?.[1]
+    let filename = 'download'
+    try { filename = encoded ? decodeURIComponent(encoded) : plain || filename } catch { filename = plain || filename }
+    return { blob: await res.blob(), filename }
+  }
+
   async post<T>(path: string, body?: unknown): Promise<T> {
     const isFormData = body instanceof FormData
     const headers = this.getHeaders()
