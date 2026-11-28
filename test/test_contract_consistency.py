@@ -260,6 +260,9 @@ async def test_delete_knowledge_base_schedules_minio_cleanup(client, monkeypatch
         knowledge_base_id = knowledge_base.id
     delete_mock = Mock()
     monkeypatch.setattr("src.modules.knowledge.service.delete_object", delete_mock)
+    async def drop_collection(_kb_id):
+        return None
+    monkeypatch.setattr("src.modules.knowledge.service.KnowledgeService._drop_milvus_collection", staticmethod(drop_collection))
     response = await client.delete(f"/api/v1/knowledge-bases/{knowledge_base_id}", headers=headers)
     assert response.status_code == 200
     delete_mock.assert_called_once_with("kb/test/object.txt")

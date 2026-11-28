@@ -10,7 +10,7 @@ from src.core.deps import PageParams
 from src.modules.knowledge.schema import (
     KnowledgeBaseCreate, KnowledgeBaseUpdate, KnowledgeBaseConfigUpdate, KnowledgeBaseRead,
     DocumentRead, SegmentRead, SegmentUpdate,
-    RetrievalTestRequest, RetrievalTestResult,
+    RetrievalTestRequest, RetrievalTestResponse,
 )
 from src.modules.knowledge.service import KnowledgeService
 from loguru import logger
@@ -114,9 +114,10 @@ async def list_documents(
 @router.delete("/{kb_id}/documents/{doc_id}", response_model=ResponseSchema, summary="删除文档", dependencies=[Depends(require_permission("knowledge:update"))])
 async def delete_document(
     kb_id: int, doc_id: int,
+    background_tasks: BackgroundTasks,
     svc: KnowledgeService = Depends(get_knowledge_service),
 ):
-    await svc.delete_document(kb_id, doc_id)
+    await svc.delete_document(kb_id, doc_id, background_tasks)
     return ResponseSchema(message="删除成功")
 
 
@@ -164,16 +165,27 @@ async def update_segment(
 @router.delete("/{kb_id}/segments/{seg_id}", response_model=ResponseSchema, summary="删除分段", dependencies=[Depends(require_permission("knowledge:update"))])
 async def delete_segment(
     kb_id: int, seg_id: int,
+    background_tasks: BackgroundTasks,
     svc: KnowledgeService = Depends(get_knowledge_service),
 ):
-    await svc.delete_segment(kb_id, seg_id)
+    await svc.delete_segment(kb_id, seg_id, background_tasks)
     return ResponseSchema(message="删除成功")
 
 
-@router.post("/{kb_id}/retrieval-test", response_model=ResponseSchema[list[RetrievalTestResult]], summary="检索测试", dependencies=[Depends(require_permission("knowledge:read"))])
+@router.post("/{kb_id}/retrieval-test", response_model=ResponseSchema[RetrievalTestResponse], summary="检索测试", dependencies=[Depends(require_permission("knowledge:read"))])
 async def retrieval_test(
     kb_id: int, data: RetrievalTestRequest,
     svc: KnowledgeService = Depends(get_knowledge_service),
 ):
     results = await svc.retrieval_test(kb_id, data)
     return ResponseSchema(data=results)
+
+
+@router.post("/{kb_id}/reindex", response_model=ResponseSchema[dict[str, int]], summary="重建知识库索引", dependencies=[Depends(require_permission("knowledge:update"))])
+async def reindex(
+    kb_id: int,
+    background_tasks: BackgroundTasks,
+    svc: KnowledgeService = Depends(get_knowledge_service),
+):
+    result = await svc.reindex(kb_id, background_tasks)
+    return ResponseSchema(data=result)

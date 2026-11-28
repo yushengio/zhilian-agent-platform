@@ -8,8 +8,8 @@
 |---|---|---|---|---|
 | 01 | 安全基线 | 已完成 | `3e79840` | 最终 `python -m pytest -q`：26 passed；短 JWT 密钥启动被拒绝；seed_admin 两次运行幂等（第二次新建权限/角色均为 0）；print 与旧 JWT 硬编码扫描无匹配。初始 pytest 收集曾因 docker/mysql/data/mysql.sock 的 WinError 1920 失败，新增 pytest.ini 后消除。 |
 | 02 | 契约修复与数据一致性 | 已完成 | `0a528bb` | 最终 `python -m pytest -q`：40 passed；两份数据迁移脚本幂等测试通过；前端类型诊断由基线 204 降至 196，本任务修改的 TypeScript 文件为 0 个诊断。 |
-| 03 | 大模型接入层 | 已完成 | 待提交 | `python -m pytest -q`：56 passed、1 个 live 测试按默认标记排除；live 命令：1 passed，实测 49 token；Alembic 用量表迁移成功；seed_admin/seed_demo 重复执行幂等；前端 TypeScript 诊断与任务 02 基线一致，改动文件为 0。 |
-| 04 | 知识库 RAG | 未开始 | | |
+| 03 | 大模型接入层 | 已完成 | `f162b43` | `python -m pytest -q`：56 passed、1 个 live 测试按默认标记排除；live 命令：1 passed，实测 49 token；Alembic 用量表迁移成功；seed_admin/seed_demo 重复执行幂等；前端 TypeScript 诊断与任务 02 基线一致，改动文件为 0。 |
+| 04 | 知识库 RAG | 已完成 | | `python -m pytest -q`：77 passed、3 deselected；`python -m pytest -m live -q`：3 passed、77 deselected；Alembic 从空 `chenguang_test` 升级及 downgrade/upgrade 往返成功；Milvus 2.6.22、etcd、MinIO healthy；seed_demo 文档 completed，实测 10,188 向量 token；知识库 TS/TSX 文件 0 条诊断（全项目仍有 194 条历史诊断）；Milvus 主机端口因冲突映射为 19531/19091。 |
 | 05 | 工具与 Agent 运行时 | 未开始 | | |
 | 06 | 对话日志与数据统计 | 未开始 | | |
 | 07 | 系统管理扩展与安全加固 | 未开始 | | |
@@ -18,9 +18,11 @@
 ## 遗留问题
 
 - 任务 03：当前 DeepSeek 官方定价页未列出任务要求的 `deepseek-chat`、`deepseek-reasoner` 别名，官方说明别名已停用；演示脚本按任务要求保留这两个 ID，未找到可确认的人民币价格，因此单价填 0。当前 live API 实测这两个别名仍可调用，调用有效性通过；价格需人工维护。
+- 任务 04：主机 19530/9091 被其他项目的 Milvus 占用，因此 `cg-milvus` 使用主机 19531/19091，容器内仍是 19530/9091。任务开始时只读检查见到 Tiangong validation 容器运行；最后只读检查时该运行容器不再出现在列表中，未对其执行 Docker 操作，外部状态变化原因无法确认。
 
 ## 需要用户处理
 
 - 任务 01：在本机 `.env` 中确认 `JWT_SECRET_KEY` 至少 32 个字符；本次没有读取该文件，验收使用了固定测试密钥。
 - 任务 02：确认 `.env` 中的 `ENCRYPTION_KEY` 是有效 Fernet 密钥并妥善保管；本次未读取 `.env`，自动化测试使用独立测试密钥。
 - 任务 03：如果需要按实际费用统计，请在模型管理中为 DeepSeek 模型填写人民币单价；当前种子数据将单价设为 0，避免将旧别名的价格猜测写入数据库。
+- 任务 04：本机 `.env` 未读取或修改；如其中已显式配置 `MILVUS_URI`，需手动确认设为 `http://localhost:19531`，避免连接占用 19530 的其他项目 Milvus。

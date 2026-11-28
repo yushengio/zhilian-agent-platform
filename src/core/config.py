@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     MINIO_BUCKET: str = "knowledge-docs"
     MINIO_SECURE: bool = False
 
+    # Milvus 与知识库处理
+    MILVUS_URI: str = "http://localhost:19531"
+    MILVUS_TOKEN: str = ""
+    MILVUS_COLLECTION_PREFIX: str = "cg_kb_"
+    KB_MAX_FILE_MB: int = 20
+    KB_INDEX_CONCURRENCY: int = 2
+
     # 敏感字段加密（Fernet 密钥），任务 02 使用
     ENCRYPTION_KEY: str = ""
 

@@ -44,8 +44,9 @@ export default function KnowledgeTest() {
         top_k: topK,
         similarity_threshold: threshold,
       });
-      setElapsed(Date.now() - start);
-      setResults(res);
+      setElapsed(res.latency_ms || Date.now() - start);
+      setResults(res.results);
+      setStrategy(res.strategy);
       setSearched(true);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
@@ -115,7 +116,7 @@ export default function KnowledgeTest() {
             <>
               <div className="flex items-center justify-between">
                 <h2 className="font-semibold">检索结果</h2>
-                <span className="text-sm text-muted-foreground">{results.length} 条结果，耗时 {(elapsed / 1000).toFixed(2)}s</span>
+                <span className="text-sm text-muted-foreground">{results.length} 条结果，耗时 {elapsed}ms</span>
               </div>
               {results.length === 0 ? (
                 <p className="text-center text-muted-foreground py-8">未找到相关内容</p>
@@ -125,6 +126,8 @@ export default function KnowledgeTest() {
                     <div className="flex items-center gap-2">
                       <Badge variant="outline">#{idx + 1}</Badge>
                       <Badge variant="secondary">相似度 {result.score}</Badge>
+                      {strategy === 'hybrid' && result.vector_score !== null && <Badge variant="outline">Vector {result.vector_score.toFixed(3)}</Badge>}
+                      {strategy === 'hybrid' && result.bm25_score !== null && <Badge variant="outline">BM25 {result.bm25_score.toFixed(3)}</Badge>}
                       <span className="text-xs text-muted-foreground">来源: {result.document_name}</span>
                       <span className="text-xs text-muted-foreground">第 {result.position} 段</span>
                     </div>

@@ -48,6 +48,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"minio 桶创建失败，文件上传功能将无法使用：{e}")
 
+    try:
+        from src.modules.knowledge.processing.pipeline import recover_pending_documents
+
+        recovered = await recover_pending_documents()
+        logger.info(f"知识库待处理文档恢复调度完成: {recovered}")
+    except Exception as exc:
+        logger.warning(f"知识库待处理文档恢复失败，异常类型: {type(exc).__name__}")
+
     yield
     # 应用关闭时执行
     # 关闭数据库连接池

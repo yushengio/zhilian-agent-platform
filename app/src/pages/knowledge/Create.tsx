@@ -14,7 +14,7 @@ export default function KnowledgeCreate() {
   const [formData, setFormData] = useState({
     name: '',
     description: '',
-    embedding_model: 'text-embedding-3-small',
+    embedding_model: 'qwen3.7-text-embedding-flash',
     chunk_method: 'fixed',
     chunk_size: 500,
     chunk_overlap: 50,
@@ -79,9 +79,7 @@ export default function KnowledgeCreate() {
                 <Select value={formData.embedding_model} onValueChange={v => set('embedding_model', v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="text-embedding-3-small">text-embedding-3-small</SelectItem>
-                    <SelectItem value="text-embedding-3-large">text-embedding-3-large</SelectItem>
-                    <SelectItem value="text-embedding-ada-002">text-embedding-ada-002</SelectItem>
+                    <SelectItem value="qwen3.7-text-embedding-flash">qwen3.7-text-embedding-flash</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -107,11 +105,11 @@ export default function KnowledgeCreate() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label>分段大小（tokens）</Label>
+                <Label>分段大小（字符）</Label>
                   <Input type="number" min={100} max={2000} value={formData.chunk_size} onChange={e => set('chunk_size', Number(e.target.value))} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>重叠大小（tokens）</Label>
+                <Label>重叠大小（字符）</Label>
                   <Input type="number" min={0} max={500} value={formData.chunk_overlap} onChange={e => set('chunk_overlap', Number(e.target.value))} />
                 </div>
               </div>

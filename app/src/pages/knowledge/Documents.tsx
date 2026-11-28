@@ -38,6 +38,11 @@ export default function KnowledgeDocuments() {
 
   useEffect(() => { loadData(); }, [page, search, statusFilter]);
   useEffect(() => {
+    if (kb?.status !== 'indexing' && !documents.some(doc => doc.status === 'pending' || doc.status === 'processing')) return;
+    const timer = window.setInterval(() => { void loadData(); }, 3000);
+    return () => window.clearInterval(timer);
+  }, [documents, page, search, statusFilter, kbId, kb?.status]);
+  useEffect(() => {
     if (segDrawerOpen && segDoc) loadSegments();
   }, [segDrawerOpen, segDoc, segPage]);
 
@@ -77,7 +82,7 @@ export default function KnowledgeDocuments() {
         await knowledgeService.uploadDocument(kbId, file);
       }
       loadData();
-    } catch (e) { console.error(e); }
+    } catch (e) { alert(e instanceof Error ? e.message : 'Upload failed'); }
     finally { setUploading(false); e.target.value = ''; }
   };
 
@@ -179,6 +184,7 @@ export default function KnowledgeDocuments() {
                         <span className="font-medium">{doc.file_name}</span>
                       </div>
                       {doc.error_message && <p className="text-xs text-destructive mt-0.5">{doc.error_message}</p>}
+                      {(doc.status === 'pending' || doc.status === 'processing') && <div className="mt-2 h-1.5 w-40 overflow-hidden rounded bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${Math.max(0, Math.min(100, doc.progress))}%` }} /></div>}
                     </TableCell>
                     <TableCell><Badge variant="outline">{doc.file_type.toUpperCase()}</Badge></TableCell>
                     <TableCell>{doc.file_size || '-'}</TableCell>

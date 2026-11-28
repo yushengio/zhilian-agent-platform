@@ -1,7 +1,7 @@
 import asyncio
 import time
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from loguru import logger
 from openai import APIStatusError, APITimeoutError, AsyncOpenAI, RateLimitError
@@ -20,6 +20,12 @@ class EmbeddingResult:
 
 def _estimate_tokens(texts: list[str]) -> int:
     return sum(max(1, (len(text) + 2) // 3) for text in texts)
+
+
+def _embedding_cost(tokens: int, price_per_1k: float) -> Decimal:
+    return (Decimal(tokens) / Decimal(1000) * Decimal(str(price_per_1k))).quantize(
+        Decimal("0.000001"), rounding=ROUND_HALF_UP,
+    )
 
 
 def _is_retryable(exc: Exception) -> bool:
@@ -49,6 +55,8 @@ async def embed_texts(
     source: str,
     usage_context: UsageContext | None = None,
     timeout: int = 60,
+    model_name: str | None = None,
+    dimensions: int | None = None,
 ) -> EmbeddingResult:
     if any(not text.strip() for text in texts):
         raise ValueError("向量化输入不能包含空字符串")
@@ -56,8 +64,10 @@ async def embed_texts(
         return EmbeddingResult(vectors=[], total_tokens=0, usage_estimated=False)
 
     settings = get_settings()
+    selected_model = model_name or settings.EMBEDDING_MODEL
+    selected_dimensions = dimensions or settings.EMBEDDING_DIM
     context = usage_context or UsageContext(source=source)
-    context.model_name = settings.EMBEDDING_MODEL
+    context.model_name = selected_model
     vectors: list[list[float] | None] = [None] * len(texts)
     prompt_tokens = 0
     usage_estimated = False
@@ -75,9 +85,9 @@ async def embed_texts(
                 for attempt in range(3):
                     try:
                         response = await client.embeddings.create(
-                            model=settings.EMBEDDING_MODEL,
+                            model=selected_model,
                             input=batch,
-                            dimensions=settings.EMBEDDING_DIM,
+                            dimensions=selected_dimensions,
                         )
                         break
                     except Exception as exc:
@@ -90,7 +100,7 @@ async def embed_texts(
                         await record_usage(
                             context, kind="embedding", prompt_tokens=estimate, completion_tokens=0,
                             usage_estimated=True,
-                            cost=Decimal(estimate) / Decimal(1000) * Decimal(str(settings.EMBEDDING_PRICE_PER_1K)),
+                            cost=_embedding_cost(estimate, settings.EMBEDDING_PRICE_PER_1K),
                             currency="CNY", latency_ms=latency_ms, status="error",
                             error_type=error_type, error_message=message,
                         )
@@ -108,13 +118,13 @@ async def embed_texts(
                     usage_estimated = True
                     prompt_tokens += _estimate_tokens(batch)
                 for item in response.data:
-                    if len(item.embedding) != settings.EMBEDDING_DIM:
-                        message = f"向量维度不匹配：期望 {settings.EMBEDDING_DIM}，实际 {len(item.embedding)}"
+                    if len(item.embedding) != selected_dimensions:
+                        message = f"向量维度不匹配：期望 {selected_dimensions}，实际 {len(item.embedding)}"
                         latency_ms = int((time.perf_counter() - started) * 1000)
                         await record_usage(
                             context, kind="embedding", prompt_tokens=prompt_tokens, completion_tokens=0,
                             usage_estimated=usage_estimated,
-                            cost=Decimal(prompt_tokens) / Decimal(1000) * Decimal(str(settings.EMBEDDING_PRICE_PER_1K)),
+                            cost=_embedding_cost(prompt_tokens, settings.EMBEDDING_PRICE_PER_1K),
                             currency="CNY", latency_ms=latency_ms, status="error",
                             error_type="dimension_mismatch", error_message=message,
                         )
@@ -130,7 +140,7 @@ async def embed_texts(
         prompt_tokens=prompt_tokens,
         completion_tokens=0,
         usage_estimated=usage_estimated,
-        cost=Decimal(prompt_tokens) / Decimal(1000) * Decimal(str(settings.EMBEDDING_PRICE_PER_1K)),
+        cost=_embedding_cost(prompt_tokens, settings.EMBEDDING_PRICE_PER_1K),
         currency="CNY",
         latency_ms=latency_ms,
         status="success",

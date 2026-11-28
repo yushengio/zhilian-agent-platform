@@ -1,5 +1,5 @@
 from datetime import datetime
-from sqlalchemy import String, Text, BigInteger, Integer, Float, ForeignKey, DateTime
+from sqlalchemy import String, Text, BigInteger, Integer, Float, ForeignKey, DateTime, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from src.core.base_model import BaseModel
 
@@ -18,8 +18,13 @@ class KnowledgeBase(BaseModel):
     document_count: Mapped[int] = mapped_column(Integer, default=0, comment="文档数量")
     segment_count: Mapped[int] = mapped_column(Integer, default=0, comment="分段数量")
     embedding_model: Mapped[str] = mapped_column(
-        String(100), default="text-embedding-ada-002", comment="向量化模型"
+        String(100), default="qwen3.7-text-embedding-flash", server_default="qwen3.7-text-embedding-flash", comment="向量化模型"
     )
+    embedding_dim: Mapped[int] = mapped_column(Integer, default=1024, server_default="1024", comment="向量维度")
+    indexed_embedding_model: Mapped[str] = mapped_column(String(100), default="qwen3.7-text-embedding-flash", server_default="qwen3.7-text-embedding-flash", comment="已索引向量模型")
+    indexed_embedding_dim: Mapped[int] = mapped_column(Integer, default=1024, server_default="1024", comment="已索引向量维度")
+    index_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", comment="索引版本")
+    last_indexed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, comment="最后索引时间")
 
     # ===== 分段策略 =====
     chunk_method: Mapped[str] = mapped_column(
@@ -60,6 +65,8 @@ class Document(BaseModel):
         String(50), comment="文件类型: pdf/docx/md/txt/html/csv"
     )
     file_size: Mapped[str | None] = mapped_column(String(50), nullable=True, comment="文件大小")
+    file_size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True, comment="文件字节数")
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, comment="文件 SHA-256")
     minio_path: Mapped[str | None] = mapped_column(
         String(1000), nullable=True, comment="MinIO 存储路径"
     )
@@ -68,7 +75,9 @@ class Document(BaseModel):
         comment="处理状态: pending/processing/completed/failed"
     )
     segment_count: Mapped[int] = mapped_column(Integer, default=0, comment="分段数量")
+    progress: Mapped[int] = mapped_column(Integer, default=0, server_default="0", comment="处理进度")
     word_count: Mapped[int] = mapped_column(Integer, default=0, comment="字数")
+    token_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0", comment="Token 数")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True, comment="错误信息")
     uploaded_by: Mapped[str | None] = mapped_column(String(100), nullable=True, comment="上传者")
     processed_at: Mapped[datetime | None] = mapped_column(
@@ -82,6 +91,8 @@ class Document(BaseModel):
         "Segment", back_populates="document",
         cascade="all, delete-orphan",
     )
+
+    __table_args__ = (Index("ix_documents_knowledge_base_content_hash", "knowledge_base_id", "content_hash"),)
 
 
 class Segment(BaseModel):
@@ -101,5 +112,7 @@ class Segment(BaseModel):
     word_count: Mapped[int] = mapped_column(Integer, default=0, comment="字数")
     token_count: Mapped[int] = mapped_column(Integer, default=0, comment="Token 数")
     hit_count: Mapped[int] = mapped_column(Integer, default=0, comment="检索命中次数")
+    content_hash: Mapped[str] = mapped_column(String(64), default="", server_default="", comment="分段 SHA-256")
+    embedding_status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending", comment="向量索引状态")
 
     document: Mapped["Document"] = relationship("Document", back_populates="segments")

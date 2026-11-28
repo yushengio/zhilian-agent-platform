@@ -143,3 +143,5 @@ cython_debug/
 docker/mysql/
 docker/redis_data/
 docker/minio_data/
+docker/etcd_data/
+docker/milvus_data/

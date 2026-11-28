@@ -8,6 +8,10 @@ export interface KnowledgeBaseRead {
   document_count: number;
   segment_count: number;
   embedding_model: string;
+  embedding_dim: number;
+  index_version: number;
+  last_indexed_at: string | null;
+  reindex_required?: boolean;
   // 分段策略
   chunk_size: number;
   chunk_overlap: number;
@@ -27,10 +31,13 @@ export interface DocumentRead {
   file_name: string;
   file_type: string;
   file_size: string | null;
+  file_size_bytes: number | null;
   minio_path: string | null;
   status: string;
   segment_count: number;
+  progress: number;
   word_count: number;
+  token_count: number;
   error_message?: string | null;
   uploaded_by?: string | null;
   uploaded_at?: string | null;
@@ -46,6 +53,8 @@ export interface SegmentRead {
   token_count: number;
   position: number;
   hit_count: number;
+  embedding_status?: string;
+  embedding_warning?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -59,6 +68,7 @@ export interface PageResult<T> {
 
 export interface KnowledgeBaseConfig {
   embedding_model?: string;
+  embedding_dim?: number;
   chunk_size?: number;
   chunk_overlap?: number;
   chunk_method?: string;
@@ -74,6 +84,14 @@ export interface RetrievalTestResult {
   content: string;
   score: number;
   position: number;
+  vector_score: number | null;
+  bm25_score: number | null;
+}
+
+export interface RetrievalTestResponse {
+  results: RetrievalTestResult[];
+  latency_ms: number;
+  strategy: string;
 }
 
 export const apiKnowledgeService = {
@@ -141,7 +159,11 @@ export const apiKnowledgeService = {
     return apiClient.put(`/knowledge-bases/${kbId}/segments/${segId}`, data);
   },
 
-  async testRetrieval(kbId: number, params: { query: string; strategy?: string; top_k?: number; similarity_threshold?: number }): Promise<RetrievalTestResult[]> {
+  async testRetrieval(kbId: number, params: { query: string; strategy?: string; top_k?: number; similarity_threshold?: number }): Promise<RetrievalTestResponse> {
     return apiClient.post(`/knowledge-bases/${kbId}/retrieval-test`, params);
+  },
+
+  async reindex(kbId: number): Promise<{ documents: number }> {
+    return apiClient.post(`/knowledge-bases/${kbId}/reindex`);
   },
 };

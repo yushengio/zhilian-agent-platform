@@ -15,7 +15,7 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
-import { Upload, FileText, Trash2, Eye, RefreshCw, CheckCircle, AlertCircle, Loader2, Save, TestTube } from 'lucide-react';
+import { Upload, FileText, Trash2, Eye, RefreshCw, Loader2, Save, TestTube } from 'lucide-react';
 import { knowledgeService } from '@/services/knowledge';
 import type { KnowledgeBaseRead, DocumentRead, SegmentRead, KnowledgeBaseConfig } from '@/services/knowledge';
 import Pagination from '@/components/Pagination';
@@ -46,9 +46,15 @@ export default function KnowledgeDetail() {
   // 配置编辑
   const [configForm, setConfigForm] = useState<KnowledgeBaseConfig>({});
   const [configSaving, setConfigSaving] = useState(false);
+  const [reindexRequired, setReindexRequired] = useState(false);
 
   useEffect(() => { loadKb(); }, [kbId]);
   useEffect(() => { loadDocuments(); }, [kbId, docPage]);
+  useEffect(() => {
+    if (kb?.status !== 'indexing' && !documents.some(doc => doc.status === 'pending' || doc.status === 'processing')) return;
+    const timer = window.setInterval(() => { void loadDocuments(); void loadKb(); }, 3000);
+    return () => window.clearInterval(timer);
+  }, [documents, kbId, docPage, kb?.status]);
   useEffect(() => {
     if (segDrawerOpen && segDoc) loadSegments();
   }, [segDrawerOpen, segDoc, segPage]);
@@ -59,6 +65,7 @@ export default function KnowledgeDetail() {
       setKb(data);
       setConfigForm({
         embedding_model: data.embedding_model,
+        embedding_dim: data.embedding_dim,
         chunk_method: data.chunk_method,
         chunk_size: data.chunk_size,
         chunk_overlap: data.chunk_overlap,
@@ -98,7 +105,7 @@ export default function KnowledgeDetail() {
       }
       loadDocuments();
       loadKb();
-    } catch (err) { console.error(err); }
+    } catch (err) { alert(err instanceof Error ? err.message : 'Upload failed'); }
     finally { setUploading(false); e.target.value = ''; }
   };
 
@@ -130,9 +137,18 @@ export default function KnowledgeDetail() {
       setConfigSaving(true);
       const updated = await knowledgeService.updateKnowledgeBaseConfig(kbId, configForm);
       setKb(updated);
-      alert('配置已保存');
+      setReindexRequired(Boolean(updated.reindex_required));
+      alert(updated.reindex_required ? '配置已修改，需要重建索引后生效' : '配置已保存');
     } catch (e) { console.error(e); }
     finally { setConfigSaving(false); }
+  };
+
+  const handleReindex = async () => {
+    try {
+      await knowledgeService.reindex(kbId);
+      setReindexRequired(false);
+      await Promise.all([loadKb(), loadDocuments()]);
+    } catch (e) { alert(e instanceof Error ? e.message : 'Reindex failed'); }
   };
 
   const setConfig = (key: keyof KnowledgeBaseConfig, value: string | number) =>
@@ -216,6 +232,7 @@ export default function KnowledgeDetail() {
                             <span className="font-medium">{doc.file_name}</span>
                           </div>
                           {doc.error_message && <p className="text-xs text-destructive mt-0.5">{doc.error_message}</p>}
+                          {(doc.status === 'pending' || doc.status === 'processing') && <div className="mt-2 h-1.5 w-40 overflow-hidden rounded bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${Math.max(0, Math.min(100, doc.progress))}%` }} /></div>}
                         </TableCell>
                         <TableCell><Badge variant="outline">{doc.file_type.toUpperCase()}</Badge></TableCell>
                         <TableCell>{doc.file_size || '-'}</TableCell>
@@ -271,6 +288,7 @@ export default function KnowledgeDetail() {
                   ['创建人', kb.created_by || '-'],
                   ['创建时间', new Date(kb.created_at).toLocaleString('zh-CN')],
                   ['更新时间', new Date(kb.updated_at).toLocaleString('zh-CN')],
+                  ['最后索引时间', kb.last_indexed_at ? new Date(kb.last_indexed_at).toLocaleString('zh-CN') : '-'],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between py-1 border-b last:border-0">
                     <span className="text-muted-foreground">{label}</span>
@@ -293,9 +311,14 @@ export default function KnowledgeDetail() {
                       <Select value={configForm.embedding_model} onValueChange={v => setConfig('embedding_model', v)}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="text-embedding-3-small">text-embedding-3-small</SelectItem>
-                          <SelectItem value="text-embedding-3-large">text-embedding-3-large</SelectItem>
-                          <SelectItem value="text-embedding-ada-002">text-embedding-ada-002</SelectItem>
+                          <SelectItem value="qwen3.7-text-embedding-flash">qwen3.7-text-embedding-flash</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <Label>向量维度</Label>
+                      <Select value={String(configForm.embedding_dim || 1024)} onValueChange={v => setConfig('embedding_dim', Number(v))}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {[256, 512, 768, 1024].map(dim => <SelectItem key={dim} value={String(dim)}>{dim}</SelectItem>)}
                         </SelectContent>
                       </Select>
                     </div>
@@ -317,11 +340,11 @@ export default function KnowledgeDetail() {
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div className="space-y-1.5">
-                        <Label>分段大小（tokens）</Label>
+                        <Label>分段大小（字符）</Label>
                         <Input type="number" min={100} max={2000} value={configForm.chunk_size} onChange={e => setConfig('chunk_size', Number(e.target.value))} />
                       </div>
                       <div className="space-y-1.5">
-                        <Label>重叠大小（tokens）</Label>
+                        <Label>重叠大小（字符）</Label>
                         <Input type="number" min={0} max={500} value={configForm.chunk_overlap} onChange={e => setConfig('chunk_overlap', Number(e.target.value))} />
                       </div>
                     </div>
@@ -359,6 +382,7 @@ export default function KnowledgeDetail() {
                   {configSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
                   保存配置
                 </Button>
+                {reindexRequired && <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3"><p>&#x914d;&#x7f6e;&#x5df2;&#x4fee;&#x6539;&#xff0c;&#x9700;&#x8981;&#x91cd;&#x5efa;&#x7d22;&#x5f15;&#x540e;&#x751f;&#x6548;</p><Button onClick={handleReindex}>&#x7acb;&#x5373;&#x91cd;&#x5efa;</Button></div>}
               </div>
             </div>
           </TabsContent>
