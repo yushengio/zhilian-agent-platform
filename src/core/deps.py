@@ -30,21 +30,33 @@ async def get_current_user(
     if not user.is_active:
         raise AuthException("账号已被禁用")
 
+    if payload.get("pwd_v", 0) != user.password_version:
+        raise AuthException("登录状态已失效，请重新登录")
+    if payload.get("jti"):
+        from src.infra.redis_cache import get_redis_client
+        redis = await get_redis_client()
+        if await redis.exists(f"jwt:blacklist:{payload['jti']}"):
+            raise AuthException("登录状态已失效，请重新登录")
+
     return user
 
 
 def require_permission(code: str):
     async def _check(user: User = Depends(get_current_user)) -> User:
-        if user.is_superuser:
+        from src.infra.redis_cache import get_redis_client
+        import json
+        redis = await get_redis_client()
+        cache_key=f"perm:user:{user.id}"
+        cached=await redis.get(cache_key)
+        if cached is None:
+            permissions={permission.code for role in user.roles for permission in role.permissions}
+            cached=json.dumps({"is_superuser":user.is_superuser,"permissions":sorted(permissions)})
+            await redis.set(cache_key,cached,ex=600)
+        values=json.loads(cached)
+        if values["is_superuser"] or code in values["permissions"]:
             return user
-        permissions = {
-            permission.code
-            for role in user.roles
-            for permission in role.permissions
-        }
-        if code not in permissions:
+        else:
             raise PermissionDeniedException(f"无权限: {code}")
-        return user
     return _check
 
 # api/v1/users?page=1&page_size=10&keyword=张三

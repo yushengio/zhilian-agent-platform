@@ -26,6 +26,7 @@ from src.modules.knowledge.model import KnowledgeBase
 from src.modules.tool.builtins.registry import sync_builtins
 from src.modules.tool.model import Tool
 from src.modules.conversation.model import Conversation, Message
+from src.modules.alert.model import AlertRule
 from src.modules.user.model import User
 from src.utils.crypto_utils import encrypt
 
@@ -226,6 +227,21 @@ async def seed_agent_demo() -> tuple[int, int]:
     return agent_created, http_created
 
 
+async def seed_alert_rules() -> int:
+    settings = get_settings()
+    examples = [
+        {"name":"模型调用失败率偏高","metric":"error_rate","operator":"gt","threshold":20,"window_minutes":30,"min_samples":10,"severity":"warning","cooldown_minutes":60},
+        {"name":"当日费用超过月预算十分之一","metric":"cost_daily","operator":"gt","threshold":settings.MONTHLY_BUDGET_CNY * 0.1,"window_minutes":1440,"min_samples":1,"severity":"warning","cooldown_minutes":120},
+    ]
+    created=0
+    async with AsyncSessionLocal() as session:
+        for item in examples:
+            existing=await session.scalar(select(AlertRule).where(AlertRule.name==item["name"]))
+            if existing is None: session.add(AlertRule(**item));created+=1
+        await session.commit()
+    return created
+
+
 async def seed_history(clear: bool = False) -> int:
     if clear:
         async with AsyncSessionLocal() as session:
@@ -300,6 +316,8 @@ async def main() -> None:
     if args.with_history:
         count = await seed_history()
         print(f"生成演示历史会话: {count}")
+    rules=await seed_alert_rules()
+    print(f"新建告警示例规则: {rules}")
 
 
 if __name__ == "__main__":

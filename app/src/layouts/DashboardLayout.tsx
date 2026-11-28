@@ -24,12 +24,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { authService } from '@/services/auth'
+import { systemService } from '@/services/system'
 
 export default function DashboardLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const [systemMenuOpen, setSystemMenuOpen] = useState(false)
+  const [permissions,setPermissions]=useState<string[]>([])
+  const [unresolvedAlerts,setUnresolvedAlerts]=useState(0)
+  useEffect(()=>{void authService.getPermissions().then(values=>{setPermissions(values);if(values.includes('alert:read'))void systemService.getAlertSummary().then(result=>setUnresolvedAlerts(result.firing+result.acknowledged)).catch(()=>undefined)}).catch(()=>setPermissions([]))},[])
 
   const menuItems = [
     { path: '/', icon: LayoutDashboard, label: '工作台' },
@@ -38,10 +43,8 @@ export default function DashboardLayout() {
     { path: '/prompts', icon: FileText, label: 'Prompt管理' },
     { path: '/knowledge', icon: Database, label: '知识库' },
     { path: '/tools', icon: Wrench, label: '工具管理' },
-    { path: '/conversations', icon: MessageSquare, label: '对话日志' },
-    { path: '/analytics', icon: BarChart3, label: '用量统计' },
-    { path: '/analytics/costs', icon: BarChart3, label: '费用统计' },
-    { path: '/analytics/evaluation', icon: BarChart3, label: '效果评估' },
+    ...(permissions.includes('conversation:read')?[{ path: '/conversations', icon: MessageSquare, label: '对话日志' }]:[]),
+    ...(permissions.includes('analytics:read')?[{ path: '/analytics', icon: BarChart3, label: '用量统计' },{ path: '/analytics/costs', icon: BarChart3, label: '费用统计' },{ path: '/analytics/evaluation', icon: BarChart3, label: '效果评估' }]:[]),
   ]
 
   const systemMenuItems = [
@@ -52,8 +55,15 @@ export default function DashboardLayout() {
     { path: '/system/audit', label: '审计日志' },
     { path: '/system/alerts', label: '告警规则' },
     { path: '/system/settings', label: '系统配置' },
-  ]
+  ].filter(item=>{
+    if(item.path==='/system/api-keys')return permissions.includes('apikey:read')
+    if(item.path==='/system/audit')return permissions.includes('audit:read')
+    if(item.path==='/system/alerts')return permissions.includes('alert:read')
+    if(item.path==='/system/settings')return permissions.includes('system:read')
+    return permissions.some(code=>code.startsWith('user:')||code.startsWith('role:')||code.startsWith('permission:'))
+  })
 
+  const canManageSystem=permissions.some(code=>/:(create|update|delete|assign-role|assign-permission|manage|config)$/.test(code))
   const isSystemPath = location.pathname.startsWith('/system')
 
   // 生成面包屑
@@ -132,7 +142,7 @@ export default function DashboardLayout() {
           })}
           
           {/* System Menu with Submenu */}
-          <div className="pt-4">
+          {canManageSystem&&systemMenuItems.length>0&&<div className="pt-4">
             <div className="text-xs font-semibold text-gray-400 px-3 mb-2">系统设置</div>
             <div>
               <div
@@ -150,6 +160,7 @@ export default function DashboardLayout() {
                 )}
                 <Settings className="h-5 w-5 flex-shrink-0" />
                 <span className="text-sm font-medium flex-1">系统管理</span>
+                {unresolvedAlerts>0&&<span className="rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{unresolvedAlerts}</span>}
                 {systemMenuOpen ? (
                   <ChevronDown className="h-4 w-4" />
                 ) : (
@@ -180,7 +191,7 @@ export default function DashboardLayout() {
                 </div>
               )}
             </div>
-          </div>
+          </div>}
         </nav>
 
         {/* User Area at Bottom */}

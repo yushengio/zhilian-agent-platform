@@ -32,6 +32,7 @@ _FERNET_KEY_COMMAND = 'python -c "from cryptography.fernet import Fernet; print'
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
 import asyncio
+from sqlalchemy import select
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -39,6 +40,8 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     if len(settings.JWT_SECRET_KEY) < 32:
         raise RuntimeError("JWT_SECRET_KEY 未配置或长度不足 32 个字符")
+    if settings.APP_ENV == "prod" and settings.APP_DEBUG:
+        raise RuntimeError("APP_ENV=prod 时必须设置 APP_DEBUG=false")
     if not settings.ENCRYPTION_KEY:
         raise RuntimeError(f"ENCRYPTION_KEY 未配置，请运行 `{_FERNET_KEY_COMMAND}` 生成")
     try:
@@ -74,7 +77,50 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(600)
     stats_task = asyncio.create_task(refresh_stats())
 
+    from src.modules.alert.service import evaluate_alert_rules
+    async def evaluate_alerts():
+        while True:
+            try:
+                if await _redis_client.set("chenguang:alert-evaluation-lock","1",nx=True,ex=290):
+                    from src.infra.database import AsyncSessionLocal
+                    async with AsyncSessionLocal() as db: await evaluate_alert_rules(db)
+            except Exception as exc: logger.warning(f"告警规则评估失败，异常类型: {type(exc).__name__}")
+            await asyncio.sleep(300)
+    alert_task=asyncio.create_task(evaluate_alerts())
+
+    async def purge_audit_logs():
+        while True:
+            try:
+                if await _redis_client.set("chenguang:audit-purge-lock","1",nx=True,ex=86300):
+                    from src.modules.audit.service import purge_expired_audit_logs
+                    await purge_expired_audit_logs()
+            except Exception as exc: logger.warning(f"审计日志清理失败，异常类型: {type(exc).__name__}")
+            await asyncio.sleep(86400)
+    audit_task=asyncio.create_task(purge_audit_logs())
+
+    async def flush_api_key_usage():
+        while True:
+            try:
+                if await _redis_client.set("chenguang:api-key-usage-lock","1",nx=True,ex=55):
+                    from src.infra.database import AsyncSessionLocal
+                    from src.modules.api_key.model import ApiKey
+                    async with AsyncSessionLocal() as db:
+                        keys=(await db.scalars(select(ApiKey))).all()
+                        for key in keys:
+                            count=await _redis_client.get(f"apikey:usage:{key.id}")
+                            if count: key.usage_count+=int(count); await _redis_client.delete(f"apikey:usage:{key.id}")
+                            used=await _redis_client.get(f"apikey:last-used:{key.id}")
+                            if used: key.last_used_at=datetime.fromisoformat(used)
+                        await db.commit()
+            except Exception as exc: logger.warning(f"API Key 用量回写失败，异常类型: {type(exc).__name__}")
+            await asyncio.sleep(60)
+    api_key_task=asyncio.create_task(flush_api_key_usage())
+
     yield
+    for task in (alert_task,audit_task,api_key_task): task.cancel()
+    for task in (alert_task,audit_task,api_key_task):
+        try: await task
+        except asyncio.CancelledError: pass
     stats_task.cancel()
     try:
         await stats_task
@@ -91,9 +137,13 @@ def create_app() -> FastAPI:
 
     # 创建应用
     # 注册生命周期管理器
-    app = FastAPI(title=settings.APP_NAME, 
+    is_production=settings.APP_ENV == "prod"
+    app = FastAPI(title=settings.APP_NAME,
                   version="1.0.0",
                   debug=settings.APP_DEBUG,
+                  docs_url=None if is_production else "/docs",
+                  redoc_url=None if is_production else "/redoc",
+                  openapi_url=None if is_production else "/openapi.json",
                   lifespan=lifespan,
                   )
 
@@ -102,7 +152,7 @@ def create_app() -> FastAPI:
     app.add_middleware(LoggingMiddleware)
     # 注册跨域中间件
     app.add_middleware(CORSMiddleware,
-                       allow_origins=["http://localhost:3000","http://localhost:5173"],
+                       allow_origins=[origin.strip() for origin in settings.CORS_ORIGINS.split(",") if origin.strip()],
                        allow_credentials=True,
                        allow_methods=["*"],
                        allow_headers=["*"])
@@ -128,6 +178,15 @@ def create_app() -> FastAPI:
     app.include_router(conversation_router, prefix="/api/v1")
     app.include_router(analytics_router, prefix="/api/v1")
     app.include_router(dashboard_router, prefix="/api/v1")
+    from src.modules.api_key.api import router as api_key_router, open_router
+    from src.modules.audit.api import router as audit_router
+    from src.modules.alert.api import router as alert_router
+    from src.modules.system_settings.api import router as system_settings_router
+    app.include_router(api_key_router,prefix="/api/v1")
+    app.include_router(open_router,prefix="/api/v1")
+    app.include_router(audit_router,prefix="/api/v1")
+    app.include_router(alert_router,prefix="/api/v1")
+    app.include_router(system_settings_router,prefix="/api/v1")
     app.include_router(chat_router, prefix="/api/v1")
 
     return app

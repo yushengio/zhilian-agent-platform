@@ -6,6 +6,7 @@ from src.modules.user.model import User
 from src.modules.user.schema import UserCreate
 from src.modules.user.repository import UserRepository
 from src.utils.password_utils import hash_password
+from src.infra.redis_cache import get_redis_client
 
 class UserService:
     def __init__(self, db: AsyncSession):
@@ -49,6 +50,7 @@ class UserService:
 
         # 4. user.roles = role_list（整体替换）
         user.roles = role_list
+        redis=await get_redis_client();await redis.delete(f"perm:user:{user.id}")
         # 5. flush + refresh
         await self.repo.update(user)
         # 6. 返回 user

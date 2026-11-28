@@ -9,6 +9,7 @@ from src.modules.prompt.schema import (
     PromptVersionRead, PublishRequest, RollbackRequest,
 )
 from src.modules.prompt.service import PromptService
+from src.modules.audit.service import audit_write_routes
 
 router = APIRouter(prefix="/prompts", tags=["Prompt管理"])
 
@@ -90,3 +91,5 @@ async def rollback_prompt(
 ):
     result = await svc.rollback(prompt_id, data)
     return ResponseSchema(data=result)
+
+audit_write_routes(router,"prompt")

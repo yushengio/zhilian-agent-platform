@@ -18,7 +18,7 @@ export const mockSystemService = {
       filtered = filtered.filter(
         (u) =>
           u.username.toLowerCase().includes(search) ||
-          u.name.toLowerCase().includes(search) ||
+          (u.name || '').toLowerCase().includes(search) ||
           u.email.toLowerCase().includes(search)
       );
     }
@@ -37,10 +37,8 @@ export const mockSystemService = {
     const end = start + pageSize;
 
     return {
-      data: filtered.slice(start, end),
-      total: filtered.length,
-      page,
-      pageSize,
+      code:0 as const,message:'success' as const,
+      data: {items:filtered.slice(start,end),total:filtered.length,page,pageSize,totalPages:Math.ceil(filtered.length/pageSize)},
     };
   },
 
@@ -71,6 +69,7 @@ export const mockSystemService = {
   },
 
   async deleteUser(id: string): Promise<void> {
+    void id
     await new Promise((resolve) => setTimeout(resolve, 500));
   },
 
@@ -92,7 +91,7 @@ export const mockSystemService = {
     const page = params?.page || 1;
     const pageSize = params?.pageSize || 10;
     const start = (page - 1) * pageSize;
-    return { data: filtered.slice(start, start + pageSize), total: filtered.length, page, pageSize };
+    return { code:0 as const,message:'success' as const,data:{items:filtered.slice(start,start+pageSize),total:filtered.length,page,pageSize,totalPages:Math.ceil(filtered.length/pageSize)} };
   },
 
   async getRole(id: string): Promise<Role> {
@@ -121,6 +120,7 @@ export const mockSystemService = {
   },
 
   async deleteRole(id: string): Promise<void> {
+    void id
     await new Promise((resolve) => setTimeout(resolve, 500));
   },
 
@@ -142,29 +142,29 @@ export const mockSystemService = {
     const end = start + pageSize;
 
     return {
-      data: filtered.slice(start, end),
-      total: filtered.length,
-      page,
-      pageSize,
+      code:0 as const,message:'success' as const,
+      data:{items:filtered.slice(start,end),total:filtered.length,page,pageSize,totalPages:Math.ceil(filtered.length/pageSize)},
     };
   },
 
   async createApiKey(data: Partial<ApiKey>): Promise<ApiKey> {
     const newKey: ApiKey = {
-      id: `key-${Date.now()}`,
+      id: Date.now(),
       name: data.name || '',
-      key: `sk-${Math.random().toString(36).substring(2, 15)}`,
+      key_prefix: `cg_live_${Math.random().toString(36).substring(2, 6)}`,
+      agent_ids: [],
       status: 'active',
-      permissions: data.permissions || [],
-      rateLimit: data.rateLimit || 100,
-      usageCount: 0,
-      createdAt: new Date().toISOString(),
-      createdBy: 'current-user',
+      rate_limit_per_minute: 100,
+      usage_count: 0,
+      last_used_at: null,
+      expires_at: null,
+      created_at: new Date().toISOString(),
     };
     return newKey;
   },
 
   async deleteApiKey(id: string): Promise<void> {
+    void id
     await new Promise((resolve) => setTimeout(resolve, 500));
   },
 
@@ -180,7 +180,7 @@ export const mockSystemService = {
     let filtered = [...mockAuditLogs];
 
     if (params?.userId) {
-      filtered = filtered.filter((l) => l.userId === params.userId);
+      filtered = filtered.filter((l) => String(l.user_id) === params.userId);
     }
 
     if (params?.action) {
@@ -193,10 +193,8 @@ export const mockSystemService = {
     const end = start + pageSize;
 
     return {
-      data: filtered.slice(start, end),
-      total: filtered.length,
-      page,
-      pageSize,
+      code:0 as const,message:'success' as const,
+      data:{items:filtered.slice(start,end),total:filtered.length,page,pageSize,totalPages:Math.ceil(filtered.length/pageSize)},
     };
   },
 
@@ -219,10 +217,12 @@ export const mockSystemService = {
   },
 
   async acknowledgeAlert(id: string): Promise<void> {
+    void id
     await new Promise((resolve) => setTimeout(resolve, 500));
   },
 
   async resolveAlert(id: string): Promise<void> {
+    void id
     await new Promise((resolve) => setTimeout(resolve, 500));
   },
 
@@ -268,6 +268,7 @@ export const mockSystemService = {
   },
 
   async deletePermission(id: string): Promise<void> {
+    void id
     await new Promise(r => setTimeout(r, 300));
   },
 };

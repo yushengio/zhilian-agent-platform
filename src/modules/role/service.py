@@ -41,9 +41,11 @@ class RoleService:
         role.name = data.name or role.name
         role.description = data.description or role.description
         role = await self.repo.update(role)
+        await self._clear_role_users(role_id)
         return role
 
     async def delete_role(self, role_id: int) -> None:
+        await self._clear_role_users(role_id)
         await self.repo.delete_by_id(role_id)
         return None
 
@@ -65,8 +67,16 @@ class RoleService:
 
         # 5. flush + refresh
         await self.repo.update(role)
+        await self._clear_role_users(role_id)
         # 6. 返回更新后的 role（会自动带上新的 permissions）
         return role
+
+    async def _clear_role_users(self, role_id: int):
+        from src.modules.user.model import User
+        from src.infra.redis_cache import get_redis_client
+        users=(await self.repo.db.scalars(select(User).where(User.roles.any(Role.id==role_id)))).all()
+        redis=await get_redis_client()
+        if users: await redis.delete(*(f"perm:user:{user.id}" for user in users))
 
     async def search_page(self, offset: int,
                           limit: int,

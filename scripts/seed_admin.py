@@ -66,6 +66,7 @@ async def seed_admin(reset_password: bool = False) -> tuple[int, int, bool]:
                     user.roles.append(admin_role)
                 if reset_password:
                     user.hashed_password = hash_password(settings.ADMIN_PASSWORD)
+                    user.password_version += 1
                 await user_repo.update(user)
     return permission_count, role_count, created
 

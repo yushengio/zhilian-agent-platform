@@ -48,7 +48,9 @@ class PermissionService:
             perm.description = data.description
 
         # 3. 调用 repo.update()
-        return await self.repo.update(perm)
+        result=await self.repo.update(perm)
+        await self._invalidate_users()
+        return result
 
 
     async def delete_permission(self, permission_id: int) -> None:
@@ -60,6 +62,14 @@ class PermissionService:
         # 直接删除
         #
         await self.repo.delete_by_id(permission_id)
+        await self._invalidate_users()
+
+    async def _invalidate_users(self):
+        from src.modules.user.model import User
+        from src.infra.redis_cache import get_redis_client
+        users=(await self.repo.db.scalars(select(User))).all()
+        redis=await get_redis_client()
+        if users: await redis.delete(*(f"perm:user:{user.id}" for user in users))
 
     async def search_page(self, offset: int,
                           limit: int,

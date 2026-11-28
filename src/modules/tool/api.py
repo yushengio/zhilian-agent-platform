@@ -9,6 +9,7 @@ from src.modules.tool.schema import (
     ToolTestRequest, ToolTestResponse,
 )
 from src.modules.tool.service import ToolService
+from src.modules.audit.service import audit_write_routes
 
 router = APIRouter(prefix="/tools", tags=["工具管理"])
 
@@ -87,3 +88,5 @@ async def test_tool(
 ):
     result = await svc.test_tool(tool_id, data)
     return ResponseSchema(data=result)
+
+audit_write_routes(router,"tool")

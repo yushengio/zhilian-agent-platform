@@ -58,7 +58,9 @@ async def resource_usage(db:AsyncSession=Depends(get_db)):
     kb=await db.scalar(select(func.count(KnowledgeBase.id))) or 0; docs=await db.scalar(select(func.count(Document.id))) or 0
     segments=await db.scalar(select(func.count(Segment.id))) or 0; storage=await db.scalar(select(func.coalesce(func.sum(Document.file_size_bytes),0))) or 0
     now=(datetime.now(timezone.utc)+timedelta(hours=8)).date(); month=now.replace(day=1)
-    rows=await _usage(db,month,now); spend=float(rows["overview"]["total_cost"]); budget=float(get_settings().MONTHLY_BUDGET_CNY)
+    rows=await _usage(db,month,now); spend=float(rows["overview"]["total_cost"])
+    from src.modules.system_settings.service import get_effective_values
+    budget=float((await get_effective_values(db)).get("monthly_budget_cny",get_settings().MONTHLY_BUDGET_CNY))
     return ResponseSchema(data=[{"name":"知识库","used":kb,"total":kb,"percentage":100 if kb else 0,"unit":"个"},
         {"name":"文档","used":docs,"total":docs,"percentage":100 if docs else 0,"unit":"个"},
         {"name":"分段","used":segments,"total":segments,"percentage":100 if segments else 0,"unit":"个"},

@@ -6,6 +6,7 @@ from src.core.base_schema import ResponseSchema, PageResult
 from src.core.deps import PageParams
 from src.modules.provider.schema import ProviderCreate, ProviderUpdate, ProviderRead
 from src.modules.provider.service import ProviderService
+from src.modules.audit.service import audit_write_routes
 
 router = APIRouter(prefix="/providers", tags=["模型供应商"])
 
@@ -68,3 +69,5 @@ async def test_connection(
 ):
     result = await svc.test_connection(provider_id)
     return ResponseSchema(data=result)
+
+audit_write_routes(router,"provider")

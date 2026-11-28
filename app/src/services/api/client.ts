@@ -97,6 +97,11 @@ class ApiClient {
     })
     return this.handleResponse<T>(res)
   }
+
+  async deleteWithBody<T>(path:string,body?:unknown):Promise<T>{
+    const res=await fetch(`${this.baseUrl}${path}`,{method:'DELETE',headers:this.getHeaders(),body:body?JSON.stringify(body):undefined})
+    return this.handleResponse<T>(res)
+  }
 }
 
 export const apiClient = new ApiClient(API_BASE)

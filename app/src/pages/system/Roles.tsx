@@ -62,8 +62,8 @@ function RoleFormDialog({ open, role, onClose, onSaved }: {
     setLoading(true); setError('')
     try {
       if (USE_MOCK) {
-        if (role) await mockSystemService.updateRole(String(role.id), { name: form.name, description: form.description } as Role)
-        else await mockSystemService.createRole({ name: form.code, displayName: form.name, description: form.description } as Role)
+        if (role) await mockSystemService.updateRole(String(role.id), { name: form.name, description: form.description } as unknown as Role)
+        else await mockSystemService.createRole({ name: form.code, displayName: form.name, description: form.description } as unknown as Role)
       } else {
         if (role) await apiSystemService.updateRole(role.id as number, { name: form.name, description: form.description || undefined })
         else await apiSystemService.createRole({ code: form.code, name: form.name, description: form.description || undefined })
@@ -178,8 +178,8 @@ export default function SystemRoles() {
     try {
       if (USE_MOCK) {
         const res = await mockSystemService.getRolesPaged({ page, pageSize: PAGE_SIZE, keyword: search || undefined })
-        setRoles((res.data as Role[]).map(toRowMock))
-        setTotal(res.total)
+        setRoles(res.data.items.map(toRowMock))
+        setTotal(res.data.total)
       } else {
         const res = await apiSystemService.searchRoles({ page, page_size: PAGE_SIZE, keyword: search || undefined })
         setRoles(res.items.map(toRow))

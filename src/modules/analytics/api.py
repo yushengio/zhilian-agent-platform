@@ -120,7 +120,8 @@ async def cost(start_date:date|None=None,end_date:date|None=None,period:str|None
     model_data.sort(key=lambda x:float(x["cost"]),reverse=True)
     now=(datetime.now(timezone.utc)+timedelta(hours=8)).date(); month_start=now.replace(day=1)
     month_rows=_aggregate(await aggregate_range(db,month_start,now,agent_id=agent_id,model_id=model_id)); mtd=_sum(month_rows,"cost"); days_in_month=calendar.monthrange(now.year,now.month)[1]
-    budget=Decimal(str(get_settings().MONTHLY_BUDGET_CNY))
+    from src.modules.system_settings.service import get_effective_values
+    budget=Decimal(str((await get_effective_values(db)).get("monthly_budget_cny",get_settings().MONTHLY_BUDGET_CNY)))
     days=(end-start).days+1; previous=_aggregate(await aggregate_range(db,start-timedelta(days=days),start-timedelta(days=1),agent_id=agent_id,model_id=model_id)); previous_cost=_sum(previous,"cost")
     agents=(await _usage(db,start,end,agent_id,model_id))["by_agent"]
     result={"range":{"start_date":str(start),"end_date":str(end)},"currency":"CNY","overview":{"total_cost":str(total),"chat_cost":str(chat),"embedding_cost":str(embedding),"compare":round((float(total)-float(previous_cost))/float(previous_cost),4) if previous_cost else None},"daily":daily,

@@ -14,6 +14,9 @@ class UserRead(BaseModel):
     username: str
     email: str
     is_active: bool
+    is_superuser: bool = False
+    roles: list[RoleRead] = []
+    permissions: list[str] = []
 
     # 从 orm 模型中读取数据时，需要设置 from_attributes=True
     # java 以前的 beanutils.copyProperties 方法
@@ -29,3 +32,14 @@ class UserWithRolesRead(BaseModel):
 
 class UserAssignRoles(BaseModel):
     role_ids: list[int]
+
+class UserMeUpdate(BaseModel):
+    email: EmailStr
+
+class UserPasswordUpdate(BaseModel):
+    old_password: str
+    new_password: str
+
+class UserAdminUpdate(BaseModel):
+    email: EmailStr | None = None
+    is_active: bool | None = None

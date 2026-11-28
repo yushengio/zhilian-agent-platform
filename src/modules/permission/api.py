@@ -10,6 +10,7 @@ from src.infra.database import get_db
 from src.core.base_schema import ResponseSchema
 from src.modules.permission.service import PermissionService
 from src.modules.permission.schema import PermissionRead
+from src.modules.audit.service import audit_write_routes
 
 router = APIRouter(prefix="/permissions", tags=["权限"])
 
@@ -81,6 +82,8 @@ async def delete_permission(permission_id: int,
                             svc: PermissionService = Depends(get_permission_service)):
     await svc.delete_permission(permission_id)
     return ResponseSchema(message="permission 删除成功")
+
+audit_write_routes(router,"permission")
 
 
 # GET	/api/v1/permissions/search	分页搜索权限

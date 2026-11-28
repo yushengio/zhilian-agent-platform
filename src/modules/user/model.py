@@ -1,6 +1,6 @@
 from typing import List
 
-from sqlalchemy import String
+from sqlalchemy import String, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from src.modules.role.model import Role, user_roles
@@ -16,6 +16,7 @@ class User(BaseModel):
     hashed_password: Mapped[str] = mapped_column(String(255), comment="密码哈希")
     is_active: Mapped[bool] = mapped_column(default=True, comment="是否启用")
     is_superuser: Mapped[bool] = mapped_column(default=False, comment="是否为超级管理员")
+    password_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     last_login: Mapped[datetime.datetime | None] = mapped_column(comment="最后登录时间")
     # user.roles 可以拿到用户对应的所有角色
     roles: Mapped[List["Role"]] = relationship(

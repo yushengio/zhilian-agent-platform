@@ -21,9 +21,10 @@ export interface CaptchaResponse {
 const RAW_BASE = API_BASE
 
 async function rawPost<T>(path: string, body: unknown): Promise<T> {
+  const token = tokenStorage.get()
   const res = await fetch(`${RAW_BASE}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token?{Authorization:`Bearer ${token}`}:{}) },
     body: JSON.stringify(body),
   })
   const json = await res.json()
@@ -60,8 +61,7 @@ export const apiAuthService = {
   },
 
   logout() {
-    tokenStorage.remove()
-    localStorage.removeItem('user')
+    void rawPost('/auth/logout',{}).catch(()=>undefined).finally(()=>{tokenStorage.remove();localStorage.removeItem('user')})
   },
 
   isLoggedIn(): boolean {

@@ -32,13 +32,15 @@ class RuntimeContext:
     agent_id: int
     agent_name: str
     agent_version: str
-    user_id: int
+    user_id: int | None
     config: AgentConfigSchema
     target: LLMTarget
     conversation_id: int
     user_message_id: int
     history: list[dict]
     tools: list[Tool]
+    source: str = "agent_debug"
+    api_key_id: int | None = None
 
 
 def _event(name: str, data: dict) -> str:
@@ -65,7 +67,7 @@ def _trim_history(messages: list[dict], max_turns: int, context_length: int, sys
     return []
 
 
-async def prepare_agent_chat(db, agent_id: int, user_id: int, *, message: str, conversation_id: int | None, use_draft: bool) -> RuntimeContext:
+async def prepare_agent_chat(db, agent_id: int, user_id: int | None, *, message: str, conversation_id: int | None, use_draft: bool, source: str = "debug", api_key_id: int | None = None) -> RuntimeContext:
     agent = await db.scalar(select(Agent).options(selectinload(Agent.versions)).where(Agent.id == agent_id))
     if agent is None:
         raise BizException(code=45001, message="Agent 不存在")
@@ -93,7 +95,8 @@ async def prepare_agent_chat(db, agent_id: int, user_id: int, *, message: str, c
             Conversation.id == conversation_id,
             Conversation.agent_id == agent_id,
             Conversation.user_id == user_id,
-            Conversation.source == "debug",
+            Conversation.source == source,
+            Conversation.api_key_id == api_key_id,
         ))
         if existing is None:
             raise BizException(code=45008, message="对话不存在或无权访问")
@@ -105,7 +108,7 @@ async def prepare_agent_chat(db, agent_id: int, user_id: int, *, message: str, c
         if conversation_id is None:
             conversation = Conversation(
                 agent_id=agent.id, agent_name=agent.name, agent_version=version_name,
-                user_id=user_id, source="debug", title=message[:50], status="active", tags=[],
+                user_id=user_id, source=source, api_key_id=api_key_id, title=message[:50], status="active", tags=[],
             )
             session.add(conversation)
             await session.flush()
@@ -114,6 +117,8 @@ async def prepare_agent_chat(db, agent_id: int, user_id: int, *, message: str, c
         user_message = Message(conversation_id=conversation.id, role="user", content=message, status="success")
         session.add(user_message)
         await session.flush()
+        if api_key_id is not None:
+            session.expire(conversation,["api_key_id"])
         conversation.message_count += 1
         conversation.last_message_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await session.commit()
@@ -137,6 +142,7 @@ async def prepare_agent_chat(db, agent_id: int, user_id: int, *, message: str, c
         user_id=user_id, config=config, target=target,
         conversation_id=conversation_id, user_message_id=message_id,
         history=history, tools=enabled_tools,
+        source="agent_api" if source == "api" else "agent_debug", api_key_id=api_key_id,
     )
 
 
@@ -155,7 +161,7 @@ async def _persist_tool_call(context: RuntimeContext, tool: Tool | None, name: s
         if tool:
             output = result.output if isinstance(result.output, str) else json.dumps(result.output, ensure_ascii=False, default=str)
             session.add(ToolCallLog(
-                tool_id=tool.id, tool_name=tool.name, source="agent_debug", agent_id=context.agent_id,
+                tool_id=tool.id, tool_name=tool.name, source=context.source, agent_id=context.agent_id,
                 conversation_id=context.conversation_id, message_id=context.user_message_id,
                 arguments=arguments, output=(output or "")[:4000], success=result.success,
                 error_message=result.error, latency_ms=result.latency_ms,
@@ -235,7 +241,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                         db, context.config.knowledge_base_ids, message,
                         strategy=context.config.retrieval_strategy, top_k=context.config.top_k,
                         similarity_threshold=context.config.similarity_threshold,
-                        usage_ctx=UsageContext(source="embedding_query", user_id=context.user_id, agent_id=context.agent_id, conversation_id=context.conversation_id, message_id=context.user_message_id),
+                        usage_ctx=UsageContext(source=context.source, user_id=context.user_id, agent_id=context.agent_id, conversation_id=context.conversation_id, message_id=context.user_message_id),
                         count_hits=True,
                     )
                     await db.commit()
@@ -267,14 +273,15 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 call_latency = 0
                 first_token_ms = None
                 usage_ctx = UsageContext(
-                    source="agent_debug", user_id=context.user_id, agent_id=context.agent_id,
+                    source=context.source, user_id=context.user_id, agent_id=context.agent_id,
                     conversation_id=context.conversation_id, message_id=context.user_message_id,
                 )
+                usage_ctx.source = context.source
                 async for chunk in chat_stream(
                     context.target, messages, tools=tools,
                     temperature=context.config.temperature, max_tokens=context.config.max_tokens,
                     top_p=context.config.top_p, timeout=context.config.timeout,
-                    source="agent_debug", usage_context=usage_ctx,
+                    source=context.source, usage_context=usage_ctx,
                 ):
                     if chunk.content:
                         round_text += chunk.content

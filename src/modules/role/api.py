@@ -4,12 +4,16 @@ from src.modules.role.schema import RoleAssignPermissions
 from src.modules.permission.schema import PermissionRead
 from src.core.base_schema import ResponseSchema, PageResult
 from src.modules.role.schema import RoleRead
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query,Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.modules.role.schema import RoleCreate, RoleUpdate, RoleAssignPermissions
 
 from src.modules.role.service import RoleService
 from src.infra.database import get_db
+from src.modules.audit.service import audit
+from src.modules.user.model import User
+from src.core.deps import get_current_user
+from src.modules.audit.service import audit_write_routes
 
 router = APIRouter(prefix="/roles", tags=["角色"])
 
@@ -37,8 +41,9 @@ async def list_search_results(svc: RoleService = Depends(get_role_service),
     ))
 # POST  /api/v1/roles   创建角色
 @router.post("", response_model=ResponseSchema[RoleRead], dependencies=[Depends(require_permission("role:create"))])
-async def create_role(role: RoleCreate, service: RoleService = Depends(get_role_service)):
+async def create_role(role: RoleCreate, request:Request, service: RoleService = Depends(get_role_service),user:User=Depends(get_current_user)):
     data = await service.create_role(role)
+    await audit(request,user,"create","role",resource_id=data.id,resource_name=data.name,detail={"fields":["code","name","description"]})
     return ResponseSchema[RoleRead](data=RoleRead.model_validate(data))
 
 # GET   /api/v1/roles/{role_id} 角色详情（含权限列表）
@@ -69,22 +74,28 @@ async def get_roles(
 
 # PUT   /api/v1/roles/{role_id} 更新角色
 @router.put("/{role_id}", response_model=ResponseSchema[RoleRead], dependencies=[Depends(require_permission("role:update"))])
-async def update_role(role_id: int, role: RoleUpdate, service: RoleService = Depends(get_role_service)):
+async def update_role(role_id: int, role: RoleUpdate, request:Request, service: RoleService = Depends(get_role_service),user:User=Depends(get_current_user)):
     data = await service.update_role(role_id, role)
+    await audit(request,user,"update","role",resource_id=data.id,resource_name=data.name,detail={"fields":[key for key,value in role.model_dump(exclude_unset=True).items() if value is not None]})
     return ResponseSchema[RoleRead](data=RoleRead.model_validate(data))
 
 # DELETE    /api/v1/roles/{role_id} 删除角色
 @router.delete("/{role_id}", response_model=ResponseSchema[None], dependencies=[Depends(require_permission("role:delete"))])
-async def delete_role(role_id: int, service: RoleService = Depends(get_role_service)):
+async def delete_role(role_id: int, request:Request, service: RoleService = Depends(get_role_service),user:User=Depends(get_current_user)):
+    existing=await service.get_role(role_id)
     await service.delete_role(role_id)
+    await audit(request,user,"delete","role",resource_id=role_id,resource_name=existing.name)
     return ResponseSchema[None](data=None)
 
 # PUT   /api/v1/roles/{role_id}/permissions 给角色分配权限
 @router.put("/{role_id}/permissions", response_model=ResponseSchema[RoleRead], dependencies=[Depends(require_permission("role:assign-permission"))])
 async def update_role_permissions(role_id: int, role_permissions: RoleAssignPermissions,
-        service: RoleService = Depends(get_role_service)):
+        request:Request,service: RoleService = Depends(get_role_service),user:User=Depends(get_current_user)):
     data = await service.assign_permissions(role_id, role_permissions.permission_ids)
+    await audit(request,user,"assign","role",resource_id=role_id,resource_name=data.name,detail={"fields":["permission_ids"]})
     return ResponseSchema[RoleRead](data=RoleRead.model_validate(data))
+
+audit_write_routes(router,"role")
 
 
 

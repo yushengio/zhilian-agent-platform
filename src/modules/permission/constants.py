@@ -12,4 +12,6 @@ PERMISSIONS = [
     ("tool:read", "查看工具"), ("tool:create", "创建工具"), ("tool:update", "更新工具"), ("tool:delete", "删除工具"), ("tool:toggle", "启用或禁用工具"), ("tool:test", "测试工具"),
     ("agent:read", "查看Agent"), ("agent:create", "创建Agent"), ("agent:update", "更新Agent"), ("agent:delete", "删除Agent"), ("agent:start", "启动Agent"), ("agent:stop", "停止Agent"), ("agent:publish", "发布Agent"), ("agent:rollback", "回滚Agent"), ("agent:debug", "调试Agent"),
     ("conversation:read", "查看对话"), ("conversation:annotate", "标注对话"), ("conversation:export", "导出对话"), ("analytics:read", "查看数据统计"),
+    ("apikey:read", "查看 API Key"), ("apikey:create", "创建 API Key"), ("apikey:update", "更新 API Key"), ("apikey:delete", "删除 API Key"),
+    ("audit:read", "查看审计日志"), ("alert:read", "查看告警"), ("alert:manage", "管理告警规则"), ("system:read", "查看系统配置"), ("system:config", "修改系统配置"), ("user:update", "更新用户"),
 ]

@@ -160,7 +160,7 @@ async def test_login_success_and_business_failures(client):
     })
     assert success.status_code == 200 and success.json()["data"]["access_token"]
 
-    for username, password, expected in ((user.username, "bad-password", 10003), ("missing-user", "bad-password", 10002)):
+    for username, password, expected in ((user.username, "bad-password", 10003), ("missing-user", "bad-password", 10003)):
         captcha = (await client.get("/api/v1/captcha")).json()["data"]
         code = await _redis_client.get(f"captcha:{captcha['key']}")
         response = await client.post("/api/v1/auth/login", json={
@@ -230,7 +230,7 @@ async def test_invalid_fernet_key_rejects_application_start(monkeypatch):
 
 
 def test_all_business_routes_require_current_user_dependency():
-    public = {("GET", "/api/v1/captcha"), ("POST", "/api/v1/auth/login")}
+    public = {("GET", "/api/v1/captcha"), ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/open/agents/{agent_id}/chat"), ("GET", "/api/v1/settings/public")}
 
     def has_current_user(dependant) -> bool:
         if dependant.call is get_current_user:

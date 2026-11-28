@@ -7,6 +7,8 @@ from src.modules.user.repository import UserRepository
 from src.core.exceptions import BizException
 from src.utils.password_utils import verify_password
 from src.utils.jwt_utils import encode_jwt
+from src.modules.audit.service import audit
+from starlette.requests import Request
 from datetime import datetime, timezone
 from loguru import logger
 
@@ -19,8 +21,21 @@ class AuthService:
         self.captcha_svc = CaptchaService(redis)
         self.user_repo = UserRepository(db)
     
-    async def login(self, data: LoginRequest) -> TokenResponse:
+    async def login(self, data: LoginRequest, client_ip: str = "unknown") -> TokenResponse:
         try:
+            from src.modules.system_settings.service import get_effective_values
+            settings = await get_effective_values(self.db, self.captcha_svc.redis)
+            max_failures = settings["login_max_failures"]
+            lock_minutes = settings["login_lock_minutes"]
+            ip_count = await self.captcha_svc.redis.incr(f"login:ip:{client_ip}")
+            if ip_count == 1:
+                await self.captcha_svc.redis.expire(f"login:ip:{client_ip}", 60)
+            if ip_count > 20:
+                raise BizException(code=429, message="登录失败，请稍后再试")
+            username_key = f"login:fail:{data.username.lower()}"
+            if await self.captcha_svc.redis.exists(username_key):
+                ttl = await self.captcha_svc.redis.ttl(username_key)
+                raise BizException(code=10005, message=f"登录失败次数过多，请 {max(1, ttl // 60 + 1)} 分钟后再试")
             captcha_verify_req = CaptchaVerifyRequest(
                 key=data.captcha_key,
                 code=data.captcha_code,
@@ -29,18 +44,27 @@ class AuthService:
 
             user = await self.user_repo.get_by_username(data.username)
             if not user:
-                raise BizException(code=10002, message="用户不存在")
+                await self._login_failed(username_key, max_failures, lock_minutes)
+                raise BizException(code=10003, message="用户名或密码错误")
             if not user.is_active:
-                raise BizException(code=10004, message="用户已被禁用")
+                raise BizException(code=10003, message="用户名或密码错误")
             if not verify_password(data.password, user.hashed_password):
-                raise BizException(code=10003, message="密码错误")
+                await self._login_failed(username_key, max_failures, lock_minutes)
+                raise BizException(code=10003, message="用户名或密码错误")
+
+            await self.captcha_svc.redis.delete(username_key)
 
             user.last_login = datetime.now(timezone.utc).replace(tzinfo=None)
             await self.user_repo.update(user)
-            payload = {"sub": str(user.id), "username": user.username, "email": user.email}
+            payload = {"sub": str(user.id), "username": user.username, "email": user.email, "pwd_v": user.password_version}
             token = encode_jwt(payload)
             logger.info(f"用户登录成功: username={data.username}")
             return TokenResponse(access_token=token)
         except BizException:
             logger.warning(f"用户登录失败: username={data.username}")
             raise
+
+    async def _login_failed(self, key: str, max_failures: int, lock_minutes: int):
+        count=await self.captcha_svc.redis.incr(key)
+        if count==1 or count==max_failures:
+            await self.captcha_svc.redis.expire(key,lock_minutes*60)

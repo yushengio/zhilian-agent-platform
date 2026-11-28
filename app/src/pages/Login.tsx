@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Bot, User, Lock, RefreshCw } from 'lucide-react'
 import { authService } from '@/services/auth'
 import { USE_MOCK } from '@/services/config'
+import { apiSystemService } from '@/services/api/system'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -20,6 +21,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [captchaLoading, setCaptchaLoading] = useState(false)
   const [error, setError] = useState('')
+  const [siteName,setSiteName]=useState('辰光 Agent')
 
   const generateMockCaptcha = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -54,6 +56,7 @@ export default function Login() {
       return
     }
     loadCaptcha()
+    if(!USE_MOCK)void apiSystemService.getPublicSettings().then(value=>setSiteName(value.site_name)).catch(()=>undefined)
   }, [loadCaptcha, navigate])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -101,7 +104,7 @@ export default function Login() {
           <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-2xl shadow-lg mb-4">
             <Bot className="w-10 h-10 text-white" />
           </div>
-          <h1 className="text-3xl font-bold text-gray-900">辰光 Agent</h1>
+          <h1 className="text-3xl font-bold text-gray-900">{siteName}</h1>
           <p className="text-gray-500 mt-2">企业级智能Agent管理平台</p>
         </div>
 

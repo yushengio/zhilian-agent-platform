@@ -81,6 +81,7 @@ export default function AgentDetail() {
             <MessageSquare className="h-4 w-4 mr-2" />测试对话
           </Button>
           <Button variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/monitor`)}>监控</Button>
+          <Button variant="outline" size="sm" onClick={()=>void navigator.clipboard.writeText(`${window.location.origin}/api/v1/open/agents/${id}/chat`)}>复制 Open API 地址</Button>
           <Button variant="outline" size="sm" onClick={handleToggleStatus}>
             {agent.status === 'active' ? (
               <><Pause className="h-4 w-4 mr-2" />停止</>
@@ -91,6 +92,8 @@ export default function AgentDetail() {
         </div>
       </div>
       <p className="px-1 text-xs text-muted-foreground">运行状态“运行中”表示 Agent 可通过开放接口调用；测试对话不受此状态限制。</p>
+
+      <Card><CardHeader><CardTitle>Open API 调用</CardTitle></CardHeader><CardContent className="space-y-2"><p className="font-mono text-xs">POST {window.location.origin}/api/v1/open/agents/{id}/chat</p><pre className="overflow-auto rounded bg-muted p-3 text-xs">{`curl -N ${window.location.origin}/api/v1/open/agents/${id}/chat -H "Authorization: Bearer cg_live_..." -H "Content-Type: application/json" -d '{"message":"你好","stream":true}'`}</pre></CardContent></Card>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>

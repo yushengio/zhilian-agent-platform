@@ -6,6 +6,9 @@ class Settings(BaseSettings):
     APP_NAME: str = "MyApp"
     APP_ENV: str = "development"
     APP_DEBUG: bool = True
+    CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
+    TRUST_PROXY_HEADERS: bool = False
+    AUDIT_RETENTION_DAYS: int = 180
 
     DB_HOST: str = "127.0.0.1"
     DB_PORT: int = 3306

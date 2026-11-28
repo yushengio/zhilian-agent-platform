@@ -13,6 +13,7 @@ from src.modules.knowledge.schema import (
     RetrievalTestRequest, RetrievalTestResponse,
 )
 from src.modules.knowledge.service import KnowledgeService
+from src.modules.audit.service import audit_write_routes
 from loguru import logger
 router = APIRouter(prefix="/knowledge-bases", tags=["知识库管理"])
 
@@ -189,3 +190,5 @@ async def reindex(
 ):
     result = await svc.reindex(kb_id, background_tasks)
     return ResponseSchema(data=result)
+
+audit_write_routes(router,"knowledge")

@@ -6,6 +6,7 @@ from src.core.base_schema import ResponseSchema, PageResult
 from src.core.deps import PageParams
 from src.modules.model.schema import ModelCreate, ModelUpdate, ModelRead
 from src.modules.model.service import ModelService
+from src.modules.audit.service import audit_write_routes
 
 router = APIRouter(prefix="/models", tags=["模型管理"])
 
@@ -59,3 +60,5 @@ async def delete_model(
 ):
     await svc.delete_model(model_id)
     return ResponseSchema(message="删除成功")
+
+audit_write_routes(router,"model")

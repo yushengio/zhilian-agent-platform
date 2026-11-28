@@ -18,6 +18,7 @@ class Conversation(BaseModel):
     agent_name: Mapped[str] = mapped_column(String(200), nullable=False)
     agent_version: Mapped[str] = mapped_column(String(50), nullable=False)
     user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    api_key_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True)
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     title: Mapped[str] = mapped_column(String(50), nullable=False, default="")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="active", server_default="active")

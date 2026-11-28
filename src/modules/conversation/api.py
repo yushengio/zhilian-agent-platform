@@ -232,3 +232,7 @@ async def export_conversations(data: dict, db: AsyncSession = Depends(get_db)):
         for item in result.items:
             writer.writerow([item.id, item.title, item.agent_name, item.user_name, item.status, item.total_tokens, item.total_cost, item.created_at]); yield stream.getvalue(); stream.seek(0); stream.truncate(0)
     return StreamingResponse(rows(), media_type="text/csv; charset=utf-8", headers={"Content-Disposition": "attachment; filename=conversations.csv"})
+
+
+from src.modules.audit.service import audit_write_routes
+audit_write_routes(router,"conversation")

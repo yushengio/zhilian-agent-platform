@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Search, Plus, Trash2, ShieldCheck } from 'lucide-react'
+import { Search, Plus, Trash2, ShieldCheck,KeyRound,UserRoundPen } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -155,8 +155,8 @@ export default function SystemUsers() {
     try {
       if (USE_MOCK) {
         const res = await mockSystemService.getUsers({ page, pageSize: PAGE_SIZE, search: search || undefined })
-        setUsers((res.data as unknown as User[]).map(toRowMock))
-        setTotal((res as unknown as { total: number }).total)
+        setUsers(res.data.items.map(toRowMock))
+        setTotal(res.data.total)
       } else {
         const res = await apiSystemService.getUsers({ page, page_size: PAGE_SIZE, keyword: search || undefined })
         setUsers(res.items.map(toRow))
@@ -180,6 +180,10 @@ export default function SystemUsers() {
     } catch (err) { console.error(err) }
     finally { setDeleteOpen(false); setDeleteTarget(null) }
   }
+
+  const toggleUser=async(user:UserRow)=>{try{const updated=await apiSystemService.updateUser(user.id as number,{is_active:!user.isActive});setUsers(current=>current.map(item=>item.id===user.id?{...item,isActive:updated.is_active}:item))}catch(error){alert(error instanceof Error?error.message:'更新用户状态失败')}}
+  const editEmail=async(user:UserRow)=>{const email=window.prompt('修改邮箱',user.email);if(!email||email===user.email)return;try{await apiSystemService.updateUser(user.id as number,{email});await load()}catch(error){alert(error instanceof Error?error.message:'更新邮箱失败')}}
+  const resetPassword=async(user:UserRow)=>{if(!window.confirm(`为 ${user.username} 生成一次性临时密码？`))return;try{const result=await apiSystemService.resetUserPassword(user.id as number);window.alert(`临时密码（仅显示一次）：${result.temporary_password}`)}catch(error){alert(error instanceof Error?error.message:'重置密码失败')}}
 
   const activeCount = users.filter(u => u.isActive).length
 
@@ -252,6 +256,7 @@ export default function SystemUsers() {
                           <ShieldCheck className="h-4 w-4" />
                         </Button>
                       )}
+                      {!USE_MOCK&&<><Button variant="ghost" size="sm" title="修改邮箱" onClick={()=>void editEmail(u)}><UserRoundPen className="h-4 w-4"/></Button><Button variant="ghost" size="sm" title={u.isActive?'停用':'启用'} onClick={()=>void toggleUser(u)}><span className="text-xs">{u.isActive?'停用':'启用'}</span></Button><Button variant="ghost" size="sm" title="重置密码" onClick={()=>void resetPassword(u)}><KeyRound className="h-4 w-4"/></Button></>}
                       <Button variant="ghost" size="sm" title="删除"
                         onClick={() => { setDeleteTarget(u); setDeleteOpen(true) }}>
                         <Trash2 className="h-4 w-4 text-red-500" />

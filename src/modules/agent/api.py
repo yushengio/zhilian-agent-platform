@@ -13,6 +13,7 @@ from src.modules.agent.service import AgentService
 from src.modules.agent.schema import AgentChatRequest
 from src.modules.agent.runtime import prepare_agent_chat, stream_agent_chat
 from src.modules.user.model import User
+from src.modules.audit.service import audit_write_routes
 
 router = APIRouter(prefix="/agents", tags=["Agent管理"])
 
@@ -120,10 +121,12 @@ async def chat_with_agent(
 ):
     context = await prepare_agent_chat(
         svc.repo.db, agent_id, user.id, message=data.message,
-        conversation_id=data.conversation_id, use_draft=data.use_draft,
+        conversation_id=data.conversation_id, use_draft=data.use_draft, source="debug",
     )
     return StreamingResponse(
         stream_agent_chat(context, data.message),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+audit_write_routes(router,"agent")
