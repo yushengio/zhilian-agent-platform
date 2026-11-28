@@ -1,9 +1,9 @@
 from pydantic import BaseModel, Field
-from datetime import datetime
+
 from src.core.base_schema import UtcDateTime
 
-
 # ===== 知识库 =====
+
 
 class KnowledgeBaseCreate(BaseModel):
     name: str
@@ -27,6 +27,7 @@ class KnowledgeBaseUpdate(BaseModel):
 
 class KnowledgeBaseConfigUpdate(BaseModel):
     """单独更新分段/检索配置"""
+
     embedding_model: str | None = None
     embedding_dim: int | None = None
     chunk_method: str | None = None
@@ -64,6 +65,7 @@ class KnowledgeBaseRead(BaseModel):
 
 # ===== 文档 =====
 
+
 class DocumentRead(BaseModel):
     id: int
     knowledge_base_id: int
@@ -79,7 +81,7 @@ class DocumentRead(BaseModel):
     token_count: int
     error_message: str | None
     uploaded_by: str | None
-    uploaded_at: UtcDateTime | None   # 对应 created_at
+    uploaded_at: UtcDateTime | None  # 对应 created_at
     processed_at: UtcDateTime | None
 
     model_config = {"from_attributes": True}
@@ -89,7 +91,11 @@ class DocumentRead(BaseModel):
         """created_at 映射为 uploaded_at"""
         size = doc.file_size
         if doc.file_size_bytes is not None:
-            size = f"{doc.file_size_bytes / 1024 / 1024:.1f}MB" if doc.file_size_bytes >= 1024 * 1024 else f"{doc.file_size_bytes / 1024:.1f}KB"
+            size = (
+                f"{doc.file_size_bytes / 1024 / 1024:.1f}MB"
+                if doc.file_size_bytes >= 1024 * 1024
+                else f"{doc.file_size_bytes / 1024:.1f}KB"
+            )
         return cls(
             id=doc.id,
             knowledge_base_id=doc.knowledge_base_id,
@@ -111,6 +117,7 @@ class DocumentRead(BaseModel):
 
 
 # ===== 分段 =====
+
 
 class SegmentRead(BaseModel):
     id: int
@@ -134,6 +141,7 @@ class SegmentUpdate(BaseModel):
 
 
 # ===== 检索测试 =====
+
 
 class RetrievalTestRequest(BaseModel):
     query: str

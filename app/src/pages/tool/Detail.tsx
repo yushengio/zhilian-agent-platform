@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Play } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,8 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { toolService } from '@/services/tool';
-import type { ToolRead } from '@/services/tool';
+import { apiToolService } from '@/services/api/tool';
+import type { ToolRead } from '@/services/api/tool';
 
 export default function ToolDetail() {
   const { id } = useParams<{ id: string }>();
@@ -16,31 +16,30 @@ export default function ToolDetail() {
   const [tool, setTool] = useState<ToolRead | null>(null);
   const [loading, setLoading] = useState(true);
   const [testInput, setTestInput] = useState('{}');
-  const [testResult, setTestResult] = useState<{ success: boolean; output: any; error: string | null; latency_ms: number } | null>(null);
+  const [testResult, setTestResult] = useState<{ success: boolean; output: unknown; error: string | null; latency_ms: number } | null>(null);
   const [testing, setTesting] = useState(false);
 
-  useEffect(() => {
-    if (id) loadTool();
-  }, [id]);
-
-  const loadTool = async () => {
+  const loadTool = useCallback(async () => {
+    if (!id) return;
     try {
       setLoading(true);
-      const data = await toolService.getTool(Number(id));
+      const data = await apiToolService.getTool(Number(id));
       setTool(data);
     } catch (error) {
       console.error('加载工具失败:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+
+  useEffect(() => { void loadTool() }, [loadTool]);
 
   const handleTest = async () => {
     try {
       setTesting(true);
-      let input: Record<string, any> = {};
+      let input: Record<string, unknown> = {};
       try { input = JSON.parse(testInput); } catch { alert('输入参数不是合法的JSON'); return; }
-      const result = await toolService.testTool(Number(id), input);
+      const result = await apiToolService.testTool(Number(id), input);
       setTestResult(result);
     } catch (error) {
       console.error('测试失败:', error);

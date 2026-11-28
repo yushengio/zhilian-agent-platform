@@ -1,11 +1,13 @@
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.base_repository import BaseRepository
 from src.modules.prompt.model import Prompt, PromptVersion
 
 
 class PromptRepository(BaseRepository[Prompt]):
     """搜索字段：按名称或分类搜索"""
+
     SEARCH_FIELDS = ["name", "category"]
 
     def __init__(self, db: AsyncSession):

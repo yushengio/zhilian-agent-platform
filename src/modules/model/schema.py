@@ -31,7 +31,7 @@ class ModelRead(BaseModel):
     name: str
     model_id: str
     provider_id: int
-    provider_name: str = ""       # 从关联对象中取
+    provider_name: str = ""  # 从关联对象中取
     capabilities: list[str] = []  # 从逗号分隔字符串转换
     context_length: int
     status: str

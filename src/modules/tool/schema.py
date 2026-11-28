@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 class FunctionDefinitionSchema(BaseModel):
     """OpenAI Function Calling 格式。"""
+
     name: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     description: str = Field(min_length=1)
     parameters: dict

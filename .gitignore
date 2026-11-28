@@ -145,3 +145,8 @@ docker/redis_data/
 docker/minio_data/
 docker/etcd_data/
 docker/milvus_data/
+
+# 前端 E2E 运行产物
+app/test-results/
+app/playwright-report/
+app/coverage/

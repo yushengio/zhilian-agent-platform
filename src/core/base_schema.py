@@ -1,5 +1,6 @@
-from typing import TypeVar, Generic, Optional, Annotated
 from datetime import datetime, timezone
+from typing import Annotated, Generic, Optional, TypeVar
+
 from pydantic import BaseModel, PlainSerializer
 
 T = TypeVar("T")
@@ -24,10 +25,11 @@ class ResponseSchema(BaseModel, Generic[T]):
     message: str = "success"
     data: Optional[T] = None
 
+
 class PageResult(BaseModel, Generic[T]):
     """分页结果包装"""
+
     items: list[T] = []
     total: int = 0
     page: int = 1
     page_size: int = 20
-

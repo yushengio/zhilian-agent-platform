@@ -1,4 +1,5 @@
 import { API_BASE } from '../config'
+import { toast } from 'sonner'
 
 // Token 管理
 export const tokenStorage = {
@@ -7,7 +8,7 @@ export const tokenStorage = {
   remove: () => localStorage.removeItem('access_token'),
 }
 
-class ApiClient {
+export class ApiClient {
   private baseUrl: string
 
   constructor(baseUrl: string) {
@@ -27,17 +28,39 @@ class ApiClient {
       window.location.href = '/login'
       throw new Error('Unauthorized')
     }
-    if (!res.ok) throw new Error(`API Error: ${res.status}`)
-    const json = await res.json()
-    // 业务错误码
-    if (json.code !== undefined && json.code !== 200 && json.code !== 0) {
-      throw new Error(json.message || '请求失败')
+    const json: unknown = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      const message = typeof json === 'object' && json !== null && 'message' in json && typeof json.message === 'string'
+        ? json.message
+        : typeof json === 'object' && json !== null && 'detail' in json && typeof json.detail === 'string'
+          ? json.detail
+          : `请求失败（HTTP ${res.status}）`
+      toast.error(message)
+      throw new Error(message)
     }
-    return json.data !== undefined ? json.data : json
+    // 业务错误码
+    if (typeof json === 'object' && json !== null && 'code' in json && json.code !== 200 && json.code !== 0) {
+      const message = 'message' in json && typeof json.message === 'string' ? json.message : '请求失败'
+      toast.error(message)
+      throw new Error(message)
+    }
+    return typeof json === 'object' && json !== null && 'data' in json ? json.data as T : json as T
+  }
+
+  private async request(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    try {
+      return await fetch(input, init)
+    } catch (error) {
+      const message = error instanceof Error && error.message !== 'Failed to fetch'
+        ? error.message
+        : '无法连接后端服务，请确认后端已启动后重试。'
+      toast.error(message)
+      throw new Error(message)
+    }
   }
 
   async get<T>(path: string, options?: { params?: Record<string, unknown> }): Promise<T> {
-    const url = new URL(`${this.baseUrl}${path}`)
+    const url = new URL(`${this.baseUrl}${path}`, window.location.origin)
     if (options?.params) {
       Object.entries(options.params).forEach(([key, value]) => {
         if (value !== undefined && value !== null) {
@@ -45,16 +68,16 @@ class ApiClient {
         }
       })
     }
-    const res = await fetch(url.toString(), { headers: this.getHeaders() })
+    const res = await this.request(url.toString(), { headers: this.getHeaders() })
     return this.handleResponse<T>(res)
   }
 
   async getBlob(path: string, params?: Record<string, unknown>): Promise<{ blob: Blob; filename: string }> {
-    const url = new URL(`${this.baseUrl}${path}`)
+    const url = new URL(`${this.baseUrl}${path}`, window.location.origin)
     Object.entries(params || {}).forEach(([key, value]) => {
       if (value !== undefined && value !== null) url.searchParams.set(key, String(value))
     })
-    const res = await fetch(url.toString(), { headers: this.getHeaders() })
+    const res = await this.request(url.toString(), { headers: this.getHeaders() })
     if (res.status === 401) {
       tokenStorage.remove()
       window.location.href = '/login'
@@ -73,34 +96,42 @@ class ApiClient {
     const isFormData = body instanceof FormData
     const headers = this.getHeaders()
     if (isFormData) delete headers['Content-Type'] // let browser set multipart boundary
-    const res = await fetch(`${this.baseUrl}${path}`, {
+    const res = await this.request(`${this.baseUrl}${path}`, {
       method: 'POST',
       headers,
       body: isFormData ? body : body ? JSON.stringify(body) : undefined,
     })
-    return this.handleResponse<T>(res)
+    const result = await this.handleResponse<T>(res)
+    toast.success('操作成功')
+    return result
   }
 
   async put<T>(path: string, body?: unknown): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${path}`, {
+    const res = await this.request(`${this.baseUrl}${path}`, {
       method: 'PUT',
       headers: this.getHeaders(),
       body: body ? JSON.stringify(body) : undefined,
     })
-    return this.handleResponse<T>(res)
+    const result = await this.handleResponse<T>(res)
+    toast.success('操作成功')
+    return result
   }
 
   async delete<T>(path: string): Promise<T> {
-    const res = await fetch(`${this.baseUrl}${path}`, {
+    const res = await this.request(`${this.baseUrl}${path}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     })
-    return this.handleResponse<T>(res)
+    const result = await this.handleResponse<T>(res)
+    toast.success('操作成功')
+    return result
   }
 
   async deleteWithBody<T>(path:string,body?:unknown):Promise<T>{
-    const res=await fetch(`${this.baseUrl}${path}`,{method:'DELETE',headers:this.getHeaders(),body:body?JSON.stringify(body):undefined})
-    return this.handleResponse<T>(res)
+    const res=await this.request(`${this.baseUrl}${path}`,{method:'DELETE',headers:this.getHeaders(),body:body?JSON.stringify(body):undefined})
+    const result=await this.handleResponse<T>(res)
+    toast.success('操作成功')
+    return result
   }
 }
 

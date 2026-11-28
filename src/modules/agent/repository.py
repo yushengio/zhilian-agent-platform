@@ -1,11 +1,13 @@
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.base_repository import BaseRepository
 from src.modules.agent.model import Agent, AgentVersion
 
 
 class AgentRepository(BaseRepository[Agent]):
     """搜索字段：按名称或描述搜索"""
+
     SEARCH_FIELDS = ["name", "description"]
 
     def __init__(self, db: AsyncSession):

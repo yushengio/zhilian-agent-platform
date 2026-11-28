@@ -1,14 +1,13 @@
-from redis.asyncio.client import Redis
-import redis.asyncio as redis
-from src.modules.captcha.schema import CaptchaRead
-from src.core.base_schema import ResponseSchema
-from src.modules.captcha.service import CaptchaService
-from src.infra.redis_cache import get_redis_client
 from fastapi import APIRouter, Depends
+from redis.asyncio.client import Redis
 
-
+from src.core.base_schema import ResponseSchema
+from src.infra.redis_cache import get_redis_client
+from src.modules.captcha.schema import CaptchaRead
+from src.modules.captcha.service import CaptchaService
 
 router = APIRouter(prefix="/captcha", tags=["验证码"])
+
 
 # 注入 CaptchaService 依赖、 CaptchaService 依赖 redis
 def get_captcha_service(redis: Redis = Depends(get_redis_client)) -> CaptchaService:

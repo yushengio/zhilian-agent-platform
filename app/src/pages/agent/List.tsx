@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -7,16 +7,24 @@ import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Plus, Search, Play, Pause, Settings, Trash2, Bot, Activity } from 'lucide-react'
-import { agentService } from '@/services/agent'
-import type { AgentRead } from '@/services/agent'
+import { apiAgentService } from '@/services/api/agent'
+import type { AgentRead } from '@/services/api/agent'
 import Pagination from '@/components/Pagination'
+import ListState from '@/components/ListState'
+import { usePermission } from '@/hooks/usePermission'
 
 const PAGE_SIZE = 5
 
 export default function AgentList() {
+  const canCreate = usePermission('agent:create')
+  const canUpdate = usePermission('agent:update')
+  const canDelete = usePermission('agent:delete')
+  const canStart = usePermission('agent:start')
+  const canStop = usePermission('agent:stop')
   const navigate = useNavigate()
   const [agents, setAgents] = useState<AgentRead[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -24,27 +32,28 @@ export default function AgentList() {
   const [agentToDelete, setAgentToDelete] = useState<number | null>(null)
 
   useEffect(() => { setPage(1) }, [searchQuery])
-  useEffect(() => { loadAgents() }, [page, searchQuery])
-
-  const loadAgents = async () => {
+  const loadAgents = useCallback(async () => {
     try {
       setLoading(true)
-      const res = await agentService.getAgents({ page, page_size: PAGE_SIZE, keyword: searchQuery || undefined })
+      const res = await apiAgentService.getAgents({ page, page_size: PAGE_SIZE, keyword: searchQuery || undefined })
+      setLoadError(false)
       setAgents(res.items)
       setTotal(res.total)
     } catch (error) {
+      setLoadError(true)
       console.error('Failed to load agents:', error)
     } finally {
       setLoading(false)
     }
-  }
+  }, [page, searchQuery])
+  useEffect(() => { void loadAgents() }, [loadAgents])
 
   const handleToggleStatus = async (agent: AgentRead) => {
     try {
       if (agent.status === 'active') {
-        await agentService.stopAgent(agent.id)
+        await apiAgentService.stopAgent(agent.id)
       } else {
-        await agentService.startAgent(agent.id)
+        await apiAgentService.startAgent(agent.id)
       }
       loadAgents()
     } catch (error) {
@@ -55,7 +64,7 @@ export default function AgentList() {
   const handleDelete = async () => {
     if (!agentToDelete) return
     try {
-      await agentService.deleteAgent(agentToDelete)
+      await apiAgentService.deleteAgent(agentToDelete)
       loadAgents()
     } catch (error) {
       console.error('Failed to delete agent:', error)
@@ -90,9 +99,9 @@ export default function AgentList() {
           <h2 className="text-3xl font-bold tracking-tight">Agent管理</h2>
           <p className="text-muted-foreground">创建和管理智能Agent</p>
         </div>
-        <Button onClick={() => navigate('/agents/create')}>
+        {canCreate && <Button onClick={() => navigate('/agents/create')}>
           <Plus className="mr-2 h-4 w-4" />新建Agent
-        </Button>
+        </Button>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -142,11 +151,7 @@ export default function AgentList() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loading ? (
-                <TableRow><TableCell colSpan={7} className="text-center">加载中...</TableCell></TableRow>
-              ) : agents.length === 0 ? (
-                <TableRow><TableCell colSpan={7} className="text-center">暂无数据</TableCell></TableRow>
-              ) : agents.map((agent) => (
+              {loading ? <ListState state="loading" columnCount={7} /> : loadError ? <ListState state="error" columnCount={7} onRetry={() => void loadAgents()} /> : agents.length === 0 ? <ListState state="empty" columnCount={7} emptyMessage="还没有 Agent，可以先创建一个。" onCreate={() => navigate('/agents/create')} /> : agents.map((agent) => (
                 <TableRow key={agent.id} className="cursor-pointer hover:bg-muted/50" onClick={() => navigate(`/agents/${agent.id}`)}>
                   <TableCell>
                     <div>
@@ -161,15 +166,15 @@ export default function AgentList() {
                   <TableCell>{agent.version}</TableCell>
                   <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                     <div className="flex justify-end gap-2">
-                      <Button variant="ghost" size="icon" onClick={() => handleToggleStatus(agent)}>
+                      {(agent.status === 'active' ? canStop : canStart) && <Button variant="ghost" size="icon" onClick={() => handleToggleStatus(agent)}>
                         {agent.status === 'active' ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => navigate(`/agents/${agent.id}/edit`)}>
+                      </Button>}
+                      {canUpdate && <Button variant="ghost" size="icon" onClick={() => navigate(`/agents/${agent.id}/edit`)}>
                         <Settings className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" onClick={() => { setAgentToDelete(agent.id); setDeleteDialogOpen(true) }}>
+                      </Button>}
+                      {canDelete && <Button variant="ghost" size="icon" onClick={() => { setAgentToDelete(agent.id); setDeleteDialogOpen(true) }}>
                         <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      </Button>}
                     </div>
                   </TableCell>
                 </TableRow>

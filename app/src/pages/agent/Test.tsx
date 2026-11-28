@@ -3,10 +3,10 @@ import { useParams, useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { ArrowLeft, Copy, Loader2, Plus, Send, Square, ThumbsDown, ThumbsUp } from 'lucide-react';
-import { agentService } from '@/services/agent';
+import { apiAgentService } from '@/services/api/agent';
 import { conversationService } from '@/services/conversation';
-import type { AgentChatEvent, AgentRead } from '@/services/agent';
-import { modelService } from '@/services/model';
+import type { AgentChatEvent, AgentRead } from '@/services/api/agent';
+import { apiModelService } from '@/services/api/model';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -36,12 +36,12 @@ export default function AgentTest() {
 
   useEffect(() => {
     if (!Number.isInteger(agentId)) return;
-    agentService.getAgent(agentId).then(setAgent).catch(error => console.error('加载 Agent 失败:', error));
+    apiAgentService.getAgent(agentId).then(setAgent).catch(error => console.error('加载 Agent 失败:', error));
     return () => abortRef.current?.abort();
   }, [agentId]);
 
   useEffect(() => {
-    if (agent?.model_id) modelService.getModel(agent.model_id).then(model => setModelName(model.name)).catch(() => setModelName(`模型 #${agent.model_id}`));
+    if (agent?.model_id) apiModelService.getModel(agent.model_id).then(model => setModelName(model.name)).catch(() => setModelName(`模型 #${agent.model_id}`));
   }, [agent?.model_id]);
 
   useEffect(() => { scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
@@ -93,7 +93,7 @@ export default function AgentTest() {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      await agentService.chat(agentId, { message, conversation_id: conversationId, use_draft: useDraft }, handleEvent, controller.signal);
+      await apiAgentService.chat(agentId, { message, conversation_id: conversationId, use_draft: useDraft }, handleEvent, controller.signal);
       setLoading(false);
     } catch (error) {
       if (!controller.signal.aborted) alert(error instanceof Error ? error.message : 'Agent 请求失败');
@@ -163,7 +163,7 @@ export default function AgentTest() {
             {agent.config?.suggested_questions?.length ? <div className="flex flex-wrap gap-2">{agent.config.suggested_questions.map(question => <Button key={question} size="sm" variant="outline" disabled={loading} onClick={() => void sendMessage(question)}>{question}</Button>)}</div> : null}
             <div className="flex gap-2">
               <Input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="输入消息..." disabled={loading} />
-              {loading ? <Button variant="destructive" onClick={() => abortRef.current?.abort()}><Square className="h-4 w-4" /></Button> : <Button onClick={() => void sendMessage()} disabled={!input.trim()}><Send className="h-4 w-4" /></Button>}
+              {loading ? <Button aria-label="停止生成" variant="destructive" onClick={() => abortRef.current?.abort()}><Square className="h-4 w-4" /></Button> : <Button aria-label="发送" onClick={() => void sendMessage()} disabled={!input.trim()}><Send className="h-4 w-4" /></Button>}
             </div>
           </CardContent>
         </Card>

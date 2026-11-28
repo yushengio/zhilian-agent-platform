@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 
 from loguru import logger
-from sqlalchemy import select, update, func
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import selectinload
 
 from src.core.exceptions import BizException
@@ -16,13 +16,12 @@ from src.infra.llm_client import LLMTarget, calculate_cost, chat_stream, resolve
 from src.modules.agent.model import Agent, AgentVersion
 from src.modules.agent.schema import AgentConfigSchema
 from src.modules.conversation.model import Conversation, Message
-from src.modules.knowledge.model import KnowledgeBase
 from src.modules.knowledge.processing.parsers import count_tokens
 from src.modules.knowledge.retrieval import RetrievedChunk, retrieve
 from src.modules.model.model import LLMModel
+from src.modules.tool.builtins.registry import BUILTINS, run_builtin
 from src.modules.tool.executor import ToolExecutionResult, execute_tool
 from src.modules.tool.model import Tool, ToolCallLog
-from src.modules.tool.builtins.registry import BUILTINS, run_builtin
 from src.modules.usage.model import LLMUsageLog
 from src.modules.usage.service import UsageContext
 
@@ -44,7 +43,9 @@ class RuntimeContext:
 
 
 def _event(name: str, data: dict) -> str:
-    return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+    return (
+        f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
+    )
 
 
 def _turn_groups(messages: list[dict]) -> list[list[dict]]:
@@ -57,25 +58,49 @@ def _turn_groups(messages: list[dict]) -> list[list[dict]]:
     return groups
 
 
-def _trim_history(messages: list[dict], max_turns: int, context_length: int, system: dict, current: dict) -> list[dict]:
+def _trim_history(
+    messages: list[dict],
+    max_turns: int,
+    context_length: int,
+    system: dict,
+    current: dict,
+) -> list[dict]:
     groups = _turn_groups(messages)[-max_turns:]
     while groups:
         flattened = [item for group in groups for item in group]
-        if count_tokens(json.dumps([system, *flattened, current], ensure_ascii=False)) <= int(context_length * 0.8):
+        if count_tokens(
+            json.dumps([system, *flattened, current], ensure_ascii=False)
+        ) <= int(context_length * 0.8):
             return flattened
         groups.pop(0)
     return []
 
 
-async def prepare_agent_chat(db, agent_id: int, user_id: int | None, *, message: str, conversation_id: int | None, use_draft: bool, source: str = "debug", api_key_id: int | None = None) -> RuntimeContext:
-    agent = await db.scalar(select(Agent).options(selectinload(Agent.versions)).where(Agent.id == agent_id))
+async def prepare_agent_chat(
+    db,
+    agent_id: int,
+    user_id: int | None,
+    *,
+    message: str,
+    conversation_id: int | None,
+    use_draft: bool,
+    source: str = "debug",
+    api_key_id: int | None = None,
+) -> RuntimeContext:
+    agent = await db.scalar(
+        select(Agent).options(selectinload(Agent.versions)).where(Agent.id == agent_id)
+    )
     if agent is None:
         raise BizException(code=45001, message="Agent 不存在")
     if use_draft:
         config_data = agent.config or {}
         version_name = agent.version
     else:
-        published = await db.scalar(select(AgentVersion).where(AgentVersion.agent_id == agent_id, AgentVersion.is_current.is_(True)))
+        published = await db.scalar(
+            select(AgentVersion).where(
+                AgentVersion.agent_id == agent_id, AgentVersion.is_current.is_(True)
+            )
+        )
         if published is None:
             raise BizException(code=45006, message="Agent 尚未发布版本")
         config_data = published.config or {}
@@ -84,49 +109,82 @@ async def prepare_agent_chat(db, agent_id: int, user_id: int | None, *, message:
 
     model_id = agent.model_id
     if model_id is None:
-        model_id = await db.scalar(select(LLMModel.id).where(LLMModel.is_default.is_(True), LLMModel.status == "available").limit(1))
+        model_id = await db.scalar(
+            select(LLMModel.id)
+            .where(LLMModel.is_default.is_(True), LLMModel.status == "available")
+            .limit(1)
+        )
     if model_id is None:
         raise BizException(code=45007, message="Agent 未配置模型且没有可用默认模型")
     target = await resolve_target(db, model_id)
-    model = await db.get(LLMModel, model_id)
-
     if conversation_id is not None:
-        existing = await db.scalar(select(Conversation).where(
-            Conversation.id == conversation_id,
-            Conversation.agent_id == agent_id,
-            Conversation.user_id == user_id,
-            Conversation.source == source,
-            Conversation.api_key_id == api_key_id,
-        ))
+        existing = await db.scalar(
+            select(Conversation).where(
+                Conversation.id == conversation_id,
+                Conversation.agent_id == agent_id,
+                Conversation.user_id == user_id,
+                Conversation.source == source,
+                Conversation.api_key_id == api_key_id,
+            )
+        )
         if existing is None:
             raise BizException(code=45008, message="对话不存在或无权访问")
 
     enabled_tools: list[Tool] = []
     if config.tools_enabled and config.tool_ids:
-        enabled_tools = list((await db.scalars(select(Tool).where(Tool.id.in_(config.tool_ids), Tool.status == "enabled"))).all())
+        enabled_tools = list(
+            (
+                await db.scalars(
+                    select(Tool).where(
+                        Tool.id.in_(config.tool_ids), Tool.status == "enabled"
+                    )
+                )
+            ).all()
+        )
     async with AsyncSessionLocal() as session:
         if conversation_id is None:
             conversation = Conversation(
-                agent_id=agent.id, agent_name=agent.name, agent_version=version_name,
-                user_id=user_id, source=source, api_key_id=api_key_id, title=message[:50], status="active", tags=[],
+                agent_id=agent.id,
+                agent_name=agent.name,
+                agent_version=version_name,
+                user_id=user_id,
+                source=source,
+                api_key_id=api_key_id,
+                title=message[:50],
+                status="active",
+                tags=[],
             )
             session.add(conversation)
             await session.flush()
         else:
             conversation = await session.get(Conversation, conversation_id)
-        user_message = Message(conversation_id=conversation.id, role="user", content=message, status="success")
+        user_message = Message(
+            conversation_id=conversation.id,
+            role="user",
+            content=message,
+            status="success",
+        )
         session.add(user_message)
         await session.flush()
         if api_key_id is not None:
-            session.expire(conversation,["api_key_id"])
+            session.expire(conversation, ["api_key_id"])
         conversation.message_count += 1
         conversation.last_message_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await session.commit()
         conversation_id = conversation.id
         message_id = user_message.id
-        history_records = list((await session.scalars(
-            select(Message).where(Message.conversation_id == conversation_id, Message.id != message_id).order_by(Message.id)
-        )).all())
+        history_records = list(
+            (
+                await session.scalars(
+                    select(Message)
+                    .where(
+                        Message.conversation_id == conversation_id,
+                        Message.id != message_id,
+                    )
+                    .order_by(Message.id)
+                )
+            ).all()
+        )
         history_records.reverse()
         history = []
         for item in history_records:
@@ -138,48 +196,106 @@ async def prepare_agent_chat(db, agent_id: int, user_id: int | None, *, message:
             history.append(payload)
 
     return RuntimeContext(
-        agent_id=agent_id, agent_name=agent.name, agent_version=version_name,
-        user_id=user_id, config=config, target=target,
-        conversation_id=conversation_id, user_message_id=message_id,
-        history=history, tools=enabled_tools,
-        source="agent_api" if source == "api" else "agent_debug", api_key_id=api_key_id,
+        agent_id=agent_id,
+        agent_name=agent.name,
+        agent_version=version_name,
+        user_id=user_id,
+        config=config,
+        target=target,
+        conversation_id=conversation_id,
+        user_message_id=message_id,
+        history=history,
+        tools=enabled_tools,
+        source="agent_api" if source == "api" else "agent_debug",
+        api_key_id=api_key_id,
     )
 
 
 def _tool_definitions(context: RuntimeContext, allow_tools: bool) -> list[dict] | None:
-    definitions = [
-        {"type": "function", "function": item.function_definition}
-        for item in context.tools if item.function_definition
-    ] if context.config.tools_enabled and allow_tools else []
+    definitions = (
+        [
+            {"type": "function", "function": item.function_definition}
+            for item in context.tools
+            if item.function_definition
+        ]
+        if context.config.tools_enabled and allow_tools
+        else []
+    )
     if context.config.rag_enabled and context.config.knowledge_base_ids and allow_tools:
-        definitions.append({"type": "function", "function": {"name": "knowledge_search", **BUILTINS["knowledge_search"]}})
+        definitions.append(
+            {
+                "type": "function",
+                "function": {
+                    "name": "knowledge_search",
+                    **BUILTINS["knowledge_search"],
+                },
+            }
+        )
     return definitions or None
 
 
-async def _persist_tool_call(context: RuntimeContext, tool: Tool | None, name: str, call_id: str, arguments: dict, result: ToolExecutionResult, trace: list[dict]) -> None:
+async def _persist_tool_call(
+    context: RuntimeContext,
+    tool: Tool | None,
+    name: str,
+    call_id: str,
+    arguments: dict,
+    result: ToolExecutionResult,
+    trace: list[dict],
+) -> None:
     async with AsyncSessionLocal() as session:
         if tool:
-            output = result.output if isinstance(result.output, str) else json.dumps(result.output, ensure_ascii=False, default=str)
-            session.add(ToolCallLog(
-                tool_id=tool.id, tool_name=tool.name, source=context.source, agent_id=context.agent_id,
-                conversation_id=context.conversation_id, message_id=context.user_message_id,
-                arguments=arguments, output=(output or "")[:4000], success=result.success,
-                error_message=result.error, latency_ms=result.latency_ms,
-            ))
-        session.add(Message(
-            conversation_id=context.conversation_id, role="tool", content=(result.output if isinstance(result.output, str) else json.dumps(result.output, ensure_ascii=False, default=str)) if result.success else result.error or "工具调用失败",
-            tool_call_id=call_id, model_name=context.target.model_name,
-            status="success" if result.success else "error", error_message=result.error,
-        ))
+            output = (
+                result.output
+                if isinstance(result.output, str)
+                else json.dumps(result.output, ensure_ascii=False, default=str)
+            )
+            session.add(
+                ToolCallLog(
+                    tool_id=tool.id,
+                    tool_name=tool.name,
+                    source=context.source,
+                    agent_id=context.agent_id,
+                    conversation_id=context.conversation_id,
+                    message_id=context.user_message_id,
+                    arguments=arguments,
+                    output=(output or "")[:4000],
+                    success=result.success,
+                    error_message=result.error,
+                    latency_ms=result.latency_ms,
+                )
+            )
+        session.add(
+            Message(
+                conversation_id=context.conversation_id,
+                role="tool",
+                content=(
+                    result.output
+                    if isinstance(result.output, str)
+                    else json.dumps(result.output, ensure_ascii=False, default=str)
+                )
+                if result.success
+                else result.error or "工具调用失败",
+                tool_call_id=call_id,
+                model_name=context.target.model_name,
+                status="success" if result.success else "error",
+                error_message=result.error,
+            )
+        )
         await session.execute(
             update(Conversation)
             .where(Conversation.id == context.conversation_id)
-            .values(message_count=Conversation.message_count + 1, last_message_at=datetime.now(timezone.utc).replace(tzinfo=None))
+            .values(
+                message_count=Conversation.message_count + 1,
+                last_message_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            )
         )
         await session.commit()
 
 
-async def _run_runtime_tool(context: RuntimeContext, tool: Tool | None, name: str, arguments: dict) -> ToolExecutionResult:
+async def _run_runtime_tool(
+    context: RuntimeContext, tool: Tool | None, name: str, arguments: dict
+) -> ToolExecutionResult:
     kwargs = {
         "knowledge_base_ids": context.config.knowledge_base_ids,
         "retrieval_strategy": context.config.retrieval_strategy,
@@ -193,6 +309,7 @@ async def _run_runtime_tool(context: RuntimeContext, tool: Tool | None, name: st
         async with AsyncSessionLocal() as db:
             try:
                 from src.modules.tool.executor import validate_arguments
+
                 validate_arguments(BUILTINS[name]["parameters"], arguments)
                 result = await run_builtin(name, arguments, {**kwargs, "db": db})
                 return ToolExecutionResult(True, output=result)
@@ -202,17 +319,24 @@ async def _run_runtime_tool(context: RuntimeContext, tool: Tool | None, name: st
         return await execute_tool(tool, arguments, {**kwargs, "db": None})
     try:
         from src.modules.tool.executor import validate_arguments
+
         validate_arguments(BUILTINS[name]["parameters"], arguments)
-        return ToolExecutionResult(True, output=await run_builtin(name, arguments, kwargs))
+        return ToolExecutionResult(
+            True, output=await run_builtin(name, arguments, kwargs)
+        )
     except Exception as exc:
         return ToolExecutionResult(False, error=str(exc)[:500])
 
 
 async def _sync_conversation_usage(session, conversation: Conversation) -> None:
-    total_tokens, total_cost = (await session.execute(
-        select(func.coalesce(func.sum(LLMUsageLog.total_tokens), 0), func.coalesce(func.sum(LLMUsageLog.cost), 0))
-        .where(LLMUsageLog.conversation_id == conversation.id)
-    )).one()
+    total_tokens, total_cost = (
+        await session.execute(
+            select(
+                func.coalesce(func.sum(LLMUsageLog.total_tokens), 0),
+                func.coalesce(func.sum(LLMUsageLog.cost), 0),
+            ).where(LLMUsageLog.conversation_id == conversation.id)
+        )
+    ).one()
     conversation.total_tokens = int(total_tokens or 0)
     conversation.total_cost = Decimal(str(total_cost or 0))
 
@@ -227,8 +351,21 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
     current_round_message_id: int | None = None
     partial_content = ""
     partial_reasoning = ""
-    trace.append({"event": "conversation", "timestamp": time.time(), "conversation_id": context.conversation_id, "message_id": context.user_message_id})
-    yield _event("conversation", {"conversation_id": context.conversation_id, "message_id": context.user_message_id})
+    trace.append(
+        {
+            "event": "conversation",
+            "timestamp": time.time(),
+            "conversation_id": context.conversation_id,
+            "message_id": context.user_message_id,
+        }
+    )
+    yield _event(
+        "conversation",
+        {
+            "conversation_id": context.conversation_id,
+            "message_id": context.user_message_id,
+        },
+    )
     try:
         async with asyncio.timeout(context.config.timeout):
             current = {"role": "user", "content": message}
@@ -238,26 +375,57 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             if context.config.rag_enabled and context.config.knowledge_base_ids:
                 async with AsyncSessionLocal() as db:
                     chunks = await retrieve(
-                        db, context.config.knowledge_base_ids, message,
-                        strategy=context.config.retrieval_strategy, top_k=context.config.top_k,
+                        db,
+                        context.config.knowledge_base_ids,
+                        message,
+                        strategy=context.config.retrieval_strategy,
+                        top_k=context.config.top_k,
                         similarity_threshold=context.config.similarity_threshold,
-                        usage_ctx=UsageContext(source=context.source, user_id=context.user_id, agent_id=context.agent_id, conversation_id=context.conversation_id, message_id=context.user_message_id),
+                        usage_ctx=UsageContext(
+                            source=context.source,
+                            user_id=context.user_id,
+                            agent_id=context.agent_id,
+                            conversation_id=context.conversation_id,
+                            message_id=context.user_message_id,
+                        ),
                         count_hits=True,
                     )
                     await db.commit()
             retrieval_latency = int((time.perf_counter() - retrieval_started) * 1000)
             if chunks:
-                references = "\n\n参考资料：\n" + "\n".join(f"[{index}] {chunk.document_name}：{chunk.content}" for index, chunk in enumerate(chunks, 1))
-                system_content += references + "\n\n请只依据参考资料回答；资料不足时明确说明不知道，并在引用处标注编号，如 [1]。"
-            retrieval_data = {"latency_ms": retrieval_latency, "chunks": [
-                {"segment_id": chunk.segment_id, "document_name": chunk.document_name, "position": chunk.position,
-                 "score": chunk.score, "content": chunk.content[:200]}
-                for chunk in chunks
-            ]}
-            trace.append({"event": "retrieval", "timestamp": time.time(), **retrieval_data})
+                references = "\n\n参考资料：\n" + "\n".join(
+                    f"[{index}] {chunk.document_name}：{chunk.content}"
+                    for index, chunk in enumerate(chunks, 1)
+                )
+                system_content += (
+                    references
+                    + "\n\n请只依据参考资料回答；资料不足时明确说明不知道，并在引用处标注编号，如 [1]。"
+                )
+            retrieval_data = {
+                "latency_ms": retrieval_latency,
+                "chunks": [
+                    {
+                        "segment_id": chunk.segment_id,
+                        "document_name": chunk.document_name,
+                        "position": chunk.position,
+                        "score": chunk.score,
+                        "content": chunk.content[:200],
+                    }
+                    for chunk in chunks
+                ],
+            }
+            trace.append(
+                {"event": "retrieval", "timestamp": time.time(), **retrieval_data}
+            )
             yield _event("retrieval", retrieval_data)
             system_message = {"role": "system", "content": system_content}
-            history = _trim_history(context.history, context.config.max_turns, context.target.context_length, system_message, current)
+            history = _trim_history(
+                context.history,
+                context.config.max_turns,
+                context.target.context_length,
+                system_message,
+                current,
+            )
             messages = [system_message, *history, current]
             tool_use_counts: dict[str, int] = {}
             for round_number in range(6):
@@ -273,15 +441,23 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 call_latency = 0
                 first_token_ms = None
                 usage_ctx = UsageContext(
-                    source=context.source, user_id=context.user_id, agent_id=context.agent_id,
-                    conversation_id=context.conversation_id, message_id=context.user_message_id,
+                    source=context.source,
+                    user_id=context.user_id,
+                    agent_id=context.agent_id,
+                    conversation_id=context.conversation_id,
+                    message_id=context.user_message_id,
                 )
                 usage_ctx.source = context.source
                 async for chunk in chat_stream(
-                    context.target, messages, tools=tools,
-                    temperature=context.config.temperature, max_tokens=context.config.max_tokens,
-                    top_p=context.config.top_p, timeout=context.config.timeout,
-                    source=context.source, usage_context=usage_ctx,
+                    context.target,
+                    messages,
+                    tools=tools,
+                    temperature=context.config.temperature,
+                    max_tokens=context.config.max_tokens,
+                    top_p=context.config.top_p,
+                    timeout=context.config.timeout,
+                    source=context.source,
+                    usage_context=usage_ctx,
                 ):
                     if chunk.content:
                         round_text += chunk.content
@@ -300,17 +476,40 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 round_completion = int(usage.get("completion_tokens", 0))
                 prompt_tokens += round_prompt
                 completion_tokens += round_completion
-                total_cost += calculate_cost(round_prompt, round_completion, context.target.input_price, context.target.output_price)
-                trace.append({"event": "usage", "timestamp": time.time(), "round": round_number + 1,
-                              "model": context.target.model_name, "prompt_tokens": round_prompt,
-                              "completion_tokens": round_completion, "latency_ms": call_latency,
-                              "first_token_ms": first_token_ms})
-                yield _event("usage", {"round": round_number + 1, "model": context.target.model_name,
-                                        "prompt_tokens": round_prompt, "completion_tokens": round_completion,
-                                        "latency_ms": call_latency, "first_token_ms": first_token_ms})
+                total_cost += calculate_cost(
+                    round_prompt,
+                    round_completion,
+                    context.target.input_price,
+                    context.target.output_price,
+                )
+                trace.append(
+                    {
+                        "event": "usage",
+                        "timestamp": time.time(),
+                        "round": round_number + 1,
+                        "model": context.target.model_name,
+                        "prompt_tokens": round_prompt,
+                        "completion_tokens": round_completion,
+                        "latency_ms": call_latency,
+                        "first_token_ms": first_token_ms,
+                    }
+                )
+                yield _event(
+                    "usage",
+                    {
+                        "round": round_number + 1,
+                        "model": context.target.model_name,
+                        "prompt_tokens": round_prompt,
+                        "completion_tokens": round_completion,
+                        "latency_ms": call_latency,
+                        "first_token_ms": first_token_ms,
+                    },
+                )
                 if round_calls and not allow_tools:
                     round_calls = None
-                    round_text = round_text or "已达到工具调用轮数上限，请根据当前信息直接回答。"
+                    round_text = (
+                        round_text or "已达到工具调用轮数上限，请根据当前信息直接回答。"
+                    )
                     yield _event("token", {"delta": round_text})
                 assistant = {"role": "assistant", "content": round_text}
                 if round_calls:
@@ -318,21 +517,43 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 messages.append(assistant)
                 async with AsyncSessionLocal() as session:
                     assistant_record = Message(
-                        conversation_id=context.conversation_id, role="assistant", content=round_text,
-                        reasoning_content=round_reasoning or None, tool_calls=round_calls,
-                        model_name=context.target.model_name, prompt_tokens=round_prompt,
-                        completion_tokens=round_completion, latency_ms=call_latency,
-                        first_token_ms=first_token_ms, cost=calculate_cost(round_prompt, round_completion, context.target.input_price, context.target.output_price),
+                        conversation_id=context.conversation_id,
+                        role="assistant",
+                        content=round_text,
+                        reasoning_content=round_reasoning or None,
+                        tool_calls=round_calls,
+                        model_name=context.target.model_name,
+                        prompt_tokens=round_prompt,
+                        completion_tokens=round_completion,
+                        latency_ms=call_latency,
+                        first_token_ms=first_token_ms,
+                        cost=calculate_cost(
+                            round_prompt,
+                            round_completion,
+                            context.target.input_price,
+                            context.target.output_price,
+                        ),
                         status="success",
                     )
                     session.add(assistant_record)
                     await session.flush()
                     final_message_id = assistant_record.id
-                    conversation = await session.get(Conversation, context.conversation_id)
+                    conversation = await session.get(
+                        Conversation, context.conversation_id
+                    )
                     conversation.message_count += 1
                     conversation.total_tokens += round_prompt + round_completion
-                    conversation.total_cost = Decimal(conversation.total_cost or 0) + calculate_cost(round_prompt, round_completion, context.target.input_price, context.target.output_price)
-                    conversation.last_message_at = datetime.now(timezone.utc).replace(tzinfo=None)
+                    conversation.total_cost = Decimal(
+                        conversation.total_cost or 0
+                    ) + calculate_cost(
+                        round_prompt,
+                        round_completion,
+                        context.target.input_price,
+                        context.target.output_price,
+                    )
+                    conversation.last_message_at = datetime.now(timezone.utc).replace(
+                        tzinfo=None
+                    )
                     await session.commit()
                     current_round_message_id = final_message_id
                 if not round_calls:
@@ -349,49 +570,120 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                             raise ValueError("工具参数必须是 JSON 对象")
                     except Exception as exc:
                         arguments = {}
-                        immediate_result = ToolExecutionResult(False, error=f"工具参数格式错误: {exc}")
+                        immediate_result = ToolExecutionResult(
+                            False, error=f"工具参数格式错误: {exc}"
+                        )
                         tool = None
                     else:
-                        yield _event("tool_call", {"id": call_id, "name": name, "arguments": arguments})
-                        trace.append({"event": "tool_call", "timestamp": time.time(), "id": call_id, "name": name, "arguments": arguments})
-                        tool = next((item for item in context.tools if item.name == name), None)
+                        yield _event(
+                            "tool_call",
+                            {"id": call_id, "name": name, "arguments": arguments},
+                        )
+                        trace.append(
+                            {
+                                "event": "tool_call",
+                                "timestamp": time.time(),
+                                "id": call_id,
+                                "name": name,
+                                "arguments": arguments,
+                            }
+                        )
+                        tool = next(
+                            (item for item in context.tools if item.name == name), None
+                        )
                         if tool is None and name not in BUILTINS:
-                            immediate_result = ToolExecutionResult(False, error="工具未绑定或不存在")
+                            immediate_result = ToolExecutionResult(
+                                False, error="工具未绑定或不存在"
+                            )
                         else:
-                            digest = hashlib.sha256((name + json.dumps(arguments, sort_keys=True, ensure_ascii=False)).encode()).hexdigest()
+                            digest = hashlib.sha256(
+                                (
+                                    name
+                                    + json.dumps(
+                                        arguments, sort_keys=True, ensure_ascii=False
+                                    )
+                                ).encode()
+                            ).hexdigest()
                             tool_use_counts[digest] = tool_use_counts.get(digest, 0) + 1
                             if tool_use_counts[digest] >= 3:
-                                immediate_result = ToolExecutionResult(False, error="检测到相同工具和参数重复调用，请停止并直接回答。")
+                                immediate_result = ToolExecutionResult(
+                                    False,
+                                    error="检测到相同工具和参数重复调用，请停止并直接回答。",
+                                )
                             else:
                                 immediate_result = None
-                                task = asyncio.create_task(_run_runtime_tool(context, tool, name, arguments))
+                                task = asyncio.create_task(
+                                    _run_runtime_tool(context, tool, name, arguments)
+                                )
                                 pending_tasks.append(task)
                         if name not in BUILTINS and tool is None:
-                            immediate_result = ToolExecutionResult(False, error="工具未绑定或不存在")
-                    prepared_calls.append((call_id, name, arguments, tool, immediate_result))
-                executed_results = await asyncio.gather(*pending_tasks) if pending_tasks else []
+                            immediate_result = ToolExecutionResult(
+                                False, error="工具未绑定或不存在"
+                            )
+                    prepared_calls.append(
+                        (call_id, name, arguments, tool, immediate_result)
+                    )
+                executed_results = (
+                    await asyncio.gather(*pending_tasks) if pending_tasks else []
+                )
                 result_iterator = iter(executed_results)
                 for call_id, name, arguments, tool, immediate_result in prepared_calls:
-                    result = immediate_result if immediate_result is not None else next(result_iterator)
-                    trace_item = {"event": "tool_result", "timestamp": time.time(), "id": call_id,
-                                  "name": name, "success": result.success, "output": str(result.output or result.error)[:1000],
-                                  "latency_ms": result.latency_ms}
+                    result = (
+                        immediate_result
+                        if immediate_result is not None
+                        else next(result_iterator)
+                    )
+                    trace_item = {
+                        "event": "tool_result",
+                        "timestamp": time.time(),
+                        "id": call_id,
+                        "name": name,
+                        "success": result.success,
+                        "output": str(result.output or result.error)[:1000],
+                        "latency_ms": result.latency_ms,
+                    }
                     trace.append(trace_item)
-                    await _persist_tool_call(context, tool, name, call_id, arguments, result, trace)
-                    yield _event("tool_result", {key: value for key, value in trace_item.items() if key not in {"event", "timestamp"}})
+                    await _persist_tool_call(
+                        context, tool, name, call_id, arguments, result, trace
+                    )
+                    yield _event(
+                        "tool_result",
+                        {
+                            key: value
+                            for key, value in trace_item.items()
+                            if key not in {"event", "timestamp"}
+                        },
+                    )
                     tool_content = (
-                        result.output if isinstance(result.output, str)
-                        else json.dumps(result.output, ensure_ascii=False, default=str)
-                    ) if result.success else result.error or "工具执行失败"
-                    messages.append({"role": "tool", "tool_call_id": call_id,
-                                     "content": tool_content})
+                        (
+                            result.output
+                            if isinstance(result.output, str)
+                            else json.dumps(
+                                result.output, ensure_ascii=False, default=str
+                            )
+                        )
+                        if result.success
+                        else result.error or "工具执行失败"
+                    )
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "content": tool_content,
+                        }
+                    )
             async with AsyncSessionLocal() as session:
                 conversation = await session.get(Conversation, context.conversation_id)
                 conversation.status = "completed"
                 await _sync_conversation_usage(session, conversation)
                 await session.commit()
-            done = {"message_id": final_message_id, "total_tokens": prompt_tokens + completion_tokens,
-                    "cost": str(total_cost), "latency_ms": int((time.perf_counter() - started) * 1000), "status": final_status}
+            done = {
+                "message_id": final_message_id,
+                "total_tokens": prompt_tokens + completion_tokens,
+                "cost": str(total_cost),
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+                "status": final_status,
+            }
             trace.append({"event": "done", "timestamp": time.time(), **done})
             async with AsyncSessionLocal() as session:
                 last_assistant = await session.get(Message, final_message_id)
@@ -402,19 +694,31 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
     except asyncio.CancelledError:
         final_status = "cancelled"
         async with AsyncSessionLocal() as session:
-            last_assistant = await session.get(Message, current_round_message_id) if current_round_message_id is not None else None
+            last_assistant = (
+                await session.get(Message, current_round_message_id)
+                if current_round_message_id is not None
+                else None
+            )
             if last_assistant is None:
                 last_assistant = Message(
-                    conversation_id=context.conversation_id, role="assistant", content=partial_content,
-                    reasoning_content=partial_reasoning or None, model_name=context.target.model_name,
-                    status="cancelled", trace=trace,
+                    conversation_id=context.conversation_id,
+                    role="assistant",
+                    content=partial_content,
+                    reasoning_content=partial_reasoning or None,
+                    model_name=context.target.model_name,
+                    status="cancelled",
+                    trace=trace,
                 )
                 session.add(last_assistant)
                 await session.flush()
                 final_message_id = last_assistant.id
-                await session.execute(update(Conversation).where(
-                    Conversation.id == context.conversation_id,
-                ).values(message_count=Conversation.message_count + 1))
+                await session.execute(
+                    update(Conversation)
+                    .where(
+                        Conversation.id == context.conversation_id,
+                    )
+                    .values(message_count=Conversation.message_count + 1)
+                )
             else:
                 last_assistant.status = "cancelled"
                 last_assistant.trace = trace
@@ -427,8 +731,12 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
     except Exception as exc:
         logger.exception(f"Agent 对话失败 agent_id={context.agent_id}")
         final_status = "error"
-        error_message = exc.message if isinstance(exc, BizException) else "对话处理失败，请稍后重试"
-        trace.append({"event": "error", "timestamp": time.time(), "message": error_message})
+        error_message = (
+            exc.message if isinstance(exc, BizException) else "对话处理失败，请稍后重试"
+        )
+        trace.append(
+            {"event": "error", "timestamp": time.time(), "message": error_message}
+        )
         async with AsyncSessionLocal() as session:
             conversation = await session.get(Conversation, context.conversation_id)
             if conversation:
@@ -437,9 +745,14 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             last_assistant = await session.get(Message, final_message_id)
             if last_assistant is None or last_assistant.role != "assistant":
                 last_assistant = Message(
-                    conversation_id=context.conversation_id, role="assistant", content=partial_content,
-                    reasoning_content=partial_reasoning or None, model_name=context.target.model_name,
-                    status="error", error_message=error_message, trace=trace,
+                    conversation_id=context.conversation_id,
+                    role="assistant",
+                    content=partial_content,
+                    reasoning_content=partial_reasoning or None,
+                    model_name=context.target.model_name,
+                    status="error",
+                    error_message=error_message,
+                    trace=trace,
                 )
                 session.add(last_assistant)
                 await session.flush()
@@ -452,5 +765,13 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 last_assistant.trace = trace
             await session.commit()
         yield _event("error", {"message": error_message})
-        yield _event("done", {"message_id": final_message_id, "total_tokens": prompt_tokens + completion_tokens,
-                               "cost": str(total_cost), "latency_ms": int((time.perf_counter() - started) * 1000), "status": "error"})
+        yield _event(
+            "done",
+            {
+                "message_id": final_message_id,
+                "total_tokens": prompt_tokens + completion_tokens,
+                "cost": str(total_cost),
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+                "status": "error",
+            },
+        )

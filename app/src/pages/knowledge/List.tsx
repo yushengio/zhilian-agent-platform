@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Plus, FileText, Trash2, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -7,16 +7,22 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { knowledgeService } from '@/services/knowledge';
-import type { KnowledgeBaseRead } from '@/services/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import type { KnowledgeBaseRead } from '@/services/api/knowledge';
 import Pagination from '@/components/Pagination';
+import ListState from '@/components/ListState';
+import { usePermission } from '@/hooks/usePermission';
 
 const PAGE_SIZE = 5;
 
 export default function KnowledgeList() {
+  const canCreate = usePermission('knowledge:create')
+  const canUpdate = usePermission('knowledge:update')
+  const canDelete = usePermission('knowledge:delete')
   const navigate = useNavigate();
   const [kbs, setKbs] = useState<KnowledgeBaseRead[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [search, setSearch] = useState('');
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -24,25 +30,26 @@ export default function KnowledgeList() {
   const [kbToDelete, setKbToDelete] = useState<number | null>(null);
 
   useEffect(() => { setPage(1); }, [search]);
-  useEffect(() => { loadKBs(); }, [page, search]);
-
-  const loadKBs = async () => {
+  const loadKBs = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await knowledgeService.getKnowledgeBases({ page, page_size: PAGE_SIZE, keyword: search || undefined });
+      const res = await apiKnowledgeService.getKnowledgeBases({ page, page_size: PAGE_SIZE, keyword: search || undefined });
+      setLoadError(false);
       setKbs(res.items);
       setTotal(res.total);
     } catch (error) {
+      setLoadError(true);
       console.error('加载知识库列表失败:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, search]);
+  useEffect(() => { void loadKBs(); }, [loadKBs]);
 
   const handleDelete = async () => {
     if (!kbToDelete) return;
     try {
-      await knowledgeService.deleteKnowledgeBase(kbToDelete);
+      await apiKnowledgeService.deleteKnowledgeBase(kbToDelete);
       loadKBs();
     } catch (error) {
       console.error('删除失败:', error);
@@ -74,9 +81,9 @@ export default function KnowledgeList() {
           <h1 className="text-3xl font-bold">知识库管理</h1>
           <p className="text-muted-foreground mt-1">管理RAG知识库和文档</p>
         </div>
-        <Button onClick={() => navigate('/knowledge/create')}>
+        {canCreate && <Button onClick={() => navigate('/knowledge/create')}>
           <Plus className="h-4 w-4 mr-2" />创建知识库
-        </Button>
+        </Button>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-4">
@@ -121,11 +128,7 @@ export default function KnowledgeList() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loading ? (
-                <TableRow><TableCell colSpan={7} className="text-center">加载中...</TableCell></TableRow>
-              ) : kbs.length === 0 ? (
-                <TableRow><TableCell colSpan={7} className="text-center">暂无数据</TableCell></TableRow>
-              ) : kbs.map((kb) => (
+              {loading ? <ListState state="loading" columnCount={7} /> : loadError ? <ListState state="error" columnCount={7} onRetry={() => void loadKBs()} /> : kbs.length === 0 ? <ListState state="empty" columnCount={7} emptyMessage="还没有知识库，可以创建并上传文档。" onCreate={canCreate ? () => navigate('/knowledge/create') : undefined} /> : kbs.map((kb) => (
                 <TableRow key={kb.id}>
                   <TableCell className="font-medium cursor-pointer hover:text-primary" onClick={() => navigate(`/knowledge/${kb.id}`)}>
                     <div>
@@ -143,12 +146,12 @@ export default function KnowledgeList() {
                       <Button variant="ghost" size="sm" onClick={() => navigate(`/knowledge/${kb.id}`)}>
                         <FileText className="h-4 w-4" />
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => navigate(`/knowledge/${kb.id}`)}>
+                      {canUpdate && <Button variant="ghost" size="sm" onClick={() => navigate(`/knowledge/${kb.id}`)}>
                         <Settings className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => { setKbToDelete(kb.id); setDeleteDialogOpen(true); }}>
+                      </Button>}
+                      {canDelete && <Button variant="ghost" size="sm" onClick={() => { setKbToDelete(kb.id); setDeleteDialogOpen(true); }}>
                         <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      </Button>}
                     </div>
                   </TableCell>
                 </TableRow>

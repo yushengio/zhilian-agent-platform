@@ -1,29 +1,32 @@
+from datetime import datetime, timezone
+
+from loguru import logger
 from redis.asyncio.client import Redis
-from src.modules.captcha.service import CaptchaService
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.exceptions import BizException
 from src.modules.auth.schema import LoginRequest, TokenResponse
 from src.modules.captcha.schema import CaptchaVerifyRequest
+from src.modules.captcha.service import CaptchaService
 from src.modules.user.repository import UserRepository
-from src.core.exceptions import BizException
-from src.utils.password_utils import verify_password
 from src.utils.jwt_utils import encode_jwt
-from src.modules.audit.service import audit
-from starlette.requests import Request
-from datetime import datetime, timezone
-from loguru import logger
-
+from src.utils.password_utils import verify_password
 
 # 未来推荐，每个svc 注入 db: AsyncSession 和 redis: Redis
+
 
 class AuthService:
     def __init__(self, db: AsyncSession, redis: Redis):
         self.db = db
         self.captcha_svc = CaptchaService(redis)
         self.user_repo = UserRepository(db)
-    
-    async def login(self, data: LoginRequest, client_ip: str = "unknown") -> TokenResponse:
+
+    async def login(
+        self, data: LoginRequest, client_ip: str = "unknown"
+    ) -> TokenResponse:
         try:
             from src.modules.system_settings.service import get_effective_values
+
             settings = await get_effective_values(self.db, self.captcha_svc.redis)
             max_failures = settings["login_max_failures"]
             lock_minutes = settings["login_lock_minutes"]
@@ -35,7 +38,10 @@ class AuthService:
             username_key = f"login:fail:{data.username.lower()}"
             if await self.captcha_svc.redis.exists(username_key):
                 ttl = await self.captcha_svc.redis.ttl(username_key)
-                raise BizException(code=10005, message=f"登录失败次数过多，请 {max(1, ttl // 60 + 1)} 分钟后再试")
+                raise BizException(
+                    code=10005,
+                    message=f"登录失败次数过多，请 {max(1, ttl // 60 + 1)} 分钟后再试",
+                )
             captcha_verify_req = CaptchaVerifyRequest(
                 key=data.captcha_key,
                 code=data.captcha_code,
@@ -56,7 +62,12 @@ class AuthService:
 
             user.last_login = datetime.now(timezone.utc).replace(tzinfo=None)
             await self.user_repo.update(user)
-            payload = {"sub": str(user.id), "username": user.username, "email": user.email, "pwd_v": user.password_version}
+            payload = {
+                "sub": str(user.id),
+                "username": user.username,
+                "email": user.email,
+                "pwd_v": user.password_version,
+            }
             token = encode_jwt(payload)
             logger.info(f"用户登录成功: username={data.username}")
             return TokenResponse(access_token=token)
@@ -65,6 +76,6 @@ class AuthService:
             raise
 
     async def _login_failed(self, key: str, max_failures: int, lock_minutes: int):
-        count=await self.captcha_svc.redis.incr(key)
-        if count==1 or count==max_failures:
-            await self.captcha_svc.redis.expire(key,lock_minutes*60)
+        count = await self.captcha_svc.redis.incr(key)
+        if count == 1 or count == max_failures:
+            await self.captcha_svc.redis.expire(key, lock_minutes * 60)

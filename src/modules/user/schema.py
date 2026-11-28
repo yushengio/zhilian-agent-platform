@@ -22,23 +22,28 @@ class UserRead(BaseModel):
     # java 以前的 beanutils.copyProperties 方法
     model_config = {"from_attributes": True}
 
+
 class UserWithRolesRead(BaseModel):
     id: int
     username: str
     email: str
     is_active: bool
-    roles: list[RoleRead] = []     # 从 role 模块导入 RoleRead
+    roles: list[RoleRead] = []  # 从 role 模块导入 RoleRead
     model_config = {"from_attributes": True}
+
 
 class UserAssignRoles(BaseModel):
     role_ids: list[int]
 
+
 class UserMeUpdate(BaseModel):
     email: EmailStr
+
 
 class UserPasswordUpdate(BaseModel):
     old_password: str
     new_password: str
+
 
 class UserAdminUpdate(BaseModel):
     email: EmailStr | None = None

@@ -1,12 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Edit, Play, Pause, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { agentService } from '@/services/agent';
-import type { AgentRead, AgentVersionRead } from '@/services/agent';
+import { apiAgentService } from '@/services/api/agent';
+import type { AgentRead, AgentVersionRead } from '@/services/api/agent';
 
 export default function AgentDetail() {
   const { id } = useParams<{ id: string }>();
@@ -15,31 +15,29 @@ export default function AgentDetail() {
   const [versions, setVersions] = useState<AgentVersionRead[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    if (id) loadAgent();
-  }, [id]);
-
-  const loadAgent = async () => {
+  const loadAgent = useCallback(async () => {
+    if (!id) return;
     try {
       setLoading(true);
-      const agentData = await agentService.getAgent(Number(id));
+      const agentData = await apiAgentService.getAgent(Number(id));
       setAgent(agentData);
-      const versionData = await agentService.getAgentVersions(Number(id));
+      const versionData = await apiAgentService.getAgentVersions(Number(id));
       setVersions(versionData);
     } catch (error) {
       console.error('加载Agent失败:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+  useEffect(() => { void loadAgent(); }, [loadAgent]);
 
   const handleToggleStatus = async () => {
     if (!agent) return;
     try {
       if (agent.status === 'active') {
-        await agentService.stopAgent(agent.id);
+        await apiAgentService.stopAgent(agent.id);
       } else {
-        await agentService.startAgent(agent.id);
+        await apiAgentService.startAgent(agent.id);
       }
       loadAgent();
     } catch (error) {

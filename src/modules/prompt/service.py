@@ -1,13 +1,19 @@
 from datetime import datetime, timezone
+
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.core.exceptions import BizException
+
 from src.core.base_schema import PageResult
 from src.core.deps import PageParams
+from src.core.exceptions import BizException
 from src.modules.prompt.model import Prompt, PromptVersion
 from src.modules.prompt.repository import PromptRepository, PromptVersionRepository
 from src.modules.prompt.schema import (
-    PromptCreate, PromptUpdate, PromptRead,
-    PromptVersionRead, PublishRequest, RollbackRequest,
+    PromptCreate,
+    PromptRead,
+    PromptUpdate,
+    PromptVersionRead,
+    PublishRequest,
+    RollbackRequest,
 )
 
 
@@ -30,7 +36,9 @@ class PromptService:
             created_by=prompt.created_by,
         )
 
-    async def create_prompt(self, data: PromptCreate, current_user: str = None) -> PromptRead:
+    async def create_prompt(
+        self, data: PromptCreate, current_user: str = None
+    ) -> PromptRead:
         prompt = Prompt(
             name=data.name,
             description=data.description,
@@ -141,7 +149,13 @@ class PromptService:
             target_version = await self.version_repo.get_by_id(data.version_id)
         else:
             target_version = next(
-                (version for version in await self.version_repo.get_versions_by_prompt(prompt_id) if version.version == data.version),
+                (
+                    version
+                    for version in await self.version_repo.get_versions_by_prompt(
+                        prompt_id
+                    )
+                    if version.version == data.version
+                ),
                 None,
             )
         if not target_version or target_version.prompt_id != prompt_id:

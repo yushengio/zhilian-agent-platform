@@ -4,9 +4,9 @@ import json
 import re
 import socket
 import time
-from typing import Any
 from dataclasses import dataclass
-from urllib.parse import quote, urlsplit, urlunsplit
+from typing import Any
+from urllib.parse import quote, urlsplit
 
 import httpx
 from jsonschema import Draft202012Validator
@@ -14,7 +14,6 @@ from jsonschema.exceptions import SchemaError
 
 from src.core.config import get_settings
 from src.utils.crypto_utils import decrypt
-
 
 _FUNCTION_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_-]+)\}")
@@ -49,7 +48,10 @@ def validate_function_definition(definition: dict) -> dict:
 
 
 def validate_arguments(parameters: dict, arguments: dict) -> None:
-    errors = sorted(Draft202012Validator(parameters).iter_errors(arguments), key=lambda item: list(item.path))
+    errors = sorted(
+        Draft202012Validator(parameters).iter_errors(arguments),
+        key=lambda item: list(item.path),
+    )
     if errors:
         raise ValueError(errors[0].message)
 
@@ -69,19 +71,32 @@ def validate_http_config(config: dict | None) -> dict:
     if not 1 <= max_chars <= 20000:
         raise ValueError("max_response_chars 必须在 1 到 20000 之间")
     headers = config.get("headers", {})
-    if not isinstance(headers, dict) or any(not isinstance(key, str) or not isinstance(value, str) for key, value in headers.items()):
+    if not isinstance(headers, dict) or any(
+        not isinstance(key, str) or not isinstance(value, str)
+        for key, value in headers.items()
+    ):
         raise ValueError("headers 必须是字符串键值对象")
-    return {**config, "method": method, "timeout": timeout, "max_response_chars": max_chars, "headers": headers}
+    return {
+        **config,
+        "method": method,
+        "timeout": timeout,
+        "max_response_chars": max_chars,
+        "headers": headers,
+    }
 
 
-async def _resolve_public_ips(hostname: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+async def _resolve_public_ips(
+    hostname: str,
+) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
     try:
         return await asyncio.to_thread(_resolve_public_ips_sync, hostname)
     except OSError as exc:
         raise ValueError("无法解析目标主机") from exc
 
 
-def _resolve_public_ips_sync(hostname: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+def _resolve_public_ips_sync(
+    hostname: str,
+) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
     addresses = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
     return [ipaddress.ip_address(item[4][0].split("%", 1)[0]) for item in addresses]
 
@@ -101,21 +116,28 @@ async def _validate_url(url: str) -> None:
     except ValueError:
         ips = await _resolve_public_ips(host)
     for address in ips:
-        if str(address) in _METADATA_IPS or any((
-            address.is_private, address.is_loopback, address.is_link_local,
-            address.is_reserved, address.is_multicast,
-        )):
+        if str(address) in _METADATA_IPS or any(
+            (
+                address.is_private,
+                address.is_loopback,
+                address.is_link_local,
+                address.is_reserved,
+                address.is_multicast,
+            )
+        ):
             raise ValueError("禁止访问内网地址")
 
 
 def _prepare_url(config_url: str, arguments: dict) -> tuple[str, set[str]]:
     consumed: set[str] = set()
+
     def substitute(match: re.Match[str]) -> str:
         name = match.group(1)
         if name not in arguments:
             raise ValueError(f"URL 缺少参数: {name}")
         consumed.add(name)
         return quote(str(arguments[name]), safe="")
+
     return _PLACEHOLDER.sub(substitute, config_url), consumed
 
 
@@ -129,7 +151,9 @@ def _decrypt_headers(headers: dict | None) -> dict[str, str]:
     return result
 
 
-async def execute_http_tool(config: dict, function_definition: dict, arguments: dict) -> ToolExecutionResult:
+async def execute_http_tool(
+    config: dict, function_definition: dict, arguments: dict
+) -> ToolExecutionResult:
     started = time.perf_counter()
     try:
         parameters = (function_definition or {}).get("parameters", {"type": "object"})
@@ -143,8 +167,13 @@ async def execute_http_tool(config: dict, function_definition: dict, arguments: 
         max_chars = min(20000, max(1, int(config.get("max_response_chars", 4000))))
         url, consumed = _prepare_url(str(config.get("url", "")), arguments)
         await _validate_url(url)
-        remaining = {key: value for key, value in arguments.items() if key not in consumed}
-        kwargs: dict = {"headers": _decrypt_headers(config.get("headers")), "timeout": timeout_ms / 1000}
+        remaining = {
+            key: value for key, value in arguments.items() if key not in consumed
+        }
+        kwargs: dict = {
+            "headers": _decrypt_headers(config.get("headers")),
+            "timeout": timeout_ms / 1000,
+        }
         if method in {"GET", "DELETE"}:
             kwargs["params"] = remaining
         elif config.get("body_template"):
@@ -155,7 +184,9 @@ async def execute_http_tool(config: dict, function_definition: dict, arguments: 
                 kwargs["json"] = template
         else:
             kwargs["json"] = remaining
-        async with httpx.AsyncClient(follow_redirects=False, timeout=timeout_ms / 1000) as client:
+        async with httpx.AsyncClient(
+            follow_redirects=False, timeout=timeout_ms / 1000
+        ) as client:
             async with client.stream(method, url, **kwargs) as response:
                 body = bytearray()
                 async for chunk in response.aiter_bytes():
@@ -169,22 +200,40 @@ async def execute_http_tool(config: dict, function_definition: dict, arguments: 
             output = json.loads(text)
         except (ValueError, json.JSONDecodeError):
             output = text
-        serialized = output if isinstance(output, str) else json.dumps(output, ensure_ascii=False)
+        serialized = (
+            output
+            if isinstance(output, str)
+            else json.dumps(output, ensure_ascii=False)
+        )
         if len(serialized) > max_chars:
             serialized = serialized[:max_chars] + "[已截断]"
             output = serialized
-        return ToolExecutionResult(True, output=output, latency_ms=int((time.perf_counter() - started) * 1000))
+        return ToolExecutionResult(
+            True, output=output, latency_ms=int((time.perf_counter() - started) * 1000)
+        )
     except Exception as exc:
-        return ToolExecutionResult(False, error=str(exc)[:500], latency_ms=int((time.perf_counter() - started) * 1000))
+        return ToolExecutionResult(
+            False,
+            error=str(exc)[:500],
+            latency_ms=int((time.perf_counter() - started) * 1000),
+        )
 
 
-async def execute_tool(tool, arguments: dict, ctx: dict | None = None) -> ToolExecutionResult:
+async def execute_tool(
+    tool, arguments: dict, ctx: dict | None = None
+) -> ToolExecutionResult:
     if tool.type == "http_api":
-        return await execute_http_tool(tool.config or {}, tool.function_definition or {}, arguments)
+        return await execute_http_tool(
+            tool.config or {}, tool.function_definition or {}, arguments
+        )
     if tool.type == "builtin":
         from src.modules.tool.builtins.registry import run_builtin
+
         try:
-            validate_arguments((tool.function_definition or {}).get("parameters", {"type": "object"}), arguments)
+            validate_arguments(
+                (tool.function_definition or {}).get("parameters", {"type": "object"}),
+                arguments,
+            )
             output = await run_builtin(tool.name, arguments, ctx or {})
             return ToolExecutionResult(True, output=output)
         except Exception as exc:

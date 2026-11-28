@@ -1,5 +1,6 @@
-from sqlalchemy import BigInteger, JSON, String
+from sqlalchemy import JSON, BigInteger, String
 from sqlalchemy.orm import Mapped, mapped_column
+
 from src.core.base_model import BaseModel
 
 

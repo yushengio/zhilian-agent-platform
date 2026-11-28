@@ -4,14 +4,14 @@ import { Bot,Database,Wrench } from 'lucide-react'
 import { Card,CardContent,CardHeader,CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { dashboardService } from '@/services/dashboard'
-import { authService } from '@/services/auth'
+import { apiAuthService } from '@/services/api/auth'
 import type { DashboardStats,TrendData,AgentRanking,Alert,ResourceUsage } from '@/services/types/dashboard'
 import TrendChart from '@/components/charts/TrendChart'
 import StatCard from '@/components/charts/StatCard'
 
 export default function Dashboard(){
   const [allowed,setAllowed]=useState<boolean|null>(null);const [stats,setStats]=useState<DashboardStats|null>(null);const [trends,setTrends]=useState<TrendData[]>([]);const [agents,setAgents]=useState<AgentRanking[]>([]);const [alerts,setAlerts]=useState<Alert[]>([]);const [resources,setResources]=useState<ResourceUsage[]>([])
-  useEffect(()=>{let mounted=true;void authService.getPermissions().then(async permissions=>{if(!mounted)return;const canRead=permissions.includes('analytics:read');setAllowed(canRead);if(!canRead)return;const values=await Promise.all([dashboardService.getDashboardStats(),dashboardService.getTrendData(),dashboardService.getTopAgents(),dashboardService.getRecentAlerts(),dashboardService.getResourceUsage()]);if(mounted){setStats(values[0]);setTrends(values[1]);setAgents(values[2]);setAlerts(values[3]);setResources(values[4])}}).catch(()=>mounted&&setAllowed(false));return()=>{mounted=false}},[])
+  useEffect(()=>{let mounted=true;void apiAuthService.getPermissions().then(async permissions=>{if(!mounted)return;const canRead=permissions.includes('analytics:read');setAllowed(canRead);if(!canRead)return;const values=await Promise.all([dashboardService.getDashboardStats(),dashboardService.getTrendData(),dashboardService.getTopAgents(),dashboardService.getRecentAlerts(),dashboardService.getResourceUsage()]);if(mounted){setStats(values[0]);setTrends(values[1]);setAgents(values[2]);setAlerts(values[3]);setResources(values[4])}}).catch(()=>mounted&&setAllowed(false));return()=>{mounted=false}},[])
   if(allowed===null)return <div className="p-6">加载中...</div>
   if(!allowed)return <div className="space-y-5 p-6"><h1 className="text-3xl font-bold">欢迎使用辰光 Agent 平台</h1><p className="text-muted-foreground">你可以从这些快捷入口开始工作。</p><div className="flex flex-wrap gap-3"><Button asChild><Link to="/agents"><Bot className="mr-2 h-4 w-4"/>Agent 管理</Link></Button><Button asChild variant="outline"><Link to="/knowledge"><Database className="mr-2 h-4 w-4"/>知识库</Link></Button><Button asChild variant="outline"><Link to="/tools"><Wrench className="mr-2 h-4 w-4"/>工具管理</Link></Button></div></div>
   return <div className="space-y-6 p-6"><div><h1 className="text-3xl font-bold">工作台</h1><p className="text-muted-foreground">平台今日用量和运行情况</p></div>

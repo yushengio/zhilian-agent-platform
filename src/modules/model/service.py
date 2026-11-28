@@ -1,10 +1,11 @@
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.core.exceptions import BizException
+
 from src.core.base_schema import PageResult
 from src.core.deps import PageParams
+from src.core.exceptions import BizException
 from src.modules.model.model import LLMModel
 from src.modules.model.repository import ModelRepository
-from src.modules.model.schema import ModelCreate, ModelUpdate, ModelRead
+from src.modules.model.schema import ModelCreate, ModelRead, ModelUpdate
 from src.modules.provider.repository import ProviderRepository
 
 
@@ -76,12 +77,16 @@ class ModelService:
     ) -> PageResult[ModelRead]:
         """分页查询模型列表，支持按供应商筛选"""
         items, total = await self.repo.search_page(
-            offset=params.offset, limit=params.page_size,
-            keyword=params.keyword, provider_id=provider_id,
+            offset=params.offset,
+            limit=params.page_size,
+            keyword=params.keyword,
+            provider_id=provider_id,
         )
         return PageResult(
             items=[self._to_read(model) for model in items],
-            total=total, page=params.page, page_size=params.page_size,
+            total=total,
+            page=params.page,
+            page_size=params.page_size,
         )
 
     async def update_model(self, model_id: int, data: ModelUpdate) -> ModelRead:
@@ -92,7 +97,9 @@ class ModelService:
         if data.name is not None:
             model.name = data.name
         if data.capabilities is not None:
-            model.capabilities = ",".join(data.capabilities) if data.capabilities else None
+            model.capabilities = (
+                ",".join(data.capabilities) if data.capabilities else None
+            )
         if data.context_length is not None:
             model.context_length = data.context_length
         if data.status is not None:

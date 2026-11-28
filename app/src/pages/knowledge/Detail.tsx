@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -16,8 +16,8 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import { Upload, FileText, Trash2, Eye, RefreshCw, Loader2, Save, TestTube } from 'lucide-react';
-import { knowledgeService } from '@/services/knowledge';
-import type { KnowledgeBaseRead, DocumentRead, SegmentRead, KnowledgeBaseConfig } from '@/services/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import type { KnowledgeBaseRead, DocumentRead, SegmentRead, KnowledgeBaseConfig } from '@/services/api/knowledge';
 import Pagination from '@/components/Pagination';
 
 const PAGE_SIZE = 5;
@@ -48,20 +48,9 @@ export default function KnowledgeDetail() {
   const [configSaving, setConfigSaving] = useState(false);
   const [reindexRequired, setReindexRequired] = useState(false);
 
-  useEffect(() => { loadKb(); }, [kbId]);
-  useEffect(() => { loadDocuments(); }, [kbId, docPage]);
-  useEffect(() => {
-    if (kb?.status !== 'indexing' && !documents.some(doc => doc.status === 'pending' || doc.status === 'processing')) return;
-    const timer = window.setInterval(() => { void loadDocuments(); void loadKb(); }, 3000);
-    return () => window.clearInterval(timer);
-  }, [documents, kbId, docPage, kb?.status]);
-  useEffect(() => {
-    if (segDrawerOpen && segDoc) loadSegments();
-  }, [segDrawerOpen, segDoc, segPage]);
-
-  const loadKb = async () => {
+  const loadKb = useCallback(async () => {
     try {
-      const data = await knowledgeService.getKnowledgeBase(kbId);
+      const data = await apiKnowledgeService.getKnowledgeBase(kbId);
       setKb(data);
       setConfigForm({
         embedding_model: data.embedding_model,
@@ -74,26 +63,35 @@ export default function KnowledgeDetail() {
         similarity_threshold: data.similarity_threshold,
       });
     } catch (e) { console.error(e); }
-  };
+  }, [kbId]);
 
-  const loadDocuments = async () => {
+  const loadDocuments = useCallback(async () => {
     try {
-      const res = await knowledgeService.getDocuments(kbId, { page: docPage, page_size: PAGE_SIZE });
+      const res = await apiKnowledgeService.getDocuments(kbId, { page: docPage, page_size: PAGE_SIZE });
       setDocuments(res.items);
       setDocTotal(res.total);
     } catch (e) { console.error(e); }
-  };
+  }, [kbId, docPage]);
 
-  const loadSegments = async () => {
+  const loadSegments = useCallback(async () => {
     if (!segDoc) return;
     try {
       setSegLoading(true);
-      const res = await knowledgeService.getDocumentSegments(kbId, segDoc.id, { page: segPage, page_size: PAGE_SIZE });
+      const res = await apiKnowledgeService.getDocumentSegments(kbId, segDoc.id, { page: segPage, page_size: PAGE_SIZE });
       setSegments(res.items);
       setSegTotal(res.total);
     } catch (e) { console.error(e); }
     finally { setSegLoading(false); }
-  };
+  }, [kbId, segDoc, segPage]);
+
+  useEffect(() => { void loadKb(); }, [loadKb]);
+  useEffect(() => { void loadDocuments(); }, [loadDocuments]);
+  useEffect(() => {
+    if (kb?.status !== 'indexing' && !documents.some(doc => doc.status === 'pending' || doc.status === 'processing')) return;
+    const timer = window.setInterval(() => { void loadDocuments(); void loadKb(); }, 3000);
+    return () => window.clearInterval(timer);
+  }, [documents, kb?.status, loadDocuments, loadKb]);
+  useEffect(() => { if (segDrawerOpen && segDoc) void loadSegments(); }, [segDrawerOpen, segDoc, loadSegments]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -101,7 +99,7 @@ export default function KnowledgeDetail() {
     try {
       setUploading(true);
       for (const file of Array.from(files)) {
-        await knowledgeService.uploadDocument(kbId, file);
+        await apiKnowledgeService.uploadDocument(kbId, file);
       }
       loadDocuments();
       loadKb();
@@ -112,7 +110,7 @@ export default function KnowledgeDetail() {
   const handleDelete = async () => {
     if (!docToDelete) return;
     try {
-      await knowledgeService.deleteDocument(kbId, docToDelete);
+      await apiKnowledgeService.deleteDocument(kbId, docToDelete);
       loadDocuments();
       loadKb();
     } catch (e) { console.error(e); }
@@ -121,7 +119,7 @@ export default function KnowledgeDetail() {
 
   const handleRetry = async (docId: number) => {
     try {
-      await knowledgeService.retryDocument(kbId, docId);
+      await apiKnowledgeService.retryDocument(kbId, docId);
       loadDocuments();
     } catch (e) { console.error(e); }
   };
@@ -135,7 +133,7 @@ export default function KnowledgeDetail() {
   const handleSaveConfig = async () => {
     try {
       setConfigSaving(true);
-      const updated = await knowledgeService.updateKnowledgeBaseConfig(kbId, configForm);
+      const updated = await apiKnowledgeService.updateKnowledgeBaseConfig(kbId, configForm);
       setKb(updated);
       setReindexRequired(Boolean(updated.reindex_required));
       alert(updated.reindex_required ? '配置已修改，需要重建索引后生效' : '配置已保存');
@@ -145,7 +143,7 @@ export default function KnowledgeDetail() {
 
   const handleReindex = async () => {
     try {
-      await knowledgeService.reindex(kbId);
+      await apiKnowledgeService.reindex(kbId);
       setReindexRequired(false);
       await Promise.all([loadKb(), loadDocuments()]);
     } catch (e) { alert(e instanceof Error ? e.message : 'Reindex failed'); }

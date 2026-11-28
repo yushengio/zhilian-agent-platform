@@ -12,7 +12,8 @@ interface Props { data: Array<{ date: string } & Record<string, string | number>
 export default function TrendChart({ data, series, height = 300, emptyText = '暂无数据' }: Props) {
   if (!data.length) return <div className="flex items-center justify-center text-muted-foreground" style={{ height }}>{emptyText}</div>
   const styles = getComputedStyle(document.documentElement)
-  const textColor = `hsl(${styles.getPropertyValue('--muted-foreground').trim()})` || '#888'
+  const mutedForeground = styles.getPropertyValue('--muted-foreground').trim()
+  const textColor = mutedForeground ? `hsl(${mutedForeground})` : '#888'
   const colors = ['--chart-1','--chart-2','--chart-3','--chart-4','--chart-5'].map((name,index) => styles.getPropertyValue(name).trim() || ['#2563eb','#16a34a','#f59e0b','#8b5cf6','#ef4444'][index])
   const option = {
     color: colors,

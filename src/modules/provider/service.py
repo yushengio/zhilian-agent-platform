@@ -2,13 +2,14 @@ import time
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.core.exceptions import BizException
+
 from src.core.base_schema import PageResult
 from src.core.deps import PageParams
+from src.core.exceptions import BizException
 from src.modules.provider.model import ModelProvider
 from src.modules.provider.repository import ProviderRepository
-from src.modules.provider.schema import ProviderCreate, ProviderUpdate, ProviderRead
-from src.utils.crypto_utils import encrypt, decrypt
+from src.modules.provider.schema import ProviderCreate, ProviderRead, ProviderUpdate
+from src.utils.crypto_utils import decrypt, encrypt
 
 
 class ProviderService:
@@ -17,9 +18,14 @@ class ProviderService:
 
     def _to_read(self, provider: ModelProvider, model_count: int = 0) -> ProviderRead:
         return ProviderRead(
-            id=provider.id, name=provider.name, type=provider.type, status=provider.status,
-            endpoint=provider.endpoint, description=provider.description,
-            model_count=model_count, has_api_key=bool(provider.api_key),
+            id=provider.id,
+            name=provider.name,
+            type=provider.type,
+            status=provider.status,
+            endpoint=provider.endpoint,
+            description=provider.description,
+            model_count=model_count,
+            has_api_key=bool(provider.api_key),
         )
 
     async def create_provider(self, data: ProviderCreate) -> ProviderRead:
@@ -60,13 +66,17 @@ class ProviderService:
             keyword=params.keyword,
         )
         return PageResult(
-            items=[self._to_read(provider, model_count) for provider, model_count in items],
+            items=[
+                self._to_read(provider, model_count) for provider, model_count in items
+            ],
             total=total,
             page=params.page,
             page_size=params.page_size,
         )
 
-    async def update_provider(self, provider_id: int, data: ProviderUpdate) -> ProviderRead:
+    async def update_provider(
+        self, provider_id: int, data: ProviderUpdate
+    ) -> ProviderRead:
         provider = await self._get_provider_entity(provider_id)
 
         # 只更新非 None 的字段
@@ -105,7 +115,9 @@ class ProviderService:
             headers["Authorization"] = f"Bearer {api_key}"
         try:
             async with httpx.AsyncClient(timeout=10) as client:
-                response = await client.get(f"{provider.endpoint.rstrip('/')}/models", headers=headers)
+                response = await client.get(
+                    f"{provider.endpoint.rstrip('/')}/models", headers=headers
+                )
             latency_ms = int((time.perf_counter() - started) * 1000)
             if response.status_code >= 400:
                 if response.status_code in (401, 403):
@@ -118,19 +130,40 @@ class ProviderService:
                 await self.repo.update(provider)
                 return {"success": False, "message": message, "latency_ms": latency_ms}
             payload = response.json()
-            models = [item["id"] for item in payload.get("data", []) if isinstance(item, dict) and isinstance(item.get("id"), str)][:20]
+            models = [
+                item["id"]
+                for item in payload.get("data", [])
+                if isinstance(item, dict) and isinstance(item.get("id"), str)
+            ][:20]
             provider.status = "connected"
             await self.repo.update(provider)
-            return {"success": True, "message": "连接成功", "latency_ms": latency_ms, "models": models}
+            return {
+                "success": True,
+                "message": "连接成功",
+                "latency_ms": latency_ms,
+                "models": models,
+            }
         except httpx.TimeoutException:
             provider.status = "error"
             await self.repo.update(provider)
-            return {"success": False, "message": "连接供应商超时", "latency_ms": int((time.perf_counter() - started) * 1000)}
+            return {
+                "success": False,
+                "message": "连接供应商超时",
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+            }
         except httpx.HTTPError:
             provider.status = "error"
             await self.repo.update(provider)
-            return {"success": False, "message": "无法连接供应商地址", "latency_ms": int((time.perf_counter() - started) * 1000)}
+            return {
+                "success": False,
+                "message": "无法连接供应商地址",
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+            }
         except (ValueError, TypeError):
             provider.status = "error"
             await self.repo.update(provider)
-            return {"success": False, "message": "供应商响应格式无效", "latency_ms": int((time.perf_counter() - started) * 1000)}
+            return {
+                "success": False,
+                "message": "供应商响应格式无效",
+                "latency_ms": int((time.perf_counter() - started) * 1000),
+            }

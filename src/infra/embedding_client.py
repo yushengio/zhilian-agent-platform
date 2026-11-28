@@ -1,7 +1,9 @@
 import asyncio
+import hashlib
+import math
 import time
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 from loguru import logger
 from openai import APIStatusError, APITimeoutError, AsyncOpenAI, RateLimitError
@@ -24,13 +26,16 @@ def _estimate_tokens(texts: list[str]) -> int:
 
 def _embedding_cost(tokens: int, price_per_1k: float) -> Decimal:
     return (Decimal(tokens) / Decimal(1000) * Decimal(str(price_per_1k))).quantize(
-        Decimal("0.000001"), rounding=ROUND_HALF_UP,
+        Decimal("0.000001"),
+        rounding=ROUND_HALF_UP,
     )
 
 
 def _is_retryable(exc: Exception) -> bool:
     status_code = getattr(exc, "status_code", None)
-    return isinstance(exc, RateLimitError) or (status_code is not None and (status_code == 429 or status_code >= 500))
+    return isinstance(exc, RateLimitError) or (
+        status_code is not None and (status_code == 429 or status_code >= 500)
+    )
 
 
 def _error_message(exc: Exception) -> tuple[str, str]:
@@ -39,7 +44,11 @@ def _error_message(exc: Exception) -> tuple[str, str]:
         return "rate_limit", "向量化服务限流或额度不足，请稍后重试"
     if isinstance(exc, APITimeoutError) or "timeout" in type(exc).__name__.lower():
         return "timeout", "向量化请求超时，请稍后重试"
-    if isinstance(exc, APIStatusError) and status_code is not None and status_code >= 500:
+    if (
+        isinstance(exc, APIStatusError)
+        and status_code is not None
+        and status_code >= 500
+    ):
         return "server_error", "向量化服务暂时不可用，请稍后重试"
     return "other", "向量化失败，请检查配置后重试"
 
@@ -68,6 +77,31 @@ async def embed_texts(
     selected_dimensions = dimensions or settings.EMBEDDING_DIM
     context = usage_context or UsageContext(source=source)
     context.model_name = selected_model
+    if settings.LLM_FAKE_MODE:
+        prompt_tokens = _estimate_tokens(texts)
+        vectors = []
+        for text in texts:
+            seed = hashlib.sha256(text.encode("utf-8")).digest()
+            values = [
+                ((seed[index % len(seed)] / 255.0) * 2.0) - 1.0
+                for index in range(selected_dimensions)
+            ]
+            norm = math.sqrt(sum(value * value for value in values)) or 1.0
+            vectors.append([value / norm for value in values])
+        await record_usage(
+            context,
+            kind="embedding",
+            prompt_tokens=prompt_tokens,
+            completion_tokens=0,
+            usage_estimated=True,
+            cost=_embedding_cost(prompt_tokens, settings.EMBEDDING_PRICE_PER_1K),
+            currency="CNY",
+            latency_ms=1,
+            status="success",
+        )
+        return EmbeddingResult(
+            vectors=vectors, total_tokens=prompt_tokens, usage_estimated=True
+        )
     vectors: list[list[float] | None] = [None] * len(texts)
     prompt_tokens = 0
     usage_estimated = False
@@ -81,7 +115,7 @@ async def embed_texts(
     try:
         async with client:
             for start in range(0, len(texts), max(1, settings.EMBEDDING_BATCH_SIZE)):
-                batch = texts[start:start + max(1, settings.EMBEDDING_BATCH_SIZE)]
+                batch = texts[start : start + max(1, settings.EMBEDDING_BATCH_SIZE)]
                 for attempt in range(3):
                     try:
                         response = await client.embeddings.create(
@@ -98,11 +132,19 @@ async def embed_texts(
                         latency_ms = int((time.perf_counter() - started) * 1000)
                         estimate = _estimate_tokens(texts)
                         await record_usage(
-                            context, kind="embedding", prompt_tokens=estimate, completion_tokens=0,
+                            context,
+                            kind="embedding",
+                            prompt_tokens=estimate,
+                            completion_tokens=0,
                             usage_estimated=True,
-                            cost=_embedding_cost(estimate, settings.EMBEDDING_PRICE_PER_1K),
-                            currency="CNY", latency_ms=latency_ms, status="error",
-                            error_type=error_type, error_message=message,
+                            cost=_embedding_cost(
+                                estimate, settings.EMBEDDING_PRICE_PER_1K
+                            ),
+                            currency="CNY",
+                            latency_ms=latency_ms,
+                            status="error",
+                            error_type=error_type,
+                            error_message=message,
                         )
                         logger.warning(
                             f"Embedding request failed: type={error_type}, "
@@ -122,11 +164,19 @@ async def embed_texts(
                         message = f"向量维度不匹配：期望 {selected_dimensions}，实际 {len(item.embedding)}"
                         latency_ms = int((time.perf_counter() - started) * 1000)
                         await record_usage(
-                            context, kind="embedding", prompt_tokens=prompt_tokens, completion_tokens=0,
+                            context,
+                            kind="embedding",
+                            prompt_tokens=prompt_tokens,
+                            completion_tokens=0,
                             usage_estimated=usage_estimated,
-                            cost=_embedding_cost(prompt_tokens, settings.EMBEDDING_PRICE_PER_1K),
-                            currency="CNY", latency_ms=latency_ms, status="error",
-                            error_type="dimension_mismatch", error_message=message,
+                            cost=_embedding_cost(
+                                prompt_tokens, settings.EMBEDDING_PRICE_PER_1K
+                            ),
+                            currency="CNY",
+                            latency_ms=latency_ms,
+                            status="error",
+                            error_type="dimension_mismatch",
+                            error_message=message,
                         )
                         raise ValueError(message)
                     vectors[start + item.index] = item.embedding
@@ -145,4 +195,8 @@ async def embed_texts(
         latency_ms=latency_ms,
         status="success",
     )
-    return EmbeddingResult(vectors=[vector or [] for vector in vectors], total_tokens=prompt_tokens, usage_estimated=usage_estimated)
+    return EmbeddingResult(
+        vectors=[vector or [] for vector in vectors],
+        total_tokens=prompt_tokens,
+        usage_estimated=usage_estimated,
+    )

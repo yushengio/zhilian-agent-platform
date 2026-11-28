@@ -5,9 +5,8 @@ from loguru import logger
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import get_settings
-from src.infra.embedding_client import embed_texts
 from src.infra import milvus_client
+from src.infra.embedding_client import embed_texts
 from src.modules.knowledge.model import Document, KnowledgeBase, Segment
 from src.modules.usage.service import UsageContext
 
@@ -56,7 +55,11 @@ async def retrieve(
         return []
     if strategy not in {"vector", "fulltext", "hybrid"}:
         raise ValueError("strategy must be vector, fulltext, or hybrid")
-    kbs = list((await db.scalars(select(KnowledgeBase).where(KnowledgeBase.id.in_(kb_ids)))).all())
+    kbs = list(
+        (
+            await db.scalars(select(KnowledgeBase).where(KnowledgeBase.id.in_(kb_ids)))
+        ).all()
+    )
     kbs = [kb for kb in kbs if await _has_completed_document(db, kb.id)]
     if not kbs:
         return []
@@ -65,21 +68,32 @@ async def retrieve(
     if strategy in {"vector", "hybrid"}:
         max_dimensions: dict[str, int] = {}
         for kb in kbs:
-            max_dimensions[kb.embedding_model] = max(max_dimensions.get(kb.embedding_model, 0), kb.embedding_dim)
+            max_dimensions[kb.embedding_model] = max(
+                max_dimensions.get(kb.embedding_model, 0), kb.embedding_dim
+            )
         model_vectors: dict[str, list[float]] = {}
         for model_name, dimensions in max_dimensions.items():
             kb = next(item for item in kbs if item.embedding_model == model_name)
-            context = replace(usage_ctx) if usage_ctx else UsageContext(source="embedding_query")
+            context = (
+                replace(usage_ctx)
+                if usage_ctx
+                else UsageContext(source="embedding_query")
+            )
             context.source = "embedding_query"
             context.knowledge_base_id = context.knowledge_base_id or kb.id
             context.model_name = model_name
             result = await embed_texts(
-                [query], source="embedding_query", usage_context=context,
-                model_name=model_name, dimensions=dimensions,
+                [query],
+                source="embedding_query",
+                usage_context=context,
+                model_name=model_name,
+                dimensions=dimensions,
             )
             model_vectors[model_name] = result.vectors[0]
         for kb in kbs:
-            vectors[(kb.embedding_model, kb.embedding_dim)] = model_vectors[kb.embedding_model][:kb.embedding_dim]
+            vectors[(kb.embedding_model, kb.embedding_dim)] = model_vectors[
+                kb.embedding_model
+            ][: kb.embedding_dim]
 
     candidates: dict[int, dict[str, Any]] = {}
     rrf_scores: dict[int, float] = {}
@@ -88,12 +102,18 @@ async def retrieve(
     fetch_limit = top_k * 3 if strategy == "hybrid" else top_k
     for kb in kbs:
         if strategy in {"vector", "hybrid"}:
-            dense_hits = await milvus_client.search_dense(kb.id, vectors[(kb.embedding_model, kb.embedding_dim)], fetch_limit)
-            dense_hits = [hit for hit in dense_hits if _cosine_score(hit) >= similarity_threshold]
+            dense_hits = await milvus_client.search_dense(
+                kb.id, vectors[(kb.embedding_model, kb.embedding_dim)], fetch_limit
+            )
+            dense_hits = [
+                hit for hit in dense_hits if _cosine_score(hit) >= similarity_threshold
+            ]
             dense_hits_by_kb[kb.id] = dense_hits
             for rank, hit in enumerate(dense_hits, 1):
                 sid = _segment_id(hit)
-                candidates.setdefault(sid, {"vector_score": None, "bm25_score": None, "scores": []})
+                candidates.setdefault(
+                    sid, {"vector_score": None, "bm25_score": None, "scores": []}
+                )
                 candidates[sid]["vector_score"] = _cosine_score(hit)
                 candidates[sid]["scores"].append(_cosine_score(hit))
                 if strategy == "hybrid":
@@ -103,7 +123,9 @@ async def retrieve(
             sparse_hits_by_kb[kb.id] = sparse_hits
             for rank, hit in enumerate(sparse_hits, 1):
                 sid = _segment_id(hit)
-                candidates.setdefault(sid, {"vector_score": None, "bm25_score": None, "scores": []})
+                candidates.setdefault(
+                    sid, {"vector_score": None, "bm25_score": None, "scores": []}
+                )
                 candidates[sid]["bm25_score"] = _raw_score(hit)
                 if strategy == "hybrid":
                     rrf_scores[sid] = rrf_scores.get(sid, 0.0) + 1 / (60 + rank)
@@ -113,14 +135,21 @@ async def retrieve(
         for sid, value in rrf_scores.items():
             candidates[sid]["score"] = value / max_rrf if max_rrf else 0.0
     elif strategy == "fulltext":
-        max_bm25 = max((candidate["bm25_score"] or 0 for candidate in candidates.values()), default=0.0)
+        max_bm25 = max(
+            (candidate["bm25_score"] or 0 for candidate in candidates.values()),
+            default=0.0,
+        )
         for candidate in candidates.values():
-            candidate["score"] = (candidate["bm25_score"] or 0) / max_bm25 if max_bm25 > 0 else 0.0
+            candidate["score"] = (
+                (candidate["bm25_score"] or 0) / max_bm25 if max_bm25 > 0 else 0.0
+            )
     else:
         for candidate in candidates.values():
             candidate["score"] = max(candidate["scores"], default=0.0)
 
-    ranked = sorted(candidates.items(), key=lambda item: item[1]["score"], reverse=True)[:top_k]
+    ranked = sorted(
+        candidates.items(), key=lambda item: item[1]["score"], reverse=True
+    )[:top_k]
     segment_ids = [sid for sid, _ in ranked]
     if not segment_ids:
         return []
@@ -138,17 +167,34 @@ async def retrieve(
             missing.append(sid)
             continue
         segment, file_name = row
-        chunks.append(RetrievedChunk(
-            segment_id=segment.id, document_id=segment.document_id, document_name=file_name,
-            content=segment.content, score=float(candidate["score"]), position=segment.position,
-            vector_score=candidate["vector_score"], bm25_score=candidate["bm25_score"],
-        ))
+        chunks.append(
+            RetrievedChunk(
+                segment_id=segment.id,
+                document_id=segment.document_id,
+                document_name=file_name,
+                content=segment.content,
+                score=float(candidate["score"]),
+                position=segment.position,
+                vector_score=candidate["vector_score"],
+                bm25_score=candidate["bm25_score"],
+            )
+        )
     if missing:
         logger.warning(f"Milvus 返回但 MySQL 不存在的分段已跳过: {missing[:20]}")
     if count_hits and chunks:
-        await db.execute(update(Segment).where(Segment.id.in_([chunk.segment_id for chunk in chunks])).values(hit_count=Segment.hit_count + 1))
+        await db.execute(
+            update(Segment)
+            .where(Segment.id.in_([chunk.segment_id for chunk in chunks]))
+            .values(hit_count=Segment.hit_count + 1)
+        )
     return chunks
 
 
 async def _has_completed_document(db: AsyncSession, kb_id: int) -> bool:
-    return bool(await db.scalar(select(Document.id).where(Document.knowledge_base_id == kb_id, Document.status == "completed").limit(1)))
+    return bool(
+        await db.scalar(
+            select(Document.id)
+            .where(Document.knowledge_base_id == kb_id, Document.status == "completed")
+            .limit(1)
+        )
+    )

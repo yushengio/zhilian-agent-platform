@@ -1,12 +1,13 @@
-from datetime import datetime, timedelta, timezone
-import jwt
 import secrets
+from datetime import datetime, timedelta, timezone
+
+import jwt
+from fastapi.security import OAuth2PasswordBearer
+
 from src.core.config import get_settings
 
 ALGORITHM = "HS256"
 
-# 配置OAuth2 Bearer 模式
-from fastapi.security import OAuth2PasswordBearer
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 
@@ -17,7 +18,9 @@ def encode_jwt(payload: dict) -> str:
     payload_copy = payload.copy()
     payload_copy.setdefault("jti", secrets.token_urlsafe(16))
     payload_copy.setdefault("pwd_v", 0)
-    payload_copy["exp"] = datetime.now(timezone.utc) + timedelta(minutes=settings.JWT_EXPIRE_MINUTES)
+    payload_copy["exp"] = datetime.now(timezone.utc) + timedelta(
+        minutes=settings.JWT_EXPIRE_MINUTES
+    )
     payload_copy["iat"] = datetime.now(timezone.utc)
     return jwt.encode(payload_copy, key=settings.JWT_SECRET_KEY, algorithm=ALGORITHM)
 
@@ -27,7 +30,9 @@ def encode_jwt(payload: dict) -> str:
 # 返回 当时用户的信息（payload里面不要放敏感数据）
 def verify_jwt(token: str) -> dict:
     try:
-        payload = jwt.decode(token, key=get_settings().JWT_SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(
+            token, key=get_settings().JWT_SECRET_KEY, algorithms=[ALGORITHM]
+        )
         return payload
     except jwt.ExpiredSignatureError:
         raise Exception("token 已经过期") from None

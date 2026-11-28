@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,8 +14,9 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Plus, Trash2, Loader2, ArrowLeft, History } from 'lucide-react';
-import { promptService } from '@/services/prompt';
-import type { PromptVariableSchema } from '@/services/prompt';
+import { apiPromptService } from '@/services/api/prompt';
+import type { PromptVariableSchema } from '@/services/api/prompt';
+import { promptSchema } from '@/lib/schemas';
 
 const CATEGORIES = [
   { value: 'customer-service', label: '客服' },
@@ -61,15 +62,12 @@ export default function PromptCreate() {
   // 测试变量填写值
   const [testValues, setTestValues] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    if (isEdit) loadPrompt();
-  }, [id]);
-
-  const loadPrompt = async () => {
+  const loadPrompt = useCallback(async () => {
+    if (!isEdit) return;
     try {
       setPageLoading(true);
       setError(null);
-      const p = await promptService.getPrompt(Number(id));
+      const p = await apiPromptService.getPrompt(Number(id));
       setFormData({
         name: p.name,
         description: p.description ?? '',
@@ -83,17 +81,19 @@ export default function PromptCreate() {
     } finally {
       setPageLoading(false);
     }
-  };
+  }, [id, isEdit]);
+  useEffect(() => { void loadPrompt(); }, [loadPrompt]);
 
   const handleSaveDraft = async () => {
-    if (!formData.name.trim()) { setError('请填写名称'); return; }
+    const validation = promptSchema.safeParse(formData);
+    if (!validation.success) { setError(validation.error.issues[0]?.message || '请检查 Prompt 配置'); return; }
     try {
       setSaving(true);
       setError(null);
       if (isEdit) {
-        await promptService.updatePrompt(Number(id), formData);
+        await apiPromptService.updatePrompt(Number(id), formData);
       } else {
-        await promptService.createPrompt(formData);
+        await apiPromptService.createPrompt(formData);
       }
       navigate('/prompts');
     } catch {
@@ -104,18 +104,19 @@ export default function PromptCreate() {
   };
 
   const handlePublish = async () => {
-    if (!formData.name.trim()) { setError('请填写名称'); return; }
+    const validation = promptSchema.safeParse(formData);
+    if (!validation.success) { setError(validation.error.issues[0]?.message || '请检查 Prompt 配置'); return; }
     try {
       setSaving(true);
       setError(null);
       let targetId = Number(id);
       if (!isEdit) {
-        const created = await promptService.createPrompt(formData);
+        const created = await apiPromptService.createPrompt(formData);
         targetId = created.id;
       } else {
-        await promptService.updatePrompt(targetId, formData);
+        await apiPromptService.updatePrompt(targetId, formData);
       }
-      await promptService.publishPrompt(targetId, changelog || undefined);
+      await apiPromptService.publishPrompt(targetId, changelog || undefined);
       navigate('/prompts');
     } catch {
       setError('发布失败，请重试');

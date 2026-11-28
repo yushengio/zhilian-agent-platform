@@ -1,34 +1,45 @@
-import uuid
 import asyncio
 import hashlib
 import time
-from datetime import datetime
-from sqlalchemy import select, func, update
-from sqlalchemy.ext.asyncio import AsyncSession
+import uuid
+
 from fastapi import BackgroundTasks
-
-from src.infra.minio_client import delete_object, upload_file
-from src.core.config import get_settings
-from src.infra.embedding_client import embed_texts
-from src.infra import milvus_client
-from src.core.exceptions import BizException
-from src.core.base_schema import PageResult
-from src.core.deps import PageParams
-from src.modules.knowledge.model import KnowledgeBase, Document, Segment
-from src.modules.knowledge.repository import (
-    KnowledgeBaseRepository, DocumentRepository, SegmentRepository,
-)
-from src.modules.knowledge.schema import (
-    KnowledgeBaseCreate, KnowledgeBaseUpdate, KnowledgeBaseConfigUpdate,
-    KnowledgeBaseRead, DocumentRead, SegmentRead, SegmentUpdate,
-    RetrievalTestRequest, RetrievalTestResult, RetrievalTestResponse,
-)
-from src.modules.knowledge.processing.parsers import SUPPORTED_FILE_TYPES, count_tokens
-from src.modules.knowledge.processing.pipeline import _refresh_knowledge_status, process_document
-from src.modules.knowledge.retrieval import retrieve
-from src.modules.usage.service import UsageContext
 from loguru import logger
+from sqlalchemy import func, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.core.base_schema import PageResult
+from src.core.config import get_settings
+from src.core.deps import PageParams
+from src.core.exceptions import BizException
+from src.infra import milvus_client
+from src.infra.embedding_client import embed_texts
+from src.infra.minio_client import delete_object, upload_file
+from src.modules.knowledge.model import Document, KnowledgeBase, Segment
+from src.modules.knowledge.processing.parsers import SUPPORTED_FILE_TYPES, count_tokens
+from src.modules.knowledge.processing.pipeline import (
+    _refresh_knowledge_status,
+    process_document,
+)
+from src.modules.knowledge.repository import (
+    DocumentRepository,
+    KnowledgeBaseRepository,
+    SegmentRepository,
+)
+from src.modules.knowledge.retrieval import retrieve
+from src.modules.knowledge.schema import (
+    DocumentRead,
+    KnowledgeBaseConfigUpdate,
+    KnowledgeBaseCreate,
+    KnowledgeBaseRead,
+    KnowledgeBaseUpdate,
+    RetrievalTestRequest,
+    RetrievalTestResponse,
+    RetrievalTestResult,
+    SegmentRead,
+    SegmentUpdate,
+)
+from src.modules.usage.service import UsageContext
 
 
 class KnowledgeService:
@@ -40,7 +51,9 @@ class KnowledgeService:
 
     # ===== 知识库 CRUD =====
 
-    async def create_kb(self, data: KnowledgeBaseCreate, current_user: str = None) -> KnowledgeBaseRead:
+    async def create_kb(
+        self, data: KnowledgeBaseCreate, current_user: str = None
+    ) -> KnowledgeBaseRead:
         settings = get_settings()
         if data.embedding_model != settings.EMBEDDING_MODEL:
             raise BizException(code=43012, message="仅支持当前环境配置的向量化模型")
@@ -70,14 +83,20 @@ class KnowledgeService:
 
     async def list_kbs(self, params: PageParams) -> PageResult[KnowledgeBaseRead]:
         items, total = await self.kb_repo.search_page(
-            offset=params.offset, limit=params.page_size, keyword=params.keyword,
+            offset=params.offset,
+            limit=params.page_size,
+            keyword=params.keyword,
         )
         return PageResult(
             items=[KnowledgeBaseRead.model_validate(kb) for kb in items],
-            total=total, page=params.page, page_size=params.page_size,
+            total=total,
+            page=params.page,
+            page_size=params.page_size,
         )
 
-    async def update_kb(self, kb_id: int, data: KnowledgeBaseUpdate) -> KnowledgeBaseRead:
+    async def update_kb(
+        self, kb_id: int, data: KnowledgeBaseUpdate
+    ) -> KnowledgeBaseRead:
         kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             raise BizException(code=43001, message="知识库不存在")
@@ -86,26 +105,50 @@ class KnowledgeService:
         if data.description is not None:
             kb.description = data.description
         settings = get_settings()
-        if data.embedding_model is not None and data.embedding_model != settings.EMBEDDING_MODEL:
+        if (
+            data.embedding_model is not None
+            and data.embedding_model != settings.EMBEDDING_MODEL
+        ):
             raise BizException(code=43012, message="仅支持当前环境配置的向量化模型")
-        reindex_required = data.embedding_model is not None and data.embedding_model != kb.embedding_model
+        reindex_required = (
+            data.embedding_model is not None
+            and data.embedding_model != kb.embedding_model
+        )
         if data.embedding_model is not None:
             kb.embedding_model = data.embedding_model
         kb = await self.kb_repo.update(kb)
         kb.reindex_required = reindex_required
         return KnowledgeBaseRead.model_validate(kb)
 
-    async def update_kb_config(self, kb_id: int, data: KnowledgeBaseConfigUpdate) -> KnowledgeBaseRead:
+    async def update_kb_config(
+        self, kb_id: int, data: KnowledgeBaseConfigUpdate
+    ) -> KnowledgeBaseRead:
         """更新分段策略和检索策略配置"""
         kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             raise BizException(code=43001, message="知识库不存在")
         settings = get_settings()
-        if data.embedding_model is not None and data.embedding_model != settings.EMBEDDING_MODEL:
+        if (
+            data.embedding_model is not None
+            and data.embedding_model != settings.EMBEDDING_MODEL
+        ):
             raise BizException(code=43012, message="仅支持当前环境配置的向量化模型")
-        if data.embedding_dim is not None and data.embedding_dim not in {256, 512, 768, 1024}:
-            raise BizException(code=43013, message="embedding_dim 仅允许 256、512、768、1024")
-        old_index_config = (kb.embedding_model, kb.embedding_dim, kb.chunk_method, kb.chunk_size, kb.chunk_overlap)
+        if data.embedding_dim is not None and data.embedding_dim not in {
+            256,
+            512,
+            768,
+            1024,
+        }:
+            raise BizException(
+                code=43013, message="embedding_dim 仅允许 256、512、768、1024"
+            )
+        old_index_config = (
+            kb.embedding_model,
+            kb.embedding_dim,
+            kb.chunk_method,
+            kb.chunk_size,
+            kb.chunk_overlap,
+        )
         if data.embedding_model is not None:
             kb.embedding_model = data.embedding_model
         if data.embedding_dim is not None:
@@ -123,7 +166,13 @@ class KnowledgeService:
         if data.similarity_threshold is not None:
             kb.similarity_threshold = data.similarity_threshold
         kb = await self.kb_repo.update(kb)
-        new_index_config = (kb.embedding_model, kb.embedding_dim, kb.chunk_method, kb.chunk_size, kb.chunk_overlap)
+        new_index_config = (
+            kb.embedding_model,
+            kb.embedding_dim,
+            kb.chunk_method,
+            kb.chunk_size,
+            kb.chunk_overlap,
+        )
         kb.reindex_required = old_index_config != new_index_config
         return KnowledgeBaseRead.model_validate(kb)
 
@@ -132,7 +181,9 @@ class KnowledgeService:
         if not kb:
             raise BizException(code=43001, message="知识库不存在")
         documents = await self.doc_repo.get_all_by_kb(kb_id)
-        minio_paths = [document.minio_path for document in documents if document.minio_path]
+        minio_paths = [
+            document.minio_path for document in documents if document.minio_path
+        ]
         await self.kb_repo.delete(kb)
         background_tasks.add_task(self._drop_milvus_collection, kb_id)
         if minio_paths:
@@ -186,29 +237,44 @@ class KnowledgeService:
             raise BizException(code=43002, message=f"不支持的文件类型: {ext}")
         allowed_mime = {
             "pdf": {"application/pdf"},
-            "docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
+            "docx": {
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            },
             "md": {"text/markdown", "text/plain", "application/octet-stream"},
             "txt": {"text/plain", "application/octet-stream"},
             "html": {"text/html", "application/octet-stream"},
             "csv": {"text/csv", "application/csv", "application/octet-stream"},
         }
         if file_type and file_type not in allowed_mime[ext]:
-            raise BizException(code=43002, message=f"文件扩展名与 MIME 类型不匹配: {ext}")
+            raise BizException(
+                code=43002, message=f"文件扩展名与 MIME 类型不匹配: {ext}"
+            )
         settings = get_settings()
         size_bytes = len(file_bytes)
         if size_bytes > settings.KB_MAX_FILE_MB * 1024 * 1024:
-            raise BizException(code=43014, message=f"文件大小不能超过 {settings.KB_MAX_FILE_MB}MB")
+            raise BizException(
+                code=43014, message=f"文件大小不能超过 {settings.KB_MAX_FILE_MB}MB"
+            )
         content_hash = hashlib.sha256(file_bytes).hexdigest()
-        duplicate = await self.db.scalar(select(Document).where(
-            Document.knowledge_base_id == kb_id,
-            Document.content_hash == content_hash,
-            Document.status == "completed",
-        ))
+        duplicate = await self.db.scalar(
+            select(Document).where(
+                Document.knowledge_base_id == kb_id,
+                Document.content_hash == content_hash,
+                Document.status == "completed",
+            )
+        )
         if duplicate:
-            raise BizException(code=43015, message=f"该文件已存在于本知识库：{duplicate.file_name}")
+            raise BizException(
+                code=43015, message=f"该文件已存在于本知识库：{duplicate.file_name}"
+            )
 
         object_name = f"kb/{kb_id}/{uuid.uuid4().hex}.{ext}"
-        await asyncio.to_thread(upload_file, object_name, file_bytes, content_type=file_type or "application/octet-stream")
+        await asyncio.to_thread(
+            upload_file,
+            object_name,
+            file_bytes,
+            content_type=file_type or "application/octet-stream",
+        )
         if size_bytes >= 1024 * 1024:
             file_size_str = f"{size_bytes / 1024 / 1024:.1f}MB"
         else:
@@ -234,16 +300,25 @@ class KnowledgeService:
             background_tasks.add_task(process_document, doc.id)
         return DocumentRead.from_orm_with_alias(doc)
 
-    async def list_documents(self, kb_id: int, params: PageParams) -> PageResult[DocumentRead]:
+    async def list_documents(
+        self, kb_id: int, params: PageParams
+    ) -> PageResult[DocumentRead]:
         items, total = await self.doc_repo.get_page_by_kb(
-            kb_id, offset=params.offset, limit=params.page_size, keyword=params.keyword,
+            kb_id,
+            offset=params.offset,
+            limit=params.page_size,
+            keyword=params.keyword,
         )
         return PageResult(
             items=[DocumentRead.from_orm_with_alias(d) for d in items],
-            total=total, page=params.page, page_size=params.page_size,
+            total=total,
+            page=params.page,
+            page_size=params.page_size,
         )
 
-    async def delete_document(self, kb_id: int, doc_id: int, background_tasks: BackgroundTasks) -> None:
+    async def delete_document(
+        self, kb_id: int, doc_id: int, background_tasks: BackgroundTasks
+    ) -> None:
         doc = await self.doc_repo.get_by_kb_and_id(kb_id, doc_id)
         if not doc:
             raise BizException(code=43002, message="文档不存在")
@@ -254,13 +329,22 @@ class KnowledgeService:
         kb = await self.kb_repo.get_by_id(kb_id)
         if kb:
             kb.document_count = max(0, kb.document_count - 1)
-            kb.segment_count = await self.db.scalar(select(func.count(Segment.id)).where(Segment.knowledge_base_id == kb_id)) or 0
+            kb.segment_count = (
+                await self.db.scalar(
+                    select(func.count(Segment.id)).where(
+                        Segment.knowledge_base_id == kb_id
+                    )
+                )
+                or 0
+            )
             await _refresh_knowledge_status(self.db, kb_id)
         background_tasks.add_task(self._delete_milvus_document, kb_id, doc_id)
         if object_path:
             background_tasks.add_task(self._delete_minio_objects, [object_path])
 
-    async def retry_document(self, kb_id: int, doc_id: int, background_tasks: BackgroundTasks) -> DocumentRead:
+    async def retry_document(
+        self, kb_id: int, doc_id: int, background_tasks: BackgroundTasks
+    ) -> DocumentRead:
         """重试失败的文档"""
         doc = await self.doc_repo.get_by_kb_and_id(kb_id, doc_id)
         if not doc:
@@ -282,26 +366,40 @@ class KnowledgeService:
         self, kb_id: int, params: PageParams, document_id: int | None = None
     ) -> PageResult[SegmentRead]:
         items, total = await self.seg_repo.get_page_by_kb(
-            kb_id, offset=params.offset, limit=params.page_size, document_id=document_id,
+            kb_id,
+            offset=params.offset,
+            limit=params.page_size,
+            document_id=document_id,
         )
         return PageResult(
             items=[SegmentRead.model_validate(s) for s in items],
-            total=total, page=params.page, page_size=params.page_size,
+            total=total,
+            page=params.page,
+            page_size=params.page_size,
         )
 
     async def list_document_segments(
         self, kb_id: int, doc_id: int, params: PageParams
     ) -> PageResult[SegmentRead]:
         items, total = await self.seg_repo.get_page_by_document(
-            kb_id, doc_id, offset=params.offset, limit=params.page_size,
+            kb_id,
+            doc_id,
+            offset=params.offset,
+            limit=params.page_size,
         )
         return PageResult(
             items=[SegmentRead.model_validate(s) for s in items],
-            total=total, page=params.page, page_size=params.page_size,
+            total=total,
+            page=params.page,
+            page_size=params.page_size,
         )
 
     async def update_segment(
-        self, kb_id: int, seg_id: int, data: SegmentUpdate, background_tasks: BackgroundTasks | None = None
+        self,
+        kb_id: int,
+        seg_id: int,
+        data: SegmentUpdate,
+        background_tasks: BackgroundTasks | None = None,
     ) -> SegmentRead:
         seg = await self.seg_repo.get_by_id(seg_id)
         if not seg or seg.knowledge_base_id != kb_id:
@@ -314,15 +412,28 @@ class KnowledgeService:
             kb = await self.kb_repo.get_by_id(kb_id)
             try:
                 embedded = await embed_texts(
-                    [seg.content], source="embedding_index",
-                    usage_context=UsageContext(source="embedding_index", knowledge_base_id=kb_id, document_id=seg.document_id),
-                    model_name=kb.embedding_model, dimensions=kb.embedding_dim,
+                    [seg.content],
+                    source="embedding_index",
+                    usage_context=UsageContext(
+                        source="embedding_index",
+                        knowledge_base_id=kb_id,
+                        document_id=seg.document_id,
+                    ),
+                    model_name=kb.embedding_model,
+                    dimensions=kb.embedding_dim,
                 )
                 await milvus_client.ensure_collection(kb_id, kb.embedding_dim)
-                await milvus_client.upsert_segments(kb_id, [{
-                    "segment_id": seg.id, "document_id": seg.document_id,
-                    "content": seg.content[:8192], "dense": embedded.vectors[0],
-                }])
+                await milvus_client.upsert_segments(
+                    kb_id,
+                    [
+                        {
+                            "segment_id": seg.id,
+                            "document_id": seg.document_id,
+                            "content": seg.content[:8192],
+                            "dense": embedded.vectors[0],
+                        }
+                    ],
+                )
                 seg.embedding_status = "indexed"
                 warning_message = None
             except Exception as exc:
@@ -335,7 +446,9 @@ class KnowledgeService:
             result.embedding_warning = warning_message
         return result
 
-    async def delete_segment(self, kb_id: int, seg_id: int, background_tasks: BackgroundTasks | None = None) -> None:
+    async def delete_segment(
+        self, kb_id: int, seg_id: int, background_tasks: BackgroundTasks | None = None
+    ) -> None:
         seg = await self.seg_repo.get_by_id(seg_id)
         if not seg or seg.knowledge_base_id != kb_id:
             raise BizException(code=43003, message="分段不存在")
@@ -348,9 +461,18 @@ class KnowledgeService:
             await self.doc_repo.update(doc)
         kb = await self.kb_repo.get_by_id(kb_id)
         if kb:
-            kb.segment_count = await self.db.scalar(select(func.count(Segment.id)).where(Segment.knowledge_base_id == kb_id)) or 0
+            kb.segment_count = (
+                await self.db.scalar(
+                    select(func.count(Segment.id)).where(
+                        Segment.knowledge_base_id == kb_id
+                    )
+                )
+                or 0
+            )
 
-    async def reindex(self, kb_id: int, background_tasks: BackgroundTasks) -> dict[str, int]:
+    async def reindex(
+        self, kb_id: int, background_tasks: BackgroundTasks
+    ) -> dict[str, int]:
         kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             raise BizException(code=43001, message="知识库不存在")
@@ -363,7 +485,11 @@ class KnowledgeService:
         )
         if model_changed:
             background_tasks.add_task(self._drop_milvus_collection, kb_id)
-            await self.db.execute(update(Segment).where(Segment.knowledge_base_id == kb_id).values(embedding_status="pending"))
+            await self.db.execute(
+                update(Segment)
+                .where(Segment.knowledge_base_id == kb_id)
+                .values(embedding_status="pending")
+            )
             kb.indexed_embedding_model = kb.embedding_model
             kb.indexed_embedding_dim = kb.embedding_dim
         kb.index_version += 1
@@ -385,11 +511,25 @@ class KnowledgeService:
             raise BizException(code=43001, message="知识库不存在")
         strategy = data.strategy or kb.retrieval_strategy
         top_k = data.top_k or kb.top_k
-        threshold = data.similarity_threshold if data.similarity_threshold is not None else kb.similarity_threshold
+        threshold = (
+            data.similarity_threshold
+            if data.similarity_threshold is not None
+            else kb.similarity_threshold
+        )
         started = time.perf_counter()
         chunks = await retrieve(
-            self.db, [kb_id], data.query, strategy=strategy, top_k=top_k,
-            similarity_threshold=threshold, usage_ctx=UsageContext(source="embedding_query"), count_hits=False,
+            self.db,
+            [kb_id],
+            data.query,
+            strategy=strategy,
+            top_k=top_k,
+            similarity_threshold=threshold,
+            usage_ctx=UsageContext(source="embedding_query"),
+            count_hits=False,
         )
         results = [RetrievalTestResult(**chunk.__dict__) for chunk in chunks]
-        return RetrievalTestResponse(results=results, latency_ms=int((time.perf_counter() - started) * 1000), strategy=strategy)
+        return RetrievalTestResponse(
+            results=results,
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            strategy=strategy,
+        )

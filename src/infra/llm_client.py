@@ -22,7 +22,6 @@ from src.modules.model.model import LLMModel
 from src.modules.provider.service import ProviderService
 from src.modules.usage.service import UsageContext, record_usage
 
-
 SUPPORTED_PROVIDER_TYPES = {"openai", "deepseek", "aliyun", "local", "custom"}
 
 
@@ -83,10 +82,14 @@ def _estimate_text_tokens(text: str) -> int:
 
 
 def _estimate_prompt_tokens(messages: list[dict[str, Any]]) -> int:
-    return sum(_estimate_text_tokens(str(message.get("content") or "")) for message in messages)
+    return sum(
+        _estimate_text_tokens(str(message.get("content") or "")) for message in messages
+    )
 
 
-def _supported_tools(target: LLMTarget, tools: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+def _supported_tools(
+    target: LLMTarget, tools: list[dict[str, Any]] | None
+) -> list[dict[str, Any]] | None:
     if not tools:
         return None
     if "function_call" in target.capabilities:
@@ -103,9 +106,16 @@ def _classify_error(exc: Exception) -> tuple[str, str, bool]:
         return "rate_limit", "模型服务限流或额度不足，请稍后重试", True
     if isinstance(exc, APITimeoutError) or "timeout" in type(exc).__name__.lower():
         return "timeout", "模型请求超时，请稍后重试", False
-    if isinstance(exc, APIConnectionError) or "connection" in type(exc).__name__.lower():
+    if (
+        isinstance(exc, APIConnectionError)
+        or "connection" in type(exc).__name__.lower()
+    ):
         return "connection", "无法连接模型服务，请检查供应商地址", False
-    if isinstance(exc, APIStatusError) and status_code is not None and status_code >= 500:
+    if (
+        isinstance(exc, APIStatusError)
+        and status_code is not None
+        and status_code >= 500
+    ):
         return "server_error", "模型服务暂时不可用，请稍后重试", True
     return "other", "模型调用失败，请检查模型配置后重试", False
 
@@ -117,7 +127,9 @@ def _safe_error_detail(exc: Exception, api_key: str | None) -> str:
     return detail[:500]
 
 
-def _context(target: LLMTarget, source: str, usage_context: UsageContext | None) -> UsageContext:
+def _context(
+    target: LLMTarget, source: str, usage_context: UsageContext | None
+) -> UsageContext:
     context = usage_context or UsageContext(source=source)
     context.provider_id = target.provider_id
     context.model_id = target.model_db_id
@@ -127,7 +139,9 @@ def _context(target: LLMTarget, source: str, usage_context: UsageContext | None)
 
 async def resolve_target(db: AsyncSession, model_db_id: int) -> LLMTarget:
     model = await db.scalar(
-        select(LLMModel).options(selectinload(LLMModel.provider)).where(LLMModel.id == model_db_id)
+        select(LLMModel)
+        .options(selectinload(LLMModel.provider))
+        .where(LLMModel.id == model_db_id)
     )
     if model is None:
         raise BizException(code=41003, message="模型不存在")
@@ -174,10 +188,18 @@ async def _record_error(
     status: str = "error",
 ) -> None:
     await record_usage(
-        context, kind=kind, prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
-        cost=calculate_cost(prompt_tokens, completion_tokens, target.input_price, target.output_price),
-        currency=target.currency, latency_ms=latency_ms, status=status,
-        error_type=error_type, error_message=message,
+        context,
+        kind=kind,
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
+        cost=calculate_cost(
+            prompt_tokens, completion_tokens, target.input_price, target.output_price
+        ),
+        currency=target.currency,
+        latency_ms=latency_ms,
+        status=status,
+        error_type=error_type,
+        error_message=message,
     )
 
 
@@ -193,6 +215,36 @@ async def chat(
     source: str = "model_test",
     usage_context: UsageContext | None = None,
 ) -> ChatResult:
+    from src.core.config import get_settings
+
+    if get_settings().LLM_FAKE_MODE:
+        content = "这是辰光 Agent 平台的本地测试回答。"
+        prompt_tokens = _estimate_prompt_tokens(messages)
+        completion_tokens = _estimate_text_tokens(content)
+        latency_ms = 1
+        await record_usage(
+            _context(target, source, usage_context),
+            kind="chat",
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            usage_estimated=True,
+            cost=calculate_cost(
+                prompt_tokens,
+                completion_tokens,
+                target.input_price,
+                target.output_price,
+            ),
+            currency=target.currency,
+            latency_ms=latency_ms,
+            status="success",
+        )
+        return ChatResult(
+            content,
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            usage_estimated=True,
+            latency_ms=latency_ms,
+        )
     context = _context(target, source, usage_context)
     request: dict[str, Any] = {"model": target.model_name, "messages": messages}
     if temperature is not None:
@@ -214,7 +266,9 @@ async def chat(
             choice = response.choices[0]
             content = choice.message.content or ""
             reasoning = getattr(choice.message, "reasoning_content", "") or ""
-            tool_calls = [call.model_dump() for call in (choice.message.tool_calls or [])] or None
+            tool_calls = [
+                call.model_dump() for call in (choice.message.tool_calls or [])
+            ] or None
             if response.usage:
                 prompt_tokens = response.usage.prompt_tokens
                 completion_tokens = response.usage.completion_tokens
@@ -229,12 +283,25 @@ async def chat(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 usage_estimated=estimated,
-                cost=calculate_cost(prompt_tokens, completion_tokens, target.input_price, target.output_price),
+                cost=calculate_cost(
+                    prompt_tokens,
+                    completion_tokens,
+                    target.input_price,
+                    target.output_price,
+                ),
                 currency=target.currency,
                 latency_ms=latency_ms,
                 status="success",
             )
-            return ChatResult(content, reasoning, tool_calls, prompt_tokens, completion_tokens, estimated, latency_ms)
+            return ChatResult(
+                content,
+                reasoning,
+                tool_calls,
+                prompt_tokens,
+                completion_tokens,
+                estimated,
+                latency_ms,
+            )
         except Exception as exc:
             error_type, message, retryable = _classify_error(exc)
             latency_ms = int((time.perf_counter() - started) * 1000)
@@ -245,7 +312,13 @@ async def chat(
             if retryable and attempt < 2:
                 await asyncio.sleep(2**attempt)
                 continue
-            await _record_error(context, target, latency_ms=latency_ms, error_type=error_type, message=message)
+            await _record_error(
+                context,
+                target,
+                latency_ms=latency_ms,
+                error_type=error_type,
+                message=message,
+            )
             raise BizException(code=502, message=message) from None
     raise BizException(code=502, message="模型调用失败")
 
@@ -262,6 +335,49 @@ async def chat_stream(
     source: str = "model_test",
     usage_context: UsageContext | None = None,
 ) -> AsyncIterator[ChatChunk]:
+    from src.core.config import get_settings
+
+    if get_settings().LLM_FAKE_MODE:
+        content = "这是辰光 Agent 平台的本地测试回答。"
+        prompt_tokens = _estimate_prompt_tokens(messages)
+        completion_tokens = _estimate_text_tokens(content)
+        context = _context(target, source, usage_context)
+        await record_usage(
+            context,
+            kind="chat",
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            usage_estimated=True,
+            cost=calculate_cost(
+                prompt_tokens,
+                completion_tokens,
+                target.input_price,
+                target.output_price,
+            ),
+            currency=target.currency,
+            latency_ms=1,
+            first_token_ms=1,
+            status="success",
+        )
+        for index, character in enumerate(content):
+            if index:
+                await asyncio.sleep(0.02)
+            yield ChatChunk(
+                content=character,
+                first_token_ms=1 if index == 0 else None,
+            )
+        yield ChatChunk(
+            usage={
+                "prompt_tokens": prompt_tokens,
+                "completion_tokens": completion_tokens,
+                "total_tokens": prompt_tokens + completion_tokens,
+            },
+            usage_estimated=True,
+            latency_ms=1,
+            first_token_ms=1,
+            done=True,
+        )
+        return
     context = _context(target, source, usage_context)
     request: dict[str, Any] = {
         "model": target.model_name,
@@ -311,7 +427,14 @@ async def chat_stream(
                         reasoning_parts.append(reasoning)
                     for item in delta_calls:
                         index = item.index
-                        assembled = calls.setdefault(index, {"id": "", "type": "function", "function": {"name": "", "arguments": ""}})
+                        assembled = calls.setdefault(
+                            index,
+                            {
+                                "id": "",
+                                "type": "function",
+                                "function": {"name": "", "arguments": ""},
+                            },
+                        )
                         if item.id:
                             assembled["id"] = item.id
                         if item.type:
@@ -327,11 +450,25 @@ async def chat_stream(
         except (asyncio.CancelledError, GeneratorExit):
             latency_ms = int((time.perf_counter() - started) * 1000)
             estimated_prompt = prompt_tokens or _estimate_prompt_tokens(messages)
-            estimated_completion = completion_tokens or _estimate_text_tokens("".join(content_parts + reasoning_parts))
+            estimated_completion = completion_tokens or _estimate_text_tokens(
+                "".join(content_parts + reasoning_parts)
+            )
             await record_usage(
-                context, kind="chat", prompt_tokens=estimated_prompt, completion_tokens=estimated_completion,
-                usage_estimated=prompt_tokens == 0, cost=calculate_cost(estimated_prompt, estimated_completion, target.input_price, target.output_price),
-                currency=target.currency, latency_ms=latency_ms, first_token_ms=first_token_ms, status="cancelled",
+                context,
+                kind="chat",
+                prompt_tokens=estimated_prompt,
+                completion_tokens=estimated_completion,
+                usage_estimated=prompt_tokens == 0,
+                cost=calculate_cost(
+                    estimated_prompt,
+                    estimated_completion,
+                    target.input_price,
+                    target.output_price,
+                ),
+                currency=target.currency,
+                latency_ms=latency_ms,
+                first_token_ms=first_token_ms,
+                status="cancelled",
             )
             raise
         except Exception as exc:
@@ -344,24 +481,47 @@ async def chat_stream(
             if retryable and attempt < 2 and not produced:
                 await asyncio.sleep(2**attempt)
                 continue
-            await _record_error(context, target, latency_ms=latency_ms, error_type=error_type, message=message)
+            await _record_error(
+                context,
+                target,
+                latency_ms=latency_ms,
+                error_type=error_type,
+                message=message,
+            )
             raise BizException(code=502, message=message) from None
     else:
         raise BizException(code=502, message="模型调用失败")
 
     if prompt_tokens == 0 and completion_tokens == 0:
         prompt_tokens = _estimate_prompt_tokens(messages)
-        completion_tokens = _estimate_text_tokens("".join(content_parts + reasoning_parts))
+        completion_tokens = _estimate_text_tokens(
+            "".join(content_parts + reasoning_parts)
+        )
         usage_estimated = True
     latency_ms = int((time.perf_counter() - started) * 1000)
     await record_usage(
-        context, kind="chat", prompt_tokens=prompt_tokens, completion_tokens=completion_tokens,
+        context,
+        kind="chat",
+        prompt_tokens=prompt_tokens,
+        completion_tokens=completion_tokens,
         usage_estimated=usage_estimated,
-        cost=calculate_cost(prompt_tokens, completion_tokens, target.input_price, target.output_price),
-        currency=target.currency, latency_ms=latency_ms, first_token_ms=first_token_ms, status="success",
+        cost=calculate_cost(
+            prompt_tokens, completion_tokens, target.input_price, target.output_price
+        ),
+        currency=target.currency,
+        latency_ms=latency_ms,
+        first_token_ms=first_token_ms,
+        status="success",
     )
     yield ChatChunk(
         tool_calls=[calls[index] for index in sorted(calls)] or None,
-        usage={"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens, "total_tokens": prompt_tokens + completion_tokens},
-        usage_estimated=usage_estimated, latency_ms=latency_ms, first_token_ms=first_token_ms, done=True,
+        usage={
+            "prompt_tokens": prompt_tokens,
+            "completion_tokens": completion_tokens,
+            "total_tokens": prompt_tokens + completion_tokens,
+        },
+        usage_estimated=usage_estimated,
+        latency_ms=latency_ms,
+        first_token_ms=first_token_ms,
+        done=True,
     )

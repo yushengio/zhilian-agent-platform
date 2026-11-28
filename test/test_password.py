@@ -1,7 +1,5 @@
 from src.utils.password_utils import hash_password, verify_password
 
-import pytest
-
 
 def test_hash_password():
     plain_password = "123456"
@@ -15,6 +13,5 @@ def test_hash_password():
 def test_verify_password():
     plain_password = "123456"
     hashed_password = hash_password(plain_password)
-
 
     assert verify_password(plain_password, hashed_password) is True

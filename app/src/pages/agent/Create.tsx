@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,16 +8,17 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { agentService } from '@/services/agent';
-import type { AgentRead, AgentConfig } from '@/services/agent';
-import { knowledgeService } from '@/services/knowledge';
-import type { KnowledgeBaseRead } from '@/services/knowledge';
-import { toolService } from '@/services/tool';
-import type { ToolRead } from '@/services/tool';
-import { promptService } from '@/services/prompt';
-import type { PromptRead } from '@/services/prompt';
-import { modelService } from '@/services/model';
-import type { ModelRead } from '@/services/model';
+import { apiAgentService } from '@/services/api/agent';
+import type { AgentRead, AgentConfig } from '@/services/api/agent';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import type { KnowledgeBaseRead } from '@/services/api/knowledge';
+import { apiToolService } from '@/services/api/tool';
+import type { ToolRead } from '@/services/api/tool';
+import { apiPromptService } from '@/services/api/prompt';
+import type { PromptRead } from '@/services/api/prompt';
+import { apiModelService } from '@/services/api/model';
+import type { ModelRead } from '@/services/api/model';
+import { agentSchema, getFieldValidationMessage } from '@/lib/schemas';
 
 const DEFAULT_CONFIG: AgentConfig = {
   system_prompt: '', prompt_id: null, temperature: 0.7, max_tokens: 4096, top_p: 1,
@@ -30,6 +31,8 @@ export default function AgentCreate() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [validationError, setValidationError] = useState('');
+  const [serverFieldError, setServerFieldError] = useState<{ field: string; message: string } | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -42,18 +45,13 @@ export default function AgentCreate() {
   const [prompts, setPrompts] = useState<PromptRead[]>([]);
   const [models, setModels] = useState<ModelRead[]>([]);
 
-  useEffect(() => {
-    void loadOptions();
-    if (id) void loadAgent();
-  }, [id]);
-
-  const loadOptions = async () => {
+  const loadOptions = useCallback(async () => {
     try {
       const [knowledgeResult, toolResult, promptResult, modelResult] = await Promise.all([
-        knowledgeService.getKnowledgeBases({ page: 1, page_size: 100 }),
-        toolService.getTools({ page: 1, page_size: 100 }),
-        promptService.getPrompts({ page: 1, page_size: 100 }),
-        modelService.getModels({ page: 1, page_size: 100 }),
+        apiKnowledgeService.getKnowledgeBases({ page: 1, page_size: 100 }),
+        apiToolService.getTools({ page: 1, page_size: 100 }),
+        apiPromptService.getPrompts({ page: 1, page_size: 100 }),
+        apiModelService.getModels({ page: 1, page_size: 100 }),
       ]);
       setKnowledgeBases(knowledgeResult.items);
       setTools(toolResult.items.filter((tool) => tool.status === 'enabled'));
@@ -62,11 +60,12 @@ export default function AgentCreate() {
     } catch (error) {
       console.error('加载Agent选项失败:', error);
     }
-  };
+  }, []);
 
-  const loadAgent = async () => {
+  const loadAgent = useCallback(async () => {
+    if (!id) return;
     try {
-      const agent: AgentRead = await agentService.getAgent(Number(id));
+      const agent: AgentRead = await apiAgentService.getAgent(Number(id));
       setFormData({
         name: agent.name,
         description: agent.description ?? '',
@@ -77,18 +76,28 @@ export default function AgentCreate() {
     } catch (error) {
       console.error('加载Agent失败:', error);
     }
-  };
+  }, [id]);
+  useEffect(() => { void loadOptions(); void loadAgent(); }, [loadOptions, loadAgent]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setLoading(true);
       const payload = { name: formData.name, description: formData.description, type: formData.type, model_id: formData.model_id, config: formData.config };
-      if (id) { await agentService.updateAgent(Number(id), payload); }
-      else { await agentService.createAgent(payload); }
+      const validation = agentSchema.safeParse(payload);
+      if (!validation.success) {
+        setValidationError(validation.error.issues[0]?.message || '请检查 Agent 配置');
+        return;
+      }
+      setValidationError('');
+      setServerFieldError(null);
+      if (id) { await apiAgentService.updateAgent(Number(id), payload); }
+      else { await apiAgentService.createAgent(payload); }
       navigate('/agents');
     } catch (error) {
-      console.error('保存Agent失败:', error);
+      const fieldError = getFieldValidationMessage(error);
+      if (fieldError) setServerFieldError(fieldError);
+      else console.error('保存Agent失败:', error);
     } finally {
       setLoading(false);
     }
@@ -96,9 +105,16 @@ export default function AgentCreate() {
 
   const setConfig = (patch: Partial<typeof formData.config>) =>
     setFormData((f) => ({ ...f, config: { ...f.config, ...patch } }));
+  const renderFieldError = (field: string) => {
+    const normalizedField = serverFieldError?.field.replace(/^config\./, '');
+    return normalizedField === field
+      ? <p role="alert" className="text-sm text-destructive">{serverFieldError?.message}</p>
+      : null;
+  };
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col h-full">
+      {validationError && <p role="alert" className="absolute right-6 top-20 z-10 rounded bg-background p-2 text-sm text-destructive">{validationError}</p>}
       {/* 顶部 header */}
       <div className="flex items-center justify-between px-6 py-4 border-b bg-white shrink-0">
         <div className="flex items-center gap-3">
@@ -133,6 +149,7 @@ export default function AgentCreate() {
                   placeholder="例如：智能客服助手"
                   required
                 />
+                {renderFieldError('name')}
               </div>
               <div className="space-y-1.5">
                 <Label>描述</Label>
@@ -155,6 +172,7 @@ export default function AgentCreate() {
                     <SelectItem value="workflow">工作流</SelectItem>
                   </SelectContent>
                 </Select>
+                {renderFieldError('type')}
               </div>
             </CardContent>
           </Card>
@@ -176,11 +194,13 @@ export default function AgentCreate() {
                   <Label>对话轮数限制</Label>
                   <Input type="number" value={formData.config.max_turns}
                     onChange={(e) => setConfig({ max_turns: parseInt(e.target.value) })} />
+                  {renderFieldError('max_turns')}
                 </div>
                 <div className="space-y-1.5">
                   <Label>超时时间(秒)</Label>
                   <Input type="number" value={formData.config.timeout}
                     onChange={(e) => setConfig({ timeout: parseInt(e.target.value) })} />
+                  {renderFieldError('timeout')}
                 </div>
               </div>
               <div className="space-y-1.5">
@@ -209,6 +229,7 @@ export default function AgentCreate() {
                     {models.map((model) => <SelectItem key={model.id} value={model.id.toString()}>{model.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {renderFieldError('model_id')}
               </div>
               <div className="space-y-1.5">
                 <Label>系统提示词</Label>
@@ -218,6 +239,7 @@ export default function AgentCreate() {
                   placeholder="定义 Agent 的角色、任务和约束条件"
                   rows={5}
                 />
+                {renderFieldError('system_prompt')}
                 <Select
                   value={formData.config.prompt_id?.toString() ?? 'none'}
                   onValueChange={(value) => {
@@ -239,17 +261,20 @@ export default function AgentCreate() {
                   <Input type="number" min="0" max="2" step="0.1"
                     value={formData.config.temperature}
                     onChange={(e) => setConfig({ temperature: parseFloat(e.target.value) })} />
+                  {renderFieldError('temperature')}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Max Tokens</Label>
                   <Input type="number" value={formData.config.max_tokens}
                     onChange={(e) => setConfig({ max_tokens: parseInt(e.target.value) })} />
+                  {renderFieldError('max_tokens')}
                 </div>
                 <div className="space-y-1.5">
                   <Label>Top P</Label>
                   <Input type="number" min="0" max="1" step="0.1"
                     value={formData.config.top_p}
                     onChange={(e) => setConfig({ top_p: parseFloat(e.target.value) })} />
+                  {renderFieldError('top_p')}
                 </div>
               </div>
             </CardContent>
@@ -281,11 +306,13 @@ export default function AgentCreate() {
                     <Label>Top K</Label>
                     <Input type="number" value={formData.config.top_k}
                       onChange={(e) => setConfig({ top_k: parseInt(e.target.value) })} />
+                    {renderFieldError('top_k')}
                   </div>
                   <div className="space-y-1.5">
                     <Label>相似度阈值</Label>
                     <Input type="number" min="0" max="1" step="0.05" value={formData.config.similarity_threshold}
                       onChange={(e) => setConfig({ similarity_threshold: Number(e.target.value) })} />
+                    {renderFieldError('similarity_threshold')}
                   </div>
                   <div className="col-span-2 space-y-1.5">
                     <Label>知识库</Label>

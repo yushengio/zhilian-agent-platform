@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { systemService } from '@/services/system';
+import { apiSystemService } from '@/services/api/system';
+import { passwordSchema } from '@/lib/schemas';
 import { useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -29,12 +30,12 @@ export default function Profile() {
     lastLogin: '2024-02-08 10:30:00',
   });
 
-  useEffect(()=>{void systemService.getCurrentUser().then(user=>setProfile(current=>({...current,name:user.username,email:user.email}))).catch(()=>undefined)},[])
+  useEffect(()=>{void apiSystemService.getCurrentUser().then(user=>setProfile(current=>({...current,name:user.username,email:user.email}))).catch(()=>undefined)},[])
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await systemService.updateMyProfile({email:profile.email});
+      await apiSystemService.updateMyProfile({email:profile.email});
       
       setEditing(false);
       alert('保存成功');
@@ -63,7 +64,7 @@ export default function Profile() {
     input.click();
   };
 
-  const changePassword=async()=>{try{await systemService.updateMyPassword({old_password:oldPassword,new_password:newPassword});alert('密码已修改，请重新登录');localStorage.removeItem('access_token');window.location.href='/login'}catch(error){alert(error instanceof Error?error.message:'修改密码失败')}}
+  const changePassword=async()=>{const validation=passwordSchema.safeParse({old_password:oldPassword,new_password:newPassword});if(!validation.success){alert(validation.error.issues[0]?.message||'请检查密码');return}try{await apiSystemService.updateMyPassword({old_password:oldPassword,new_password:newPassword});alert('密码已修改，请重新登录');localStorage.removeItem('access_token');window.location.href='/login'}catch(error){alert(error instanceof Error?error.message:'修改密码失败')}}
 
   return (
     <div className="p-6 space-y-6 max-w-4xl">

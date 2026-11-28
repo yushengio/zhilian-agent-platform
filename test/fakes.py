@@ -27,7 +27,9 @@ class FakeMilvus:
 
     async def delete_by_document(self, kb_id, document_id):
         rows = self.collections.get(kb_id, {})
-        for segment_id in [sid for sid, row in rows.items() if row["document_id"] == document_id]:
+        for segment_id in [
+            sid for sid, row in rows.items() if row["document_id"] == document_id
+        ]:
             rows.pop(segment_id, None)
 
     async def search_dense(self, kb_id, vector, limit):
@@ -36,8 +38,12 @@ class FakeMilvus:
         for row in rows:
             left = row["dense"]
             dot = sum(a * b for a, b in zip(left, vector))
-            norm = math.sqrt(sum(a * a for a in left) * sum(b * b for b in vector)) or 1.0
-            ranked.append({"id": row["segment_id"], "distance": dot / norm, "entity": row})
+            norm = (
+                math.sqrt(sum(a * a for a in left) * sum(b * b for b in vector)) or 1.0
+            )
+            ranked.append(
+                {"id": row["segment_id"], "distance": dot / norm, "entity": row}
+            )
         return sorted(ranked, key=lambda hit: hit["distance"], reverse=True)[:limit]
 
     async def search_sparse(self, kb_id, query, limit):
@@ -47,5 +53,7 @@ class FakeMilvus:
             content_terms = set(re.findall(r"\w", row["content"].lower()))
             score = len(terms & content_terms)
             if score:
-                ranked.append({"id": row["segment_id"], "distance": float(score), "entity": row})
+                ranked.append(
+                    {"id": row["segment_id"], "distance": float(score), "entity": row}
+                )
         return sorted(ranked, key=lambda hit: hit["distance"], reverse=True)[:limit]

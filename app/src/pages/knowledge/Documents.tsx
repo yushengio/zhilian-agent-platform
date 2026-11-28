@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Upload, FileText, Trash2, RefreshCw, Eye, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -8,8 +8,8 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { knowledgeService } from '@/services/knowledge';
-import type { KnowledgeBaseRead, DocumentRead, SegmentRead } from '@/services/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import type { KnowledgeBaseRead, DocumentRead, SegmentRead } from '@/services/api/knowledge';
 import Pagination from '@/components/Pagination';
 
 const PAGE_SIZE = 5;
@@ -36,22 +36,12 @@ export default function KnowledgeDocuments() {
   const [segPage, setSegPage] = useState(1);
   const [segLoading, setSegLoading] = useState(false);
 
-  useEffect(() => { loadData(); }, [page, search, statusFilter]);
-  useEffect(() => {
-    if (kb?.status !== 'indexing' && !documents.some(doc => doc.status === 'pending' || doc.status === 'processing')) return;
-    const timer = window.setInterval(() => { void loadData(); }, 3000);
-    return () => window.clearInterval(timer);
-  }, [documents, page, search, statusFilter, kbId, kb?.status]);
-  useEffect(() => {
-    if (segDrawerOpen && segDoc) loadSegments();
-  }, [segDrawerOpen, segDoc, segPage]);
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
       const [kbData, docsData] = await Promise.all([
-        knowledgeService.getKnowledgeBase(kbId),
-        knowledgeService.getDocuments(kbId, { page, page_size: PAGE_SIZE, keyword: search || undefined }),
+        apiKnowledgeService.getKnowledgeBase(kbId),
+        apiKnowledgeService.getDocuments(kbId, { page, page_size: PAGE_SIZE, keyword: search || undefined }),
       ]);
       setKb(kbData);
       let items = docsData.items;
@@ -60,18 +50,25 @@ export default function KnowledgeDocuments() {
       setTotal(docsData.total);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
-  };
+  }, [kbId, page, search, statusFilter]);
 
-  const loadSegments = async () => {
+  const loadSegments = useCallback(async () => {
     if (!segDoc) return;
     try {
       setSegLoading(true);
-      const res = await knowledgeService.getDocumentSegments(kbId, segDoc.id, { page: segPage, page_size: PAGE_SIZE });
+      const res = await apiKnowledgeService.getDocumentSegments(kbId, segDoc.id, { page: segPage, page_size: PAGE_SIZE });
       setSegments(res.items);
       setSegTotal(res.total);
     } catch (e) { console.error(e); }
     finally { setSegLoading(false); }
-  };
+  }, [kbId, segDoc, segPage]);
+  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => {
+    if (kb?.status !== 'indexing' && !documents.some(doc => doc.status === 'pending' || doc.status === 'processing')) return;
+    const timer = window.setInterval(() => { void loadData(); }, 3000);
+    return () => window.clearInterval(timer);
+  }, [documents, kb?.status, loadData]);
+  useEffect(() => { if (segDrawerOpen && segDoc) void loadSegments(); }, [segDrawerOpen, segDoc, loadSegments]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -79,7 +76,7 @@ export default function KnowledgeDocuments() {
     try {
       setUploading(true);
       for (const file of Array.from(files)) {
-        await knowledgeService.uploadDocument(kbId, file);
+        await apiKnowledgeService.uploadDocument(kbId, file);
       }
       loadData();
     } catch (e) { alert(e instanceof Error ? e.message : 'Upload failed'); }
@@ -89,14 +86,14 @@ export default function KnowledgeDocuments() {
   const handleDelete = async (docId: number) => {
     if (!confirm('确定要删除这个文档吗？此操作不可恢复！')) return;
     try {
-      await knowledgeService.deleteDocument(kbId, docId);
+      await apiKnowledgeService.deleteDocument(kbId, docId);
       loadData();
     } catch (e) { console.error(e); }
   };
 
   const handleRetry = async (docId: number) => {
     try {
-      await knowledgeService.retryDocument(kbId, docId);
+      await apiKnowledgeService.retryDocument(kbId, docId);
       loadData();
     } catch (e) { console.error(e); }
   };

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -7,8 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2 } from 'lucide-react';
-import { knowledgeService } from '@/services/knowledge';
-import type { SegmentRead, DocumentRead } from '@/services/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import type { SegmentRead, DocumentRead } from '@/services/api/knowledge';
 import Pagination from '@/components/Pagination';
 
 const PAGE_SIZE = 5;
@@ -30,22 +30,21 @@ export default function KnowledgeSegments() {
   const [docFilter, setDocFilter] = useState<string>(searchParams.get('document_id') || 'all');
 
   useEffect(() => {
-    knowledgeService.getDocuments(kbId, { page_size: 100 }).then(res => setDocuments(res.items)).catch(console.error);
+    apiKnowledgeService.getDocuments(kbId, { page_size: 100 }).then(res => setDocuments(res.items)).catch(console.error);
   }, [kbId]);
 
-  useEffect(() => { loadSegments(); }, [page, docFilter, kbId]);
-
-  const loadSegments = async () => {
+  const loadSegments = useCallback(async () => {
     try {
       setLoading(true);
       const params: { page: number; page_size: number; document_id?: number } = { page, page_size: PAGE_SIZE };
       if (docFilter !== 'all') params.document_id = Number(docFilter);
-      const res = await knowledgeService.getSegments(kbId, params);
+      const res = await apiKnowledgeService.getSegments(kbId, params);
       setSegments(res.items);
       setTotal(res.total);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
-  };
+  }, [docFilter, kbId, page]);
+  useEffect(() => { void loadSegments(); }, [loadSegments]);
 
   const handleDocFilterChange = (val: string) => {
     setDocFilter(val);
@@ -61,7 +60,7 @@ export default function KnowledgeSegments() {
 
   const handleSave = async (seg: SegmentRead) => {
     try {
-      await knowledgeService.updateSegment(kbId, seg.id, { content: editContent });
+      await apiKnowledgeService.updateSegment(kbId, seg.id, { content: editContent });
       setEditingId(null);
       loadSegments();
     } catch (e) { console.error(e); }

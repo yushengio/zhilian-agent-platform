@@ -15,7 +15,10 @@ def test_encode_jwt():
 def test_verify_jwt():
     token = encode_jwt({"sub": "123", "username": "test-user"})
     payload = verify_jwt(token)
-    assert jwt.decode(token, get_settings().JWT_SECRET_KEY, algorithms=[ALGORITHM])["sub"] == "123"
+    assert (
+        jwt.decode(token, get_settings().JWT_SECRET_KEY, algorithms=[ALGORITHM])["sub"]
+        == "123"
+    )
     assert payload["sub"] == "123"
     assert payload["username"] == "test-user"
 

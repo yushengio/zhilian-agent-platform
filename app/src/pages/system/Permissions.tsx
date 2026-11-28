@@ -12,10 +12,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import Pagination from '@/components/Pagination'
-import { USE_MOCK } from '@/services/config'
 import { apiSystemService } from '@/services/api/system'
 import type { BackendPermission } from '@/services/api/system'
-import { mockSystemService } from '@/services/mock/system'
+import { permissionSchema } from '@/lib/schemas'
 
 const PAGE_SIZE = 5
 
@@ -63,16 +62,12 @@ function PermissionFormDialog({ open, perm, onClose, onSaved }: {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.code || !form.name) { setError('请填写权限编码和名称'); return }
+    const validation = permissionSchema.safeParse(form)
+    if (!validation.success) { setError(validation.error.issues[0]?.message || '请检查权限信息'); return }
     setLoading(true); setError('')
     try {
-      if (USE_MOCK) {
-        if (perm) await mockSystemService.updatePermission(String(perm.id), { name: form.name, description: form.description || undefined })
-        else await mockSystemService.createPermission({ code: form.code, name: form.name, description: form.description || undefined })
-      } else {
-        if (perm) await apiSystemService.updatePermission(perm.id, { name: form.name, description: form.description || undefined })
-        else await apiSystemService.createPermission({ code: form.code, name: form.name, description: form.description || undefined })
-      }
+      if (perm) await apiSystemService.updatePermission(perm.id, { name: form.name, description: form.description || undefined })
+      else await apiSystemService.createPermission({ code: form.code, name: form.name, description: form.description || undefined })
       onSaved(); onClose()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : '操作失败')
@@ -135,15 +130,9 @@ export default function SystemPermissions() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      if (USE_MOCK) {
-        const res = await mockSystemService.getPermissionsPaged({ page, pageSize: PAGE_SIZE, keyword: search || undefined })
-        setPerms(res.data as unknown as BackendPermission[])
-        setTotal(res.total)
-      } else {
-        const res = await apiSystemService.searchPermissions({ page, page_size: PAGE_SIZE, keyword: search || undefined })
-        setPerms(res.items)
-        setTotal(res.total)
-      }
+      const res = await apiSystemService.searchPermissions({ page, page_size: PAGE_SIZE, keyword: search || undefined })
+      setPerms(res.items)
+      setTotal(res.total)
     } catch (err) { console.error(err) }
     finally { setLoading(false) }
   }, [page, search])
@@ -155,8 +144,7 @@ export default function SystemPermissions() {
   const handleDelete = async () => {
     if (!deleteTarget) return
     try {
-      if (USE_MOCK) await mockSystemService.deletePermission(String(deleteTarget.id))
-      else await apiSystemService.deletePermission(deleteTarget.id)
+      await apiSystemService.deletePermission(deleteTarget.id)
       load()
     } catch (err) { console.error(err) }
     finally { setDeleteOpen(false); setDeleteTarget(null) }

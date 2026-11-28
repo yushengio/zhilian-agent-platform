@@ -1,0 +1,155 @@
+name: chenguang
+services:
+  cg-mysql:
+    image: mysql:8.4
+    container_name: cg-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: chenguang
+      MYSQL_CHARSET: utf8mb4
+      MYSQL_COLLATION: utf8mb4_unicode_ci
+    volumes: [cg-mysql-data:/var/lib/mysql]
+    networks: [cg-internal]
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  cg-redis:
+    image: redis:7-alpine
+    container_name: cg-redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    volumes: [cg-redis-data:/data]
+    networks: [cg-internal]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  cg-minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    container_name: cg-minio
+    restart: unless-stopped
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+    command: server /data --console-address ":9001"
+    volumes: [cg-minio-data:/data]
+    networks: [cg-internal]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  cg-etcd:
+    image: quay.io/coreos/etcd:v3.5.25
+    container_name: cg-etcd
+    restart: unless-stopped
+    command: ["etcd", "--name", "cg-etcd", "--data-dir", "/etcd", "--listen-client-urls", "http://0.0.0.0:2379", "--advertise-client-urls", "http://cg-etcd:2379", "--listen-peer-urls", "http://0.0.0.0:2380", "--initial-advertise-peer-urls", "http://cg-etcd:2380", "--initial-cluster", "cg-etcd=http://cg-etcd:2380", "--initial-cluster-token", "chenguang-etcd", "--initial-cluster-state", "new"]
+    volumes: [cg-etcd-data:/etcd]
+    networks: [cg-internal]
+    healthcheck:
+      test: ["CMD", "etcdctl", "--endpoints=http://localhost:2379", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  cg-milvus:
+    image: milvusdb/milvus:v2.6.22
+    container_name: cg-milvus
+    restart: unless-stopped
+    command: ["milvus", "run", "standalone"]
+    environment:
+      ETCD_ENDPOINTS: cg-etcd:2379
+      MINIO_ADDRESS: cg-minio:9000
+      MINIO_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      MINIO_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET_NAME: milvus-bucket
+      MINIO_USE_SSL: "false"
+    volumes: [cg-milvus-data:/var/lib/milvus]
+    networks: [cg-internal]
+    depends_on:
+      cg-etcd: { condition: service_healthy }
+      cg-minio: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 10s
+      retries: 10
+
+  cg-backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: cg-backend
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      APP_ENV: prod
+      APP_DEBUG: "false"
+      DB_HOST: cg-mysql
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      DB_NAME: chenguang
+      REDIS_HOST: cg-redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      REDIS_DB: 0
+      MINIO_ENDPOINT: cg-minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MILVUS_URI: http://cg-milvus:19530
+      CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-8088}
+      TRUST_PROXY_HEADERS: "true"
+      LLM_FAKE_MODE: "false"
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
+    networks: [cg-internal]
+    depends_on:
+      cg-mysql: { condition: service_healthy }
+      cg-redis: { condition: service_healthy }
+      cg-minio: { condition: service_healthy }
+      cg-milvus: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health/ready', timeout=5)"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+
+  cg-frontend:
+    build:
+      context: ../app
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: /api/v1
+    container_name: cg-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-8088}:80"
+    networks: [cg-internal]
+    depends_on: [cg-backend]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  cg-internal:
+    driver: bridge
+
+volumes:
+  cg-mysql-data:
+  cg-redis-data:
+  cg-minio-data:
+  cg-etcd-data:
+  cg-milvus-data:

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -9,8 +9,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { modelService } from '@/services/model';
-import type { ProviderRead } from '@/services/model';
+import { apiModelService } from '@/services/api/model';
+import type { ProviderRead } from '@/services/api/model';
+import { modelSchema } from '@/lib/schemas';
 
 const CAPABILITY_OPTIONS = ['chat', 'completion', 'embedding', 'image', 'audio', 'vision', 'function_calling'];
 
@@ -18,6 +19,7 @@ export default function ModelCreate() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [validationError, setValidationError] = useState('');
   const [providers, setProviders] = useState<ProviderRead[]>([]);
   const [formData, setFormData] = useState({
     name: '',
@@ -32,23 +34,19 @@ export default function ModelCreate() {
     description: '',
   });
 
-  useEffect(() => {
-    loadProviders();
-    if (id) loadModel();
-  }, [id]);
-
-  const loadProviders = async () => {
+  const loadProviders = useCallback(async () => {
     try {
-      const res = await modelService.getProviders({ page: 1, page_size: 100 });
+      const res = await apiModelService.getProviders({ page: 1, page_size: 100 });
       setProviders(res.items);
     } catch (error) {
       console.error('加载供应商失败:', error);
     }
-  };
+  }, []);
 
-  const loadModel = async () => {
+  const loadModel = useCallback(async () => {
+    if (!id) return;
     try {
-      const model = await modelService.getModel(Number(id));
+      const model = await apiModelService.getModel(Number(id));
       setFormData({
         name: model.name,
         model_id: model.model_id,
@@ -64,17 +62,23 @@ export default function ModelCreate() {
     } catch (error) {
       console.error('加载模型失败:', error);
     }
-  };
+  }, [id]);
+  useEffect(() => { void loadProviders(); void loadModel(); }, [loadProviders, loadModel]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.provider_id) { alert('请选择供应商'); return; }
+    const validation = modelSchema.safeParse(formData);
+    if (!validation.success) {
+      setValidationError(validation.error.issues[0]?.message || '请检查模型配置');
+      return;
+    }
+    setValidationError('');
     try {
       setLoading(true);
       if (id) {
-        await modelService.updateModel(Number(id), formData);
+        await apiModelService.updateModel(Number(id), formData);
       } else {
-        await modelService.createModel(formData);
+        await apiModelService.createModel(formData);
       }
       navigate('/models');
     } catch (error) {
@@ -94,6 +98,7 @@ export default function ModelCreate() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col h-full">
+      {validationError && <p role="alert" className="absolute right-6 top-20 z-10 rounded bg-background p-2 text-sm text-destructive">{validationError}</p>}
       {/* 顶部 header */}
       <div className="flex items-center justify-between px-6 py-4 border-b bg-white shrink-0">
         <div className="flex items-center gap-3">

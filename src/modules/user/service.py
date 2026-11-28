@@ -1,12 +1,13 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.role.repository import RoleRepository
 from src.core.exceptions import BizException
-from src.modules.user.model import User
-from src.modules.user.schema import UserCreate
-from src.modules.user.repository import UserRepository
-from src.utils.password_utils import hash_password
 from src.infra.redis_cache import get_redis_client
+from src.modules.role.repository import RoleRepository
+from src.modules.user.model import User
+from src.modules.user.repository import UserRepository
+from src.modules.user.schema import UserCreate
+from src.utils.password_utils import hash_password
+
 
 class UserService:
     def __init__(self, db: AsyncSession):
@@ -50,7 +51,8 @@ class UserService:
 
         # 4. user.roles = role_list（整体替换）
         user.roles = role_list
-        redis=await get_redis_client();await redis.delete(f"perm:user:{user.id}")
+        redis = await get_redis_client()
+        await redis.delete(f"perm:user:{user.id}")
         # 5. flush + refresh
         await self.repo.update(user)
         # 6. 返回 user
@@ -65,9 +67,9 @@ class UserService:
         # 直接复用 get_user 即可
         return user
 
-    async def search_page(self, offset: int,
-                          limit: int,
-                          keyword: str | None) -> tuple[list[User], int]:
+    async def search_page(
+        self, offset: int, limit: int, keyword: str | None
+    ) -> tuple[list[User], int]:
         return await self.repo.search_page(offset, limit, keyword)
 
     async def delete_user(self, user_id: int) -> None:

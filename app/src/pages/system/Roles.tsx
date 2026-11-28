@@ -13,11 +13,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import Pagination from '@/components/Pagination'
-import { USE_MOCK } from '@/services/config'
 import { apiSystemService } from '@/services/api/system'
 import type { BackendRole, BackendPermission } from '@/services/api/system'
-import { mockSystemService } from '@/services/mock/system'
-import type { Role } from '@/services/types/system'
+import { roleSchema } from '@/lib/schemas'
 
 const PAGE_SIZE = 5
 
@@ -32,13 +30,6 @@ interface RoleRow {
 
 function toRow(r: BackendRole): RoleRow {
   return { id: r.id, code: r.code, name: r.name, description: r.description, permissions: r.permissions }
-}
-function toRowMock(r: Role): RoleRow {
-  const mr = r as unknown as { name: string; displayName?: string; permissions: string[]; userCount?: number }
-  return {
-    id: r.id, code: mr.name, name: mr.displayName || mr.name,
-    description: r.description || null, permissions: [], userCount: mr.userCount,
-  }
 }
 
 // ---- 创建/编辑角色弹窗 ----
@@ -58,16 +49,12 @@ function RoleFormDialog({ open, role, onClose, onSaved }: {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.code || !form.name) { setError('请填写角色编码和名称'); return }
+    const validation = roleSchema.safeParse(form)
+    if (!validation.success) { setError(validation.error.issues[0]?.message || '请检查角色信息'); return }
     setLoading(true); setError('')
     try {
-      if (USE_MOCK) {
-        if (role) await mockSystemService.updateRole(String(role.id), { name: form.name, description: form.description } as unknown as Role)
-        else await mockSystemService.createRole({ name: form.code, displayName: form.name, description: form.description } as unknown as Role)
-      } else {
-        if (role) await apiSystemService.updateRole(role.id as number, { name: form.name, description: form.description || undefined })
-        else await apiSystemService.createRole({ code: form.code, name: form.name, description: form.description || undefined })
-      }
+      if (role) await apiSystemService.updateRole(Number(role.id), { name: form.name, description: form.description || undefined })
+      else await apiSystemService.createRole({ code: form.code, name: form.name, description: form.description || undefined })
       onSaved(); onClose()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : '操作失败')
@@ -176,15 +163,9 @@ export default function SystemRoles() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      if (USE_MOCK) {
-        const res = await mockSystemService.getRolesPaged({ page, pageSize: PAGE_SIZE, keyword: search || undefined })
-        setRoles(res.data.items.map(toRowMock))
-        setTotal(res.data.total)
-      } else {
-        const res = await apiSystemService.searchRoles({ page, page_size: PAGE_SIZE, keyword: search || undefined })
-        setRoles(res.items.map(toRow))
-        setTotal(res.total)
-      }
+      const res = await apiSystemService.searchRoles({ page, page_size: PAGE_SIZE, keyword: search || undefined })
+      setRoles(res.items.map(toRow))
+      setTotal(res.total)
     } catch (err) { console.error(err) }
     finally { setLoading(false) }
   }, [page, search])
@@ -196,8 +177,7 @@ export default function SystemRoles() {
   const handleDelete = async () => {
     if (!deleteTarget) return
     try {
-      if (USE_MOCK) await mockSystemService.deleteRole(String(deleteTarget.id))
-      else await apiSystemService.deleteRole(deleteTarget.id as number)
+      await apiSystemService.deleteRole(Number(deleteTarget.id))
       load()
     } catch (err) { console.error(err) }
     finally { setDeleteOpen(false); setDeleteTarget(null) }
@@ -266,7 +246,7 @@ export default function SystemRoles() {
                         onClick={() => { setEditRole(r); setFormOpen(true) }}>
                         <Edit className="h-4 w-4" />
                       </Button>
-                      {!USE_MOCK && (
+                      {(
                         <Button variant="ghost" size="sm" title="分配权限"
                           onClick={() => { setAssignRole(r); setAssignOpen(true) }}>
                           分配权限

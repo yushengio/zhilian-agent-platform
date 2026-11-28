@@ -13,7 +13,8 @@ import {
   ChevronDown,
   User,
   LogOut,
-  Home
+  Home,
+  Menu,
 } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import {
@@ -25,16 +26,19 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useEffect, useState } from 'react'
-import { authService } from '@/services/auth'
-import { systemService } from '@/services/system'
+import { apiAuthService } from '@/services/api/auth'
+import { apiSystemService } from '@/services/api/system'
 
 export default function DashboardLayout() {
   const location = useLocation()
   const navigate = useNavigate()
   const [systemMenuOpen, setSystemMenuOpen] = useState(false)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [permissions,setPermissions]=useState<string[]>([])
   const [unresolvedAlerts,setUnresolvedAlerts]=useState(0)
-  useEffect(()=>{void authService.getPermissions().then(values=>{setPermissions(values);if(values.includes('alert:read'))void systemService.getAlertSummary().then(result=>setUnresolvedAlerts(result.firing+result.acknowledged)).catch(()=>undefined)}).catch(()=>setPermissions([]))},[])
+  const [siteName,setSiteName]=useState(document.documentElement.dataset.siteName || '辰光 Agent')
+  useEffect(()=>{void apiAuthService.getPermissions().then(values=>{setPermissions(values);if(values.includes('alert:read'))void apiSystemService.getAlertSummary().then(result=>setUnresolvedAlerts(result.firing+result.acknowledged)).catch(()=>undefined)}).catch(()=>setPermissions([]));void apiSystemService.getPublicSettings().then(value=>{setSiteName(value.site_name);document.documentElement.dataset.siteName=value.site_name}).catch(()=>undefined)},[])
+  useEffect(()=>{setMobileMenuOpen(false)},[location.pathname])
 
   const menuItems = [
     { path: '/', icon: LayoutDashboard, label: '工作台' },
@@ -98,7 +102,7 @@ export default function DashboardLayout() {
   return (
     <div className="flex h-screen bg-gray-50">
       {/* Left Sidebar */}
-      <aside className="w-64 bg-white border-r border-gray-200 flex flex-col">
+      <aside className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-gray-200 bg-white transition-transform md:relative md:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         {/* Logo Area */}
         <div className="h-16 flex items-center px-6 border-b border-gray-200">
           <div className="flex items-center gap-3">
@@ -106,7 +110,7 @@ export default function DashboardLayout() {
               <Bot className="w-5 h-5 text-white" />
             </div>
             <div>
-              <div className="font-bold text-base text-gray-900">辰光 Agent</div>
+              <div className="font-bold text-base text-gray-900">{siteName}</div>
               <div className="text-xs text-gray-500">Enterprise</div>
             </div>
           </div>
@@ -227,7 +231,7 @@ export default function DashboardLayout() {
               <DropdownMenuItem 
                 className="text-red-600"
                 onClick={() => {
-                  import('@/services/auth').then(({ authService }) => authService.logout());
+                  import('@/services/api/auth').then(({ apiAuthService }) => apiAuthService.logout());
                   navigate('/login');
                 }}
               >
@@ -242,7 +246,8 @@ export default function DashboardLayout() {
       {/* Right Content Area */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Breadcrumb Bar */}
-        <header className="h-16 bg-white border-b border-gray-200 flex items-center px-6">
+        <header className="h-16 bg-white border-b border-gray-200 flex items-center px-4 md:px-6">
+          <button className="mr-3 rounded p-2 hover:bg-gray-100 md:hidden" aria-label="打开导航菜单" onClick={()=>setMobileMenuOpen(true)}><Menu className="h-5 w-5"/></button>
           <div className="flex items-center gap-2 text-sm">
             {breadcrumbs.map((crumb, index) => (
               <div key={crumb.path} className="flex items-center gap-2">
@@ -263,10 +268,11 @@ export default function DashboardLayout() {
         </header>
 
         {/* Main Content */}
-        <main className="flex-1 overflow-auto bg-gray-50">
+        <main className="min-w-0 flex-1 overflow-auto bg-gray-50">
           <Outlet />
         </main>
       </div>
+      {mobileMenuOpen && <button className="fixed inset-0 z-30 bg-black/40 md:hidden" aria-label="关闭导航菜单" onClick={()=>setMobileMenuOpen(false)} />}
     </div>
   )
 }

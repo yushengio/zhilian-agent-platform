@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Plus, Settings, Trash2, MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -7,16 +7,22 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { modelService } from '@/services/model';
-import type { ModelRead } from '@/services/model';
+import { apiModelService } from '@/services/api/model';
+import type { ModelRead } from '@/services/api/model';
 import Pagination from '@/components/Pagination';
+import ListState from '@/components/ListState';
+import { usePermission } from '@/hooks/usePermission';
 
 const PAGE_SIZE = 5;
 
 export default function ModelList() {
+  const canCreate = usePermission('model:create')
+  const canUpdate = usePermission('model:update')
+  const canDelete = usePermission('model:delete')
   const navigate = useNavigate();
   const [models, setModels] = useState<ModelRead[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [search, setSearch] = useState('');
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -24,25 +30,26 @@ export default function ModelList() {
   const [modelToDelete, setModelToDelete] = useState<number | null>(null);
 
   useEffect(() => { setPage(1); }, [search]);
-  useEffect(() => { loadModels(); }, [page, search]);
-
-  const loadModels = async () => {
+  const loadModels = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await modelService.getModels({ page, page_size: PAGE_SIZE, keyword: search || undefined });
+      const res = await apiModelService.getModels({ page, page_size: PAGE_SIZE, keyword: search || undefined });
+      setLoadError(false);
       setModels(res.items);
       setTotal(res.total);
     } catch (error) {
+      setLoadError(true);
       console.error('加载模型列表失败:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, search]);
+  useEffect(() => { void loadModels(); }, [loadModels]);
 
   const handleDelete = async () => {
     if (!modelToDelete) return;
     try {
-      await modelService.deleteModel(modelToDelete);
+      await apiModelService.deleteModel(modelToDelete);
       loadModels();
     } catch (error) {
       console.error('删除失败:', error);
@@ -73,9 +80,9 @@ export default function ModelList() {
           <Button variant="outline" onClick={() => navigate('/models/providers')}>
             <Settings className="mr-2 h-4 w-4" />供应商管理
           </Button>
-          <Button onClick={() => navigate('/models/create')}>
+          {canCreate && <Button onClick={() => navigate('/models/create')}>
             <Plus className="mr-2 h-4 w-4" />添加模型
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -118,11 +125,7 @@ export default function ModelList() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loading ? (
-                <TableRow><TableCell colSpan={8} className="text-center">加载中...</TableCell></TableRow>
-              ) : models.length === 0 ? (
-                <TableRow><TableCell colSpan={8} className="text-center">暂无数据</TableCell></TableRow>
-              ) : models.map((model) => (
+              {loading ? <ListState state="loading" columnCount={8} /> : loadError ? <ListState state="error" columnCount={8} onRetry={() => void loadModels()} /> : models.length === 0 ? <ListState state="empty" columnCount={8} emptyMessage="没有模型，先配置供应商和模型。" onCreate={canCreate ? () => navigate('/models/create') : undefined} /> : models.map((model) => (
                 <TableRow key={model.id}>
                   <TableCell className="font-medium">
                     {model.name}
@@ -150,12 +153,12 @@ export default function ModelList() {
                       <Button variant="ghost" size="sm" onClick={() => navigate(`/models/${model.id}/test`)}>
                         <MessageSquare className="h-4 w-4" />
                       </Button>
-                      <Button variant="ghost" size="sm" onClick={() => navigate(`/models/${model.id}/edit`)}>
+                      {canUpdate && <Button variant="ghost" size="sm" onClick={() => navigate(`/models/${model.id}/edit`)}>
                         <Settings className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => { setModelToDelete(model.id); setDeleteDialogOpen(true); }}>
+                      </Button>}
+                      {canDelete && <Button variant="ghost" size="sm" onClick={() => { setModelToDelete(model.id); setDeleteDialogOpen(true); }}>
                         <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      </Button>}
                     </div>
                   </TableCell>
                 </TableRow>

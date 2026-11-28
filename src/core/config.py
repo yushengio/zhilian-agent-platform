@@ -1,11 +1,14 @@
 # 读取环境变量
-from pydantic_settings import BaseSettings
 from functools import lru_cache
+
+from pydantic_settings import BaseSettings
+
 
 class Settings(BaseSettings):
     APP_NAME: str = "MyApp"
     APP_ENV: str = "development"
     APP_DEBUG: bool = True
+    LLM_FAKE_MODE: bool = False
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
     TRUST_PROXY_HEADERS: bool = False
     AUDIT_RETENTION_DAYS: int = 180
@@ -64,7 +67,6 @@ class Settings(BaseSettings):
     ADMIN_PASSWORD: str = ""
     ADMIN_EMAIL: str = "admin@example.com"
 
-
     LOG_LEVEL: str = "DEBUG"
     LOG_DIR: str = "logs"
 
@@ -78,6 +80,7 @@ class Settings(BaseSettings):
 
     # 指定环境变量文件
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+
 
 # 保存到内存缓存中。以后直接获取。
 @lru_cache  # lru 把对象实例保存到内存中。这是一种单例的实现

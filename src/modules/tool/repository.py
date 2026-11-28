@@ -1,11 +1,13 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.base_repository import BaseRepository
 from src.modules.tool.model import Tool
 
 
 class ToolRepository(BaseRepository[Tool]):
     """搜索字段：按名称或描述搜索"""
+
     SEARCH_FIELDS = ["name", "description"]
 
     def __init__(self, db: AsyncSession):

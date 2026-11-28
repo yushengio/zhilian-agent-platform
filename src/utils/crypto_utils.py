@@ -6,7 +6,9 @@ from src.core.config import get_settings
 def _fernet() -> Fernet:
     key = get_settings().ENCRYPTION_KEY
     if not key:
-        raise RuntimeError("ENCRYPTION_KEY 未配置；请使用 Fernet.generate_key() 生成密钥")
+        raise RuntimeError(
+            "ENCRYPTION_KEY 未配置；请使用 Fernet.generate_key() 生成密钥"
+        )
     try:
         return Fernet(key.encode("utf-8"))
     except (ValueError, TypeError) as exc:

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -7,8 +7,9 @@ import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Plus, Trash2, Zap, Edit, Eye, EyeOff } from 'lucide-react';
-import { modelService } from '@/services/model';
-import type { ProviderRead } from '@/services/model';
+import { apiModelService } from '@/services/api/model';
+import type { ProviderRead } from '@/services/api/model';
+import { providerSchema } from '@/lib/schemas';
 import Pagination from '@/components/Pagination';
 
 const PAGE_SIZE = 5;
@@ -28,13 +29,12 @@ export default function ModelProviders() {
   const [testResult, setTestResult] = useState<{ providerId: number; success: boolean; message: string; latency_ms: number; models?: string[] } | null>(null);
   const [form, setForm] = useState({ name: '', type: 'openai', endpoint: '', api_key: '', description: '' });
   const [apiKeyVisible, setApiKeyVisible] = useState(false);
+  const [validationError, setValidationError] = useState('');
 
-  useEffect(() => { loadProviders(); }, [page]);
-
-  const loadProviders = async () => {
+  const loadProviders = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await modelService.getProviders({ page, page_size: PAGE_SIZE });
+      const res = await apiModelService.getProviders({ page, page_size: PAGE_SIZE });
       setProviders(res.items);
       setTotal(res.total);
     } catch (error) {
@@ -42,15 +42,22 @@ export default function ModelProviders() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page]);
+  useEffect(() => { void loadProviders(); }, [loadProviders]);
 
   const handleSubmit = async () => {
+    const validation = providerSchema.safeParse(form);
+    if (!validation.success) {
+      setValidationError(validation.error.issues[0]?.message || '请检查供应商配置');
+      return;
+    }
+    setValidationError('');
     try {
       if (editingProvider) {
         const update = { ...form, ...(form.api_key ? { api_key: form.api_key } : { api_key: undefined }) };
-        await modelService.updateProvider(editingProvider.id, update);
+        await apiModelService.updateProvider(editingProvider.id, update);
       } else {
-        await modelService.createProvider(form);
+        await apiModelService.createProvider(form);
       }
       setFormOpen(false);
       setEditingProvider(null);
@@ -70,7 +77,7 @@ export default function ModelProviders() {
   const handleDelete = async () => {
     if (!providerToDelete) return;
     try {
-      await modelService.deleteProvider(providerToDelete);
+      await apiModelService.deleteProvider(providerToDelete);
       loadProviders();
     } catch (error) {
       console.error('删除失败:', error);
@@ -83,7 +90,7 @@ export default function ModelProviders() {
   const handleTest = async (id: number) => {
     setTestingId(id);
     try {
-      const result = await modelService.testProviderConnection(id);
+      const result = await apiModelService.testProviderConnection(id);
       setTestResult({ providerId: id, ...result });
       await loadProviders();
     } catch (error) {
@@ -180,6 +187,7 @@ export default function ModelProviders() {
             <CardTitle>{editingProvider ? '编辑供应商' : '添加供应商'}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {validationError && <p role="alert" className="text-sm text-destructive">{validationError}</p>}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>供应商名称</Label>

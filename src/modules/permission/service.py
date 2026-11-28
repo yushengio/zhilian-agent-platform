@@ -1,16 +1,14 @@
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.modules.permission.schema import PermissionUpdate
-from src.core.exceptions import ERR_PERM_NOT_FOUND, ERR_PERM_NOT_FOUND_MSG
-from src.core.exceptions import BizException
+from src.core.exceptions import ERR_PERM_NOT_FOUND, ERR_PERM_NOT_FOUND_MSG, BizException
 from src.modules.permission.model import Permission
 from src.modules.permission.repository import PermissionRepository
-from src.modules.permission.schema import PermissionCreate
+from src.modules.permission.schema import PermissionCreate, PermissionUpdate
 
 
 class PermissionService:
-    def __init__(self,db: AsyncSession) -> None:
+    def __init__(self, db: AsyncSession) -> None:
         self.repo = PermissionRepository(db)
 
     async def create_permission(self, data: PermissionCreate) -> Permission:
@@ -20,7 +18,7 @@ class PermissionService:
             raise BizException(code=30001, message="权限码已存在")
 
         # 2. 创建 Permission 对象
-        perm = Permission(code=data.code,name=data.name,description=data.description)
+        perm = Permission(code=data.code, name=data.name, description=data.description)
         # 3. 调用 repo.create() 保存； 数据库保存后，perm对象中还会有 id 字段
         await self.repo.create(perm)
         return perm
@@ -34,10 +32,15 @@ class PermissionService:
         return perm
 
     async def list_permissions(self) -> list[Permission]:
-        return list((await self.repo.db.scalars(select(Permission).order_by(Permission.id))).all())
+        return list(
+            (
+                await self.repo.db.scalars(select(Permission).order_by(Permission.id))
+            ).all()
+        )
 
-
-    async def update_permission(self, permission_id: int, data: PermissionUpdate) -> Permission:
+    async def update_permission(
+        self, permission_id: int, data: PermissionUpdate
+    ) -> Permission:
         # 1. 查找权限，不存在抛异常
         perm = await self.get_permission(permission_id)
 
@@ -48,10 +51,9 @@ class PermissionService:
             perm.description = data.description
 
         # 3. 调用 repo.update()
-        result=await self.repo.update(perm)
+        result = await self.repo.update(perm)
         await self._invalidate_users()
         return result
-
 
     async def delete_permission(self, permission_id: int) -> None:
         # # 1. 查找权限，不存在抛异常
@@ -65,13 +67,15 @@ class PermissionService:
         await self._invalidate_users()
 
     async def _invalidate_users(self):
-        from src.modules.user.model import User
         from src.infra.redis_cache import get_redis_client
-        users=(await self.repo.db.scalars(select(User))).all()
-        redis=await get_redis_client()
-        if users: await redis.delete(*(f"perm:user:{user.id}" for user in users))
+        from src.modules.user.model import User
 
-    async def search_page(self, offset: int,
-                          limit: int,
-                          keyword: str | None) -> tuple[list[Permission], int]:
+        users = (await self.repo.db.scalars(select(User))).all()
+        redis = await get_redis_client()
+        if users:
+            await redis.delete(*(f"perm:user:{user.id}" for user in users))
+
+    async def search_page(
+        self, offset: int, limit: int, keyword: str | None
+    ) -> tuple[list[Permission], int]:
         return await self.repo.search_page(offset, limit, keyword)

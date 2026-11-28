@@ -1,5 +1,5 @@
 import { Navigate, useLocation } from 'react-router-dom'
-import { authService } from '@/services/auth'
+import { apiAuthService } from '@/services/api/auth'
 
 interface AuthGuardProps {
   children: React.ReactNode
@@ -8,7 +8,7 @@ interface AuthGuardProps {
 export default function AuthGuard({ children }: AuthGuardProps) {
   const location = useLocation()
 
-  if (!authService.isLoggedIn()) {
+  if (!apiAuthService.isLoggedIn()) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 

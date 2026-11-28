@@ -197,3 +197,5 @@
     @apply bg-background text-foreground;
   }
 }
+html, body, #root { min-width: 320px; min-height: 100%; }
+body { overflow-x: hidden; }

@@ -1,11 +1,11 @@
-from src.core.exceptions import BizException
-from src.modules.role.schema import RoleUpdate
-from src.modules.role.model import Role
-from src.modules.role.schema import RoleCreate
-from src.modules.permission.repository import PermissionRepository
-from src.modules.role.repository import RoleRepository
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.core.exceptions import BizException
+from src.modules.permission.repository import PermissionRepository
+from src.modules.role.model import Role
+from src.modules.role.repository import RoleRepository
+from src.modules.role.schema import RoleCreate, RoleUpdate
 
 
 class RoleService:
@@ -60,7 +60,7 @@ class RoleService:
 
         # 3. 校验：如果查到的数量 != 传入的数量，说明有无效 ID，抛异常
         if len(permission_list) != len(permission_ids):
-            raise BizException(f"权限 ID 列表中包含无效 ID")
+            raise BizException("权限 ID 列表中包含无效 ID")
 
         # 4. 直接替换角色的权限列表：role.permissions = permission_list
         role.permissions = permission_list
@@ -72,13 +72,19 @@ class RoleService:
         return role
 
     async def _clear_role_users(self, role_id: int):
-        from src.modules.user.model import User
         from src.infra.redis_cache import get_redis_client
-        users=(await self.repo.db.scalars(select(User).where(User.roles.any(Role.id==role_id)))).all()
-        redis=await get_redis_client()
-        if users: await redis.delete(*(f"perm:user:{user.id}" for user in users))
+        from src.modules.user.model import User
 
-    async def search_page(self, offset: int,
-                          limit: int,
-                          keyword: str | None) -> tuple[list[Role], int]:
+        users = (
+            await self.repo.db.scalars(
+                select(User).where(User.roles.any(Role.id == role_id))
+            )
+        ).all()
+        redis = await get_redis_client()
+        if users:
+            await redis.delete(*(f"perm:user:{user.id}" for user in users))
+
+    async def search_page(
+        self, offset: int, limit: int, keyword: str | None
+    ) -> tuple[list[Role], int]:
         return await self.repo.search_page(offset, limit, keyword)

@@ -1,12 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { agentService } from '@/services/agent';
-import type { AgentVersionRead } from '@/services/agent';
+import { apiAgentService } from '@/services/api/agent';
+import type { AgentVersionRead } from '@/services/api/agent';
 
 export default function AgentVersions() {
   const { id } = useParams<{ id: string }>();
@@ -15,27 +15,25 @@ export default function AgentVersions() {
   const [loading, setLoading] = useState(true);
   const [rolling, setRolling] = useState<number | null>(null);
 
-  useEffect(() => {
-    if (id) loadVersions();
-  }, [id]);
-
-  const loadVersions = async () => {
+  const loadVersions = useCallback(async () => {
+    if (!id) return;
     try {
       setLoading(true);
-      const data = await agentService.getAgentVersions(Number(id));
+      const data = await apiAgentService.getAgentVersions(Number(id));
       setVersions(data);
     } catch (error) {
       console.error('加载版本失败:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+  useEffect(() => { void loadVersions(); }, [loadVersions]);
 
   const handleRollback = async (version: string, versionId: number) => {
     if (!confirm(`确认回滚到版本 ${version}？`)) return;
     try {
       setRolling(versionId);
-      await agentService.rollbackAgent(Number(id), version);
+      await apiAgentService.rollbackAgent(Number(id), version);
       await loadVersions();
     } catch (error) {
       console.error('回滚失败:', error);

@@ -7,7 +7,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { toolService } from '@/services/tool';
+import { apiToolService } from '@/services/api/tool';
+import { toolSchema } from '@/lib/schemas';
 
 interface ToolParameter {
   name: string; type: string; required: boolean; description: string;
@@ -18,6 +19,7 @@ const makeFunctionName = (name: string) => name.toLowerCase().replace(/[^a-z0-9_
 export default function ToolCreate() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [validationError, setValidationError] = useState('');
   const [formData, setFormData] = useState({
     name: '', description: '', type: 'http_api', function_name: '',
     config: { method: 'GET', url: '', headers: {} as Record<string, string>, timeout: 10000, body_template: null as string | null, max_response_chars: 4000 },
@@ -32,7 +34,7 @@ export default function ToolCreate() {
     try {
       setLoading(true);
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(formData.function_name)) {
-        alert('函数名只允许字母、数字、下划线和连字符，长度为 1 到 64');
+        setValidationError('函数名只允许字母、数字、下划线和连字符，长度为 1 到 64');
         return;
       }
       const function_definition = {
@@ -44,7 +46,18 @@ export default function ToolCreate() {
           required: formData.parameters.filter((p) => p.required).map((p) => p.name),
         },
       };
-      await toolService.createTool({ name: formData.name, description: formData.description, type: formData.type, config: formData.config, function_definition });
+      const validation = toolSchema.safeParse({
+        name: formData.name,
+        function_name: formData.function_name,
+        description: formData.description,
+        parameters: function_definition.parameters,
+      });
+      if (!validation.success) {
+        setValidationError(validation.error.issues[0]?.message || '请检查工具配置');
+        return;
+      }
+      setValidationError('');
+      await apiToolService.createTool({ name: formData.name, description: formData.description, type: formData.type, config: formData.config, function_definition });
       navigate('/tools');
     } catch (error) {
       console.error('创建工具失败:', error);
@@ -61,8 +74,9 @@ export default function ToolCreate() {
   };
 
   const removeHeader = (key: string) => {
-    const { [key]: _, ...rest } = formData.config.headers;
-    setFormData({ ...formData, config: { ...formData.config, headers: rest } });
+    const headers = { ...formData.config.headers };
+    delete headers[key];
+    setFormData({ ...formData, config: { ...formData.config, headers } });
   };
 
   const addParameter = () => {
@@ -74,6 +88,7 @@ export default function ToolCreate() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col h-full">
+      {validationError && <p role="alert" className="absolute right-6 top-20 z-10 rounded bg-background p-2 text-sm text-destructive">{validationError}</p>}
       {/* header */}
       <div className="flex items-center justify-between px-6 py-4 border-b bg-white shrink-0">
         <div className="flex items-center gap-3">

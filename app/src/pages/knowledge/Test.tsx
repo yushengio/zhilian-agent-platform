@@ -7,8 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, Search } from 'lucide-react';
-import { knowledgeService } from '@/services/knowledge';
-import type { KnowledgeBaseRead, RetrievalTestResult } from '@/services/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import type { KnowledgeBaseRead, RetrievalTestResult } from '@/services/api/knowledge';
 
 export default function KnowledgeTest() {
   const { id } = useParams<{ id: string }>();
@@ -25,7 +25,7 @@ export default function KnowledgeTest() {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
-    knowledgeService.getKnowledgeBase(kbId).then(data => {
+    apiKnowledgeService.getKnowledgeBase(kbId).then(data => {
       setKb(data);
       setStrategy(data.retrieval_strategy);
       setTopK(data.top_k);
@@ -38,7 +38,7 @@ export default function KnowledgeTest() {
     try {
       setLoading(true);
       const start = Date.now();
-      const res = await knowledgeService.testRetrieval(kbId, {
+      const res = await apiKnowledgeService.testRetrieval(kbId, {
         query,
         strategy,
         top_k: topK,

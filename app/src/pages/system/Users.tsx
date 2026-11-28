@@ -13,11 +13,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import Pagination from '@/components/Pagination'
-import { USE_MOCK } from '@/services/config'
 import { apiSystemService } from '@/services/api/system'
 import type { BackendUser, BackendRole } from '@/services/api/system'
-import { mockSystemService } from '@/services/mock/system'
-import type { User } from '@/services/types/system'
+import { userSchema } from '@/lib/schemas'
 
 const PAGE_SIZE = 5
 
@@ -31,9 +29,6 @@ interface UserRow {
 function toRow(u: BackendUser): UserRow {
   return { id: u.id, username: u.username, email: u.email, isActive: u.is_active }
 }
-function toRowMock(u: User): UserRow {
-  return { id: u.id, username: u.username, email: u.email, isActive: u.status === 'active' }
-}
 
 // ---- 创建用户弹窗 ----
 function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
@@ -46,14 +41,11 @@ function CreateUserDialog({ open, onClose, onCreated }: { open: boolean; onClose
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.username || !form.email || !form.password) { setError('请填写所有字段'); return }
+    const validation = userSchema.safeParse(form)
+    if (!validation.success) { setError(validation.error.issues[0]?.message || '请检查用户信息'); return }
     setLoading(true); setError('')
     try {
-      if (USE_MOCK) {
-        await mockSystemService.createUser({ username: form.username, email: form.email } as User)
-      } else {
-        await apiSystemService.createUser(form)
-      }
+      await apiSystemService.createUser(form)
       onCreated(); onClose()
       setForm({ username: '', email: '', password: '' })
     } catch (err: unknown) {
@@ -153,15 +145,9 @@ export default function SystemUsers() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      if (USE_MOCK) {
-        const res = await mockSystemService.getUsers({ page, pageSize: PAGE_SIZE, search: search || undefined })
-        setUsers(res.data.items.map(toRowMock))
-        setTotal(res.data.total)
-      } else {
-        const res = await apiSystemService.getUsers({ page, page_size: PAGE_SIZE, keyword: search || undefined })
-        setUsers(res.items.map(toRow))
-        setTotal(res.total)
-      }
+      const res = await apiSystemService.getUsers({ page, page_size: PAGE_SIZE, keyword: search || undefined })
+      setUsers(res.items.map(toRow))
+      setTotal(res.total)
     } catch (err) { console.error(err) }
     finally { setLoading(false) }
   }, [page, search])
@@ -174,8 +160,7 @@ export default function SystemUsers() {
   const handleDelete = async () => {
     if (!deleteTarget) return
     try {
-      if (USE_MOCK) await mockSystemService.deleteUser(String(deleteTarget.id))
-      else await apiSystemService.deleteUser(deleteTarget.id as number)
+      await apiSystemService.deleteUser(Number(deleteTarget.id))
       load()
     } catch (err) { console.error(err) }
     finally { setDeleteOpen(false); setDeleteTarget(null) }
@@ -250,13 +235,13 @@ export default function SystemUsers() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      {!USE_MOCK && (
+                      {(
                         <Button variant="ghost" size="sm" title="分配角色"
                           onClick={() => { setAssignUserId(u.id as number); setAssignOpen(true) }}>
                           <ShieldCheck className="h-4 w-4" />
                         </Button>
                       )}
-                      {!USE_MOCK&&<><Button variant="ghost" size="sm" title="修改邮箱" onClick={()=>void editEmail(u)}><UserRoundPen className="h-4 w-4"/></Button><Button variant="ghost" size="sm" title={u.isActive?'停用':'启用'} onClick={()=>void toggleUser(u)}><span className="text-xs">{u.isActive?'停用':'启用'}</span></Button><Button variant="ghost" size="sm" title="重置密码" onClick={()=>void resetPassword(u)}><KeyRound className="h-4 w-4"/></Button></>}
+                      {<><Button variant="ghost" size="sm" title="修改邮箱" onClick={()=>void editEmail(u)}><UserRoundPen className="h-4 w-4"/></Button><Button variant="ghost" size="sm" title={u.isActive?'停用':'启用'} onClick={()=>void toggleUser(u)}><span className="text-xs">{u.isActive?'停用':'启用'}</span></Button><Button variant="ghost" size="sm" title="重置密码" onClick={()=>void resetPassword(u)}><KeyRound className="h-4 w-4"/></Button></>}
                       <Button variant="ghost" size="sm" title="删除"
                         onClick={() => { setDeleteTarget(u); setDeleteOpen(true) }}>
                         <Trash2 className="h-4 w-4 text-red-500" />

@@ -6,11 +6,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { knowledgeService } from '@/services/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import { knowledgeSchema } from '@/lib/schemas';
 
 export default function KnowledgeCreate() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [validationError, setValidationError] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -28,9 +30,15 @@ export default function KnowledgeCreate() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validation = knowledgeSchema.safeParse(formData);
+    if (!validation.success) {
+      setValidationError(validation.error.issues[0]?.message || '请检查知识库配置');
+      return;
+    }
+    setValidationError('');
     try {
       setLoading(true);
-      const kb = await knowledgeService.createKnowledgeBase(formData);
+      const kb = await apiKnowledgeService.createKnowledgeBase(formData);
       navigate(`/knowledge/${kb.id}`);
     } catch (error) {
       console.error('创建知识库失败:', error);
@@ -54,7 +62,8 @@ export default function KnowledgeCreate() {
         </div>
       </div>
 
-      <form id="kb-form" onSubmit={handleSubmit} className="flex-1 overflow-hidden grid grid-cols-2 gap-0">
+      <form id="kb-form" onSubmit={handleSubmit} className="relative flex-1 overflow-hidden grid grid-cols-2 gap-0">
+        {validationError && <p role="alert" className="absolute right-4 top-2 z-10 rounded bg-background p-2 text-sm text-destructive">{validationError}</p>}
         {/* 左栏：基本信息 + Embedding */}
         <div className="overflow-y-auto p-6 space-y-4 border-r">
           <Card>

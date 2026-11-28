@@ -8,16 +8,15 @@ from sqlalchemy import func, select, update
 
 from src.core.config import get_settings
 from src.core.exceptions import BizException
+from src.infra import milvus_client
 from src.infra.database import AsyncSessionLocal
+from src.infra.embedding_client import embed_texts
 from src.infra.minio_client import download_file
 from src.infra.redis_cache import get_redis_client
 from src.modules.knowledge.model import Document, KnowledgeBase, Segment
 from src.modules.knowledge.processing.chunker import chunk_text
 from src.modules.knowledge.processing.parsers import clean_text, count_tokens, parse
 from src.modules.usage.service import UsageContext
-from src.infra.embedding_client import embed_texts
-from src.infra import milvus_client
-
 
 _settings = get_settings()
 _index_semaphore = asyncio.Semaphore(max(1, _settings.KB_INDEX_CONCURRENCY))
@@ -26,7 +25,9 @@ _index_semaphore = asyncio.Semaphore(max(1, _settings.KB_INDEX_CONCURRENCY))
 async def _release_lock(redis, key: str, value: str) -> None:
     await redis.eval(
         "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
-        1, key, value,
+        1,
+        key,
+        value,
     )
 
 
@@ -42,8 +43,17 @@ async def process_document(document_id: int) -> None:
             await _process_document(document_id)
         except Exception as exc:
             logger.exception(f"文档处理失败: document_id={document_id}")
-            safe_value_error = str(exc) if isinstance(exc, ValueError) and any("\u4e00" <= char <= "\u9fff" for char in str(exc)) else None
-            message = exc.message if isinstance(exc, BizException) else safe_value_error or "文档处理失败，请检查文件或配置后重试"
+            safe_value_error = (
+                str(exc)
+                if isinstance(exc, ValueError)
+                and any("\u4e00" <= char <= "\u9fff" for char in str(exc))
+                else None
+            )
+            message = (
+                exc.message
+                if isinstance(exc, BizException)
+                else safe_value_error or "文档处理失败，请检查文件或配置后重试"
+            )
             async with AsyncSessionLocal() as db:
                 doc = await db.get(Document, document_id)
                 if doc:
@@ -88,7 +98,12 @@ async def _process_document(document_id: int) -> None:
     file_bytes = await asyncio.to_thread(download_file, document_info["minio_path"])
     parsed = await asyncio.to_thread(parse, file_bytes, document_info["file_type"])
     cleaned = clean_text(parsed)
-    chunks = chunk_text(cleaned, document_info["chunk_method"], document_info["chunk_size"], document_info["chunk_overlap"])
+    chunks = chunk_text(
+        cleaned,
+        document_info["chunk_method"],
+        document_info["chunk_size"],
+        document_info["chunk_overlap"],
+    )
     async with AsyncSessionLocal() as db:
         doc = await db.get(Document, document_id)
         if not doc:
@@ -96,11 +111,19 @@ async def _process_document(document_id: int) -> None:
         doc.progress = 30
         await db.commit()
 
-        existing = list((await db.scalars(
-            select(Segment).where(Segment.document_id == document_id).order_by(Segment.position)
-        )).all())
+        existing = list(
+            (
+                await db.scalars(
+                    select(Segment)
+                    .where(Segment.document_id == document_id)
+                    .order_by(Segment.position)
+                )
+            ).all()
+        )
         by_position = {segment.position: segment for segment in existing}
-        desired_hashes = [hashlib.sha256(content.encode("utf-8")).hexdigest() for content in chunks]
+        desired_hashes = [
+            hashlib.sha256(content.encode("utf-8")).hexdigest() for content in chunks
+        ]
         retained_ids: set[int] = set()
         selected: list[Segment] = []
         for position, (content, content_hash) in enumerate(zip(chunks, desired_hashes)):
@@ -122,34 +145,68 @@ async def _process_document(document_id: int) -> None:
             db.add(segment)
             selected.append(segment)
         await db.flush()
-        removed = [segment for segment in existing if segment.id not in retained_ids and segment not in selected]
+        removed = [
+            segment
+            for segment in existing
+            if segment.id not in retained_ids and segment not in selected
+        ]
         removed_ids = [segment.id for segment in removed]
         if removed_ids:
-            await milvus_client.delete_by_segment_ids(document_info["knowledge_base_id"], removed_ids)
-            await db.execute(update(Segment).where(Segment.id.in_(removed_ids)).values(embedding_status="pending"))
+            await milvus_client.delete_by_segment_ids(
+                document_info["knowledge_base_id"], removed_ids
+            )
+            await db.execute(
+                update(Segment)
+                .where(Segment.id.in_(removed_ids))
+                .values(embedding_status="pending")
+            )
             for segment in removed:
                 await db.delete(segment)
         await db.commit()
         segment_ids = [segment.id for segment in selected]
 
-    await milvus_client.ensure_collection(document_info["knowledge_base_id"], document_info["embedding_dim"])
+    await milvus_client.ensure_collection(
+        document_info["knowledge_base_id"], document_info["embedding_dim"]
+    )
     pending_segments: list[Segment] = []
     async with AsyncSessionLocal() as db:
         if segment_ids:
-            pending_segments = list((await db.scalars(
-                select(Segment).where(Segment.id.in_(segment_ids), Segment.embedding_status != "indexed").order_by(Segment.position)
-            )).all())
-    batches = [pending_segments[i:i + max(1, _settings.EMBEDDING_BATCH_SIZE)] for i in range(0, len(pending_segments), max(1, _settings.EMBEDDING_BATCH_SIZE))]
+            pending_segments = list(
+                (
+                    await db.scalars(
+                        select(Segment)
+                        .where(
+                            Segment.id.in_(segment_ids),
+                            Segment.embedding_status != "indexed",
+                        )
+                        .order_by(Segment.position)
+                    )
+                ).all()
+            )
+    batches = [
+        pending_segments[i : i + max(1, _settings.EMBEDDING_BATCH_SIZE)]
+        for i in range(0, len(pending_segments), max(1, _settings.EMBEDDING_BATCH_SIZE))
+    ]
     for batch_index, batch in enumerate(batches):
         usage = UsageContext(
-            source="embedding_index", knowledge_base_id=document_info["knowledge_base_id"], document_id=document_id,
+            source="embedding_index",
+            knowledge_base_id=document_info["knowledge_base_id"],
+            document_id=document_id,
         )
         embedded = await embed_texts(
-            [segment.content for segment in batch], source="embedding_index", usage_context=usage,
-            model_name=document_info["embedding_model"], dimensions=document_info["embedding_dim"],
+            [segment.content for segment in batch],
+            source="embedding_index",
+            usage_context=usage,
+            model_name=document_info["embedding_model"],
+            dimensions=document_info["embedding_dim"],
         )
         rows = [
-            {"segment_id": segment.id, "document_id": document_id, "content": segment.content[:8192], "dense": vector}
+            {
+                "segment_id": segment.id,
+                "document_id": document_id,
+                "content": segment.content[:8192],
+                "dense": vector,
+            }
             for segment, vector in zip(batch, embedded.vectors)
         ]
         await milvus_client.upsert_segments(document_info["knowledge_base_id"], rows)
@@ -167,7 +224,13 @@ async def _process_document(document_id: int) -> None:
         doc = await db.get(Document, document_id)
         if not doc:
             return
-        all_segments = list((await db.scalars(select(Segment).where(Segment.document_id == document_id))).all())
+        all_segments = list(
+            (
+                await db.scalars(
+                    select(Segment).where(Segment.document_id == document_id)
+                )
+            ).all()
+        )
         doc.status = "completed"
         doc.progress = 100
         doc.segment_count = len(all_segments)
@@ -178,7 +241,14 @@ async def _process_document(document_id: int) -> None:
         doc.error_message = None
         kb = await db.get(KnowledgeBase, document_info["knowledge_base_id"])
         if kb:
-            kb.segment_count = await db.scalar(select(func.count(Segment.id)).where(Segment.knowledge_base_id == kb.id)) or 0
+            kb.segment_count = (
+                await db.scalar(
+                    select(func.count(Segment.id)).where(
+                        Segment.knowledge_base_id == kb.id
+                    )
+                )
+                or 0
+            )
             await _refresh_knowledge_status(db, kb.id)
             kb.last_indexed_at = now
             kb.indexed_embedding_model = kb.embedding_model
@@ -187,7 +257,13 @@ async def _process_document(document_id: int) -> None:
 
 
 async def _refresh_knowledge_status(db, kb_id: int) -> str:
-    docs = list((await db.scalars(select(Document).where(Document.knowledge_base_id == kb_id))).all())
+    docs = list(
+        (
+            await db.scalars(
+                select(Document).where(Document.knowledge_base_id == kb_id)
+            )
+        ).all()
+    )
     if not docs:
         status = "empty"
     elif any(doc.status in {"pending", "processing"} for doc in docs):
@@ -209,14 +285,32 @@ async def recover_pending_documents() -> int:
     if not await redis.set(recovery_key, lock_value, nx=True, ex=120):
         return 0
     async with AsyncSessionLocal() as db:
-        recovering_kb_ids = list((await db.scalars(
-            select(Document.knowledge_base_id).where(Document.status == "processing").distinct()
-        )).all())
-        await db.execute(update(Document).where(Document.status == "processing").values(status="pending", progress=0))
+        recovering_kb_ids = list(
+            (
+                await db.scalars(
+                    select(Document.knowledge_base_id)
+                    .where(Document.status == "processing")
+                    .distinct()
+                )
+            ).all()
+        )
+        await db.execute(
+            update(Document)
+            .where(Document.status == "processing")
+            .values(status="pending", progress=0)
+        )
         for kb_id in recovering_kb_ids:
             await _refresh_knowledge_status(db, kb_id)
         await db.commit()
-        ids = list((await db.scalars(select(Document.id).where(Document.status == "pending").order_by(Document.id))).all())
+        ids = list(
+            (
+                await db.scalars(
+                    select(Document.id)
+                    .where(Document.status == "pending")
+                    .order_by(Document.id)
+                )
+            ).all()
+        )
     for document_id in ids:
         asyncio.create_task(process_document(document_id))
     await _release_lock(redis, recovery_key, lock_value)

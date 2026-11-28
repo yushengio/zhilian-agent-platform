@@ -83,7 +83,7 @@ export default function Settings() {
     setSaving(true);
     try {
       await new Promise(resolve => setTimeout(resolve, 1000));
-      // await authService.changePassword(passwordForm);
+      // await apiAuthService.changePassword(passwordForm);
       alert('密码修改成功');
       setPasswordForm({ current: '', new: '', confirm: '' });
     } catch {

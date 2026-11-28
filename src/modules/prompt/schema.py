@@ -1,12 +1,13 @@
 from pydantic import BaseModel, model_validator
+
 from src.core.base_schema import UtcDateTime
-from datetime import datetime
 
 
 class PromptVariableSchema(BaseModel):
     """Prompt 变量定义"""
+
     name: str
-    type: str = "string"       # string / number / boolean / text
+    type: str = "string"  # string / number / boolean / text
     description: str = ""
     default_value: str | None = None
     required: bool = True
@@ -60,11 +61,13 @@ class PromptVersionRead(BaseModel):
 
 class PublishRequest(BaseModel):
     """发布请求"""
+
     changelog: str = ""
 
 
 class RollbackRequest(BaseModel):
     """回滚请求"""
+
     version_id: int | None = None
     version: str | None = None
 

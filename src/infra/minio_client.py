@@ -1,10 +1,9 @@
 import io
 
-from minio import  Minio
+from loguru import logger
+from minio import Minio
 
 from src.core.config import get_settings
-from loguru import logger
-
 
 # 获取配置
 settings = get_settings()
@@ -16,6 +15,7 @@ _minio_client = Minio(
     secret_key=settings.MINIO_SECRET_KEY,
     secure=settings.MINIO_SECURE,
 )
+
 
 # 暴露 MinIO 客户端实例
 def get_minio_client() -> Minio:
@@ -38,8 +38,9 @@ def ensure_bucket_exists() -> None:
 
 
 # 上传文件到 MinIO 桶； 接受文件流和文件名作为参数
-def upload_file(object_name: str, data: bytes,
-                content_type: str = "application/octet-stream") -> str:
+def upload_file(
+    object_name: str, data: bytes, content_type: str = "application/octet-stream"
+) -> str:
     """
     上传文件到 MinIO 桶。
 
@@ -50,14 +51,15 @@ def upload_file(object_name: str, data: bytes,
     """
     # ensure_bucket_exists()   项目启动时调用，确保桶的存在
 
-    _minio_client.put_object(bucket_name=settings.MINIO_BUCKET,
-                             object_name=object_name,
-                             data=io.BytesIO(data),
-                             content_type=content_type,
-                             length=len(data))
+    _minio_client.put_object(
+        bucket_name=settings.MINIO_BUCKET,
+        object_name=object_name,
+        data=io.BytesIO(data),
+        content_type=content_type,
+        length=len(data),
+    )
 
     return object_name
-
 
 
 def download_file(object_name: str) -> bytes:
@@ -68,8 +70,9 @@ def download_file(object_name: str) -> bytes:
     :return: None
     """
 
-    resp = _minio_client.get_object(bucket_name=settings.MINIO_BUCKET,
-                             object_name=object_name)
+    resp = _minio_client.get_object(
+        bucket_name=settings.MINIO_BUCKET, object_name=object_name
+    )
 
     try:
         return resp.read()
@@ -77,8 +80,8 @@ def download_file(object_name: str) -> bytes:
         logger.error(f"下载文件 {object_name} 失败：{e}")
         raise e
     finally:
-        resp.close() # 关闭响应流
-        resp.release_conn() # 释放连接
+        resp.close()  # 关闭响应流
+        resp.release_conn()  # 释放连接
 
 
 def delete_object(object_name: str) -> None:
@@ -88,6 +91,7 @@ def delete_object(object_name: str) -> None:
     :return: None
     """
 
-    _minio_client.remove_object(bucket_name=settings.MINIO_BUCKET,
-                             object_name=object_name)
+    _minio_client.remove_object(
+        bucket_name=settings.MINIO_BUCKET, object_name=object_name
+    )
     logger.info(f"删除文件 {object_name} 成功")

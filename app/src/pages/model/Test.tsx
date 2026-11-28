@@ -1,12 +1,12 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Send, ArrowLeft, Loader2, Brain, Wrench, Plus, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { modelService } from '@/services/model';
-import type { ModelRead } from '@/services/model';
+import { apiModelService } from '@/services/api/model';
+import type { ModelRead } from '@/services/api/model';
 import { streamSSE, type StreamEvent } from '@/services/api/sse';
 
 type ToolCall = {
@@ -47,22 +47,19 @@ export default function ModelTest() {
   const streamErrorRef = useRef<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    loadModel();
-  }, [id]);
-
-  const loadModel = async () => {
+  const loadModel = useCallback(async () => {
     if (!id) return;
     try {
       setLoading(true);
-      const data = await modelService.getModel(Number(id));
+      const data = await apiModelService.getModel(Number(id));
       setModel(data);
     } catch (error) {
       console.error('加载模型失败:', error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
+  useEffect(() => { void loadModel(); }, [loadModel]);
 
   const handleSend = async () => {
     if (!input.trim() || sending || !model) return;

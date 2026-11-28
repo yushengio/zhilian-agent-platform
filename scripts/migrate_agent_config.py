@@ -16,26 +16,44 @@ def migrate_config(config: dict | None) -> dict:
     rag = source.get("rag") or {}
     tools = source.get("tools") or {}
     advanced = source.get("advanced") or {}
-    nested = any(key in source for key in ("model", "prompt", "rag", "tools", "advanced"))
+    nested = any(
+        key in source for key in ("model", "prompt", "rag", "tools", "advanced")
+    )
     if nested:
-        flat.update({
-            "temperature": model.get("temperature", 0.7),
-            "max_tokens": model.get("max_tokens", model.get("maxTokens", 4096)),
-            "top_p": model.get("top_p", model.get("topP", 1.0)),
-            "system_prompt": prompt.get("system_prompt", prompt.get("systemPrompt", "")),
-            "prompt_id": prompt.get("prompt_id", prompt.get("promptTemplateId")),
-            "rag_enabled": rag.get("rag_enabled", rag.get("enabled", False)),
-            "knowledge_base_ids": rag.get("knowledge_base_ids", rag.get("knowledgeBaseIds", [])),
-            "retrieval_strategy": rag.get("retrieval_strategy", rag.get("retrievalStrategy", "hybrid")),
-            "top_k": rag.get("top_k", rag.get("topK", 5)),
-            "similarity_threshold": rag.get("similarity_threshold", rag.get("similarityThreshold", 0.5)),
-            "tools_enabled": tools.get("tools_enabled", tools.get("enabled", False)),
-            "tool_ids": tools.get("tool_ids", tools.get("toolIds", [])),
-            "welcome_message": advanced.get("welcome_message", advanced.get("welcomeMessage", "")),
-            "suggested_questions": advanced.get("suggested_questions", advanced.get("suggestedQuestions", [])),
-            "max_turns": advanced.get("max_turns", advanced.get("maxTurns", 20)),
-            "timeout": advanced.get("timeout", 60),
-        })
+        flat.update(
+            {
+                "temperature": model.get("temperature", 0.7),
+                "max_tokens": model.get("max_tokens", model.get("maxTokens", 4096)),
+                "top_p": model.get("top_p", model.get("topP", 1.0)),
+                "system_prompt": prompt.get(
+                    "system_prompt", prompt.get("systemPrompt", "")
+                ),
+                "prompt_id": prompt.get("prompt_id", prompt.get("promptTemplateId")),
+                "rag_enabled": rag.get("rag_enabled", rag.get("enabled", False)),
+                "knowledge_base_ids": rag.get(
+                    "knowledge_base_ids", rag.get("knowledgeBaseIds", [])
+                ),
+                "retrieval_strategy": rag.get(
+                    "retrieval_strategy", rag.get("retrievalStrategy", "hybrid")
+                ),
+                "top_k": rag.get("top_k", rag.get("topK", 5)),
+                "similarity_threshold": rag.get(
+                    "similarity_threshold", rag.get("similarityThreshold", 0.5)
+                ),
+                "tools_enabled": tools.get(
+                    "tools_enabled", tools.get("enabled", False)
+                ),
+                "tool_ids": tools.get("tool_ids", tools.get("toolIds", [])),
+                "welcome_message": advanced.get(
+                    "welcome_message", advanced.get("welcomeMessage", "")
+                ),
+                "suggested_questions": advanced.get(
+                    "suggested_questions", advanced.get("suggestedQuestions", [])
+                ),
+                "max_turns": advanced.get("max_turns", advanced.get("maxTurns", 20)),
+                "timeout": advanced.get("timeout", 60),
+            }
+        )
     else:
         allowed = set(AgentConfigSchema.model_fields)
         flat = {key: value for key, value in source.items() if key in allowed}

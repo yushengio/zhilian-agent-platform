@@ -1,6 +1,5 @@
 import re
 
-
 _SENTENCE_SPLIT = re.compile(r"(?<=[\u3002\uff01\uff1f.!?])\s*|\n+")
 _BOUNDARIES = "\u3002\uff01\uff1f.!?\n"
 
@@ -18,7 +17,9 @@ def _fixed_chunks(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
     while start < len(text):
         end = min(start + chunk_size, len(text))
         if end < len(text):
-            boundary = max(text.rfind(mark, start + chunk_size // 2, end) for mark in _BOUNDARIES)
+            boundary = max(
+                text.rfind(mark, start + chunk_size // 2, end) for mark in _BOUNDARIES
+            )
             if boundary >= start:
                 end = boundary + 1
         chunk = text[start:end].strip()
@@ -31,7 +32,9 @@ def _fixed_chunks(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
 
 
 def _sentences(text: str) -> list[str]:
-    return [sentence.strip() for sentence in _SENTENCE_SPLIT.split(text) if sentence.strip()]
+    return [
+        sentence.strip() for sentence in _SENTENCE_SPLIT.split(text) if sentence.strip()
+    ]
 
 
 def _sentence_chunks(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
@@ -61,7 +64,9 @@ def _sentence_chunks(text: str, chunk_size: int, chunk_overlap: int) -> list[str
     return [chunk.strip() for chunk in chunks if chunk.strip()]
 
 
-def chunk_text(text: str, method: str, chunk_size: int, chunk_overlap: int) -> list[str]:
+def chunk_text(
+    text: str, method: str, chunk_size: int, chunk_overlap: int
+) -> list[str]:
     _validate(chunk_size, chunk_overlap)
     text = text.strip()
     if not text:
@@ -71,7 +76,9 @@ def chunk_text(text: str, method: str, chunk_size: int, chunk_overlap: int) -> l
     if method == "sentence":
         return _sentence_chunks(text, chunk_size, chunk_overlap)
     if method == "paragraph":
-        paragraphs = [part.strip() for part in re.split(r"\n\s*\n", text) if part.strip()]
+        paragraphs = [
+            part.strip() for part in re.split(r"\n\s*\n", text) if part.strip()
+        ]
         groups: list[str] = []
         pending = ""
         for paragraph in paragraphs:

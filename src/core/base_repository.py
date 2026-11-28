@@ -1,7 +1,9 @@
 #  mybatis 的 basemapper
-from typing import TypeVar, Generic, Type, Sequence
-from sqlalchemy import select, delete, or_, func
+from typing import Generic, Sequence, Type, TypeVar
+
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.base_model import BaseModel
 
 # 泛型类型声明。 bound 表示 T 必须是 BaseModel 的子类
@@ -21,7 +23,6 @@ class BaseRepository(Generic[T]):
         stmt = select(self.model).offset(offset).limit(limit)
         result = await self.db.execute(stmt)
         return result.scalars().all()
-
 
     async def create(self, obj: T) -> T:
         self.db.add(obj)
@@ -49,11 +50,11 @@ class BaseRepository(Generic[T]):
     # userRepo.get_page(0,10,"admin",["username","email"])
     # permRepo.get_page(0,10,"list",["code","name"])
     async def get_page(
-            self,
-            offset: int = 0,
-            limit: int = 20,
-            keyword: str | None = None,
-            search_fields: list[str] | None = None,
+        self,
+        offset: int = 0,
+        limit: int = 20,
+        keyword: str | None = None,
+        search_fields: list[str] | None = None,
     ) -> tuple[list[T], int]:
         """
         通用分页 + 模糊搜索

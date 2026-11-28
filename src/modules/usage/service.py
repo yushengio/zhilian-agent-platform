@@ -39,29 +39,31 @@ async def record_usage(
     try:
         async with AsyncSessionLocal() as session:
             async with session.begin():
-                session.add(LLMUsageLog(
-                    source=context.source,
-                    kind=kind,
-                    user_id=context.user_id,
-                    provider_id=context.provider_id,
-                    model_id=context.model_id,
-                    model_name=context.model_name,
-                    agent_id=context.agent_id,
-                    conversation_id=context.conversation_id,
-                    message_id=context.message_id,
-                    knowledge_base_id=context.knowledge_base_id,
-                    document_id=context.document_id,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    total_tokens=prompt_tokens + completion_tokens,
-                    usage_estimated=usage_estimated,
-                    cost=cost,
-                    currency=currency,
-                    latency_ms=latency_ms,
-                    first_token_ms=first_token_ms,
-                    status=status,
-                    error_type=error_type,
-                    error_message=error_message,
-                ))
+                session.add(
+                    LLMUsageLog(
+                        source=context.source,
+                        kind=kind,
+                        user_id=context.user_id,
+                        provider_id=context.provider_id,
+                        model_id=context.model_id,
+                        model_name=context.model_name,
+                        agent_id=context.agent_id,
+                        conversation_id=context.conversation_id,
+                        message_id=context.message_id,
+                        knowledge_base_id=context.knowledge_base_id,
+                        document_id=context.document_id,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=prompt_tokens + completion_tokens,
+                        usage_estimated=usage_estimated,
+                        cost=cost,
+                        currency=currency,
+                        latency_ms=latency_ms,
+                        first_token_ms=first_token_ms,
+                        status=status,
+                        error_type=error_type,
+                        error_message=error_message,
+                    )
+                )
     except Exception as exc:
         logger.error(f"用量记录写入失败，异常类型: {type(exc).__name__}")

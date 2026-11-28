@@ -26,13 +26,27 @@ class LLMUsageLog(BaseModel):
     message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     knowledge_base_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     document_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    prompt_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    completion_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    usage_estimated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
-    cost: Mapped[Decimal] = mapped_column(Numeric(14, 6), nullable=False, default=Decimal("0"), server_default="0")
-    currency: Mapped[str] = mapped_column(String(10), nullable=False, default="CNY", server_default=text("'CNY'"))
-    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    prompt_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    completion_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    total_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    usage_estimated: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )
+    cost: Mapped[Decimal] = mapped_column(
+        Numeric(14, 6), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    currency: Mapped[str] = mapped_column(
+        String(10), nullable=False, default="CNY", server_default=text("'CNY'")
+    )
+    latency_ms: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     first_token_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     error_type: Mapped[str | None] = mapped_column(String(50), nullable=True)

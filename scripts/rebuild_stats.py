@@ -7,7 +7,9 @@ from src.modules.analytics.service import rebuild_daily_stats
 
 async def main():
     parser = argparse.ArgumentParser(description="重建每日用量汇总")
-    parser.add_argument("--from", dest="date_from", type=date.fromisoformat, required=True)
+    parser.add_argument(
+        "--from", dest="date_from", type=date.fromisoformat, required=True
+    )
     parser.add_argument("--to", dest="date_to", type=date.fromisoformat, required=True)
     args = parser.parse_args()
     if args.date_to < args.date_from:

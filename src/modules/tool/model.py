@@ -1,19 +1,19 @@
-from sqlalchemy import String, Text, Integer, JSON, Numeric, BigInteger, Boolean, Index
+from sqlalchemy import JSON, BigInteger, Boolean, Index, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+
 from src.core.base_model import BaseModel
 
 
 class Tool(BaseModel):
     """工具表"""
+
     __tablename__ = "tools"
 
     name: Mapped[str] = mapped_column(String(200), unique=True, comment="工具名称")
     description: Mapped[str | None] = mapped_column(
         Text, nullable=True, comment="工具描述"
     )
-    type: Mapped[str] = mapped_column(
-        String(50), comment="工具类型: builtin/http_api"
-    )
+    type: Mapped[str] = mapped_column(String(50), comment="工具类型: builtin/http_api")
     status: Mapped[str] = mapped_column(
         String(50), default="disabled", comment="状态: enabled/disabled/error"
     )
@@ -21,8 +21,7 @@ class Tool(BaseModel):
         JSON, nullable=True, comment="工具配置（因类型而异）"
     )
     function_definition: Mapped[dict | None] = mapped_column(
-        JSON, nullable=True,
-        comment="Function Calling 定义（OpenAI 格式）"
+        JSON, nullable=True, comment="Function Calling 定义（OpenAI 格式）"
     )
     call_count_7d: Mapped[int] = mapped_column(
         Integer, default=0, comment="近7天调用次数（兼容旧字段，读取时由日志聚合）"
@@ -40,8 +39,11 @@ class Tool(BaseModel):
 
 class ToolCallLog(BaseModel):
     """工具执行记录，为工具调用统计提供数据源。"""
+
     __tablename__ = "tool_call_logs"
-    __table_args__ = (Index("ix_tool_call_logs_tool_created_at", "tool_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_tool_call_logs_tool_created_at", "tool_id", "created_at"),
+    )
 
     tool_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     tool_name: Mapped[str] = mapped_column(String(200), nullable=False)

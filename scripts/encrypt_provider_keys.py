@@ -1,7 +1,7 @@
 import asyncio
 
-from sqlalchemy import select
 from cryptography.fernet import InvalidToken
+from sqlalchemy import select
 
 from src.infra.database import AsyncSessionLocal
 from src.modules.provider.model import ModelProvider
@@ -12,7 +12,11 @@ async def encrypt_provider_keys() -> int:
     changed = 0
     async with AsyncSessionLocal() as session:
         async with session.begin():
-            providers = (await session.scalars(select(ModelProvider).where(ModelProvider.api_key.is_not(None)))).all()
+            providers = (
+                await session.scalars(
+                    select(ModelProvider).where(ModelProvider.api_key.is_not(None))
+                )
+            ).all()
             for provider in providers:
                 try:
                     decrypt(provider.api_key)

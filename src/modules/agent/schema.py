@@ -1,11 +1,13 @@
 from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
-from datetime import datetime
+
 from src.core.base_schema import UtcDateTime
 
 
 class AgentConfigSchema(BaseModel):
     """与前端一致的扁平 Agent 配置。"""
+
     system_prompt: str = Field(default="", max_length=20000)
     prompt_id: int | None = None
     temperature: float = Field(default=0.7, ge=0, le=2)

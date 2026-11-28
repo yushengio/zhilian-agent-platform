@@ -1,13 +1,13 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.base_repository import BaseRepository
 from src.modules.user.model import User
 
+
 class UserRepository(BaseRepository[User]):
-    SEARCH_FIELDS = [
-        'username',
-        'email'
-    ]
+    SEARCH_FIELDS = ["username", "email"]
+
     def __init__(self, db: AsyncSession):
         super().__init__(User, db)
 
@@ -22,7 +22,7 @@ class UserRepository(BaseRepository[User]):
         return result.scalar_one_or_none()
 
     # 分页搜索
-    async def search_page(self, offset: int,
-                          limit: int,
-                          keyword: str | None) -> tuple[list[User], int]:
-        return await self.get_page(offset, limit,keyword,self.SEARCH_FIELDS)
+    async def search_page(
+        self, offset: int, limit: int, keyword: str | None
+    ) -> tuple[list[User], int]:
+        return await self.get_page(offset, limit, keyword, self.SEARCH_FIELDS)
