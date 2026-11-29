@@ -116,7 +116,7 @@ async def _validate_url(url: str) -> None:
     except ValueError:
         ips = await _resolve_public_ips(host)
     for address in ips:
-        if str(address) in _METADATA_IPS or any(
+        if (address.version == 4 and address in ipaddress.ip_network("100.64.0.0/10")) or str(address) in _METADATA_IPS or any(
             (
                 address.is_private,
                 address.is_loopback,

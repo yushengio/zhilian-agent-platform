@@ -1,6 +1,8 @@
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import BizException
+from src.infra.database import after_commit
 from src.infra.redis_cache import get_redis_client
 from src.modules.role.repository import RoleRepository
 from src.modules.user.model import User
@@ -52,7 +54,7 @@ class UserService:
         # 4. user.roles = role_list（整体替换）
         user.roles = role_list
         redis = await get_redis_client()
-        await redis.delete(f"perm:user:{user.id}")
+        after_commit(self.repo.db, redis.delete, f"perm:user:{user.id}")
         # 5. flush + refresh
         await self.repo.update(user)
         # 6. 返回 user
@@ -72,5 +74,14 @@ class UserService:
     ) -> tuple[list[User], int]:
         return await self.repo.search_page(offset, limit, keyword)
 
-    async def delete_user(self, user_id: int) -> None:
+    async def delete_user(self, user_id: int, actor_id: int) -> None:
+        if user_id == actor_id:
+            raise BizException(code=400, message="不能删除当前登录账户")
+        # 锁住启用管理员集合，避免并发删除最后一个管理员。
+        admins = (await self.repo.db.scalars(select(User).where(User.is_superuser.is_(True), User.is_active.is_(True)).with_for_update())).all()
+        user = await self.get_user(user_id)
+        if user.is_superuser and user.is_active and len(admins) <= 1:
+            raise BizException(code=400, message="不能删除最后一个超级管理员")
         await self.repo.delete_by_id(user_id)
+        redis = await get_redis_client()
+        after_commit(self.repo.db, redis.delete, f"perm:user:{user_id}")

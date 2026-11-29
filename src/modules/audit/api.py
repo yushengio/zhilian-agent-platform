@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import ResponseSchema
+from src.core.csv_utils import csv_safe
 from src.core.deps import require_permission
 from src.infra.database import get_db
 from src.modules.audit.service import list_audit_logs
@@ -89,7 +90,7 @@ async def export_logs(
         for row in data["items"]:
             writer.writerow(
                 [
-                    row[k]
+                    csv_safe(row[k])
                     for k in (
                         "created_at",
                         "username",

@@ -6,7 +6,7 @@ from src.core.base_schema import PageResult, ResponseSchema
 from src.core.deps import PageParams, require_permission
 from src.core.deps import get_current_user as current_user_dependency
 from src.core.exceptions import BizException
-from src.infra.database import get_db
+from src.infra.database import after_commit, get_db
 from src.infra.redis_cache import get_redis_client
 from src.modules.audit.service import audit, audit_write_routes
 from src.modules.role.schema import RoleRead
@@ -139,7 +139,7 @@ async def change_password(
     user.hashed_password = hash_password(data.new_password)
     user.password_version += 1
     await svc.repo.update(user)
-    await redis.delete(f"perm:user:{user.id}")
+    after_commit(svc.repo.db, redis.delete, f"perm:user:{user.id}")
     await audit(
         request,
         user,
@@ -183,7 +183,7 @@ async def admin_update_user(
     if values.get("is_active") is False:
         user.password_version += 1
     await svc.repo.update(user)
-    await redis.delete(f"perm:user:{user.id}")
+    after_commit(svc.repo.db, redis.delete, f"perm:user:{user.id}")
     await audit(
         request,
         actor,
@@ -214,7 +214,7 @@ async def reset_user_password(
     user.hashed_password = hash_password(password)
     user.password_version += 1
     await svc.repo.update(user)
-    await redis.delete(f"perm:user:{user.id}")
+    after_commit(svc.repo.db, redis.delete, f"perm:user:{user.id}")
     await audit(
         request,
         actor,
@@ -300,9 +300,10 @@ async def get_user_roles_list(
 )
 async def delete_user(
     user_id: int,
+    actor: User = Depends(current_user_dependency),
     svc: UserService = Depends(get_user_service),
 ):
-    await svc.delete_user(user_id)
+    await svc.delete_user(user_id, actor.id)
     return ResponseSchema()
 
 

@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -58,7 +59,10 @@ async def sync_builtins(session) -> int:
 
 async def run_builtin(name: str, args: dict, ctx: dict):
     if name == "calculator":
-        return calculate(args["expression"])
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(calculate, args["expression"]), timeout=1)
+        except asyncio.TimeoutError as exc:
+            raise ValueError("计算超时，请简化表达式") from exc
     if name == "get_current_time":
         zone_name = args.get("timezone", "Asia/Shanghai")
         now = datetime.now(ZoneInfo(zone_name))

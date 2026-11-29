@@ -11,6 +11,7 @@ from sqlalchemy import case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import PageResult, ResponseSchema
+from src.core.csv_utils import csv_safe
 from src.core.deps import get_current_user, require_permission
 from src.core.exceptions import BizException, PermissionDeniedException
 from src.infra.database import get_db
@@ -553,14 +554,14 @@ async def export_conversations(data: dict, db: AsyncSession = Depends(get_db)):
         for item in result.items:
             writer.writerow(
                 [
-                    item.id,
-                    item.title,
-                    item.agent_name,
-                    item.user_name,
-                    item.status,
-                    item.total_tokens,
-                    item.total_cost,
-                    item.created_at,
+                    item.get("id"),
+                    csv_safe(item.get("title")),
+                    csv_safe(item.get("agent_name")),
+                    csv_safe(item.get("user_name")),
+                    csv_safe(item.get("status")),
+                    item.get("total_tokens"),
+                    item.get("total_cost"),
+                    item.get("created_at"),
                 ]
             )
             yield stream.getvalue()

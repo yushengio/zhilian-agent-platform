@@ -1,6 +1,25 @@
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession as SQLAlchemyAsyncSession
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from src.core.config import get_settings
+
+
+class AsyncSession(SQLAlchemyAsyncSession):
+    """提交后的副作用统一排队；回滚丢弃，显式提交与请求提交共用。"""
+    async def commit(self):
+        await super().commit()
+        callbacks = self.info.pop("after_commit", [])
+        for callback, args, kwargs in callbacks:
+            await callback(*args, **kwargs)
+
+    async def rollback(self):
+        self.info.pop("after_commit", None)
+        await super().rollback()
+
+
+def after_commit(session, callback, *args, **kwargs):
+    session.info.setdefault("after_commit", []).append((callback, args, kwargs))
+
 
 settings = get_settings()
 

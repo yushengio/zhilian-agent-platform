@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import ResponseSchema
 from src.core.deps import get_current_user
+from src.core.request_utils import get_client_ip
 from src.infra.database import get_db
 from src.infra.redis_cache import get_redis_client
 from src.modules.audit.service import audit, audit_write_routes
@@ -28,24 +29,18 @@ async def login(
     request: Request,
     svc: AuthService = Depends(get_auth_service),
 ):
-    # 可选代理头只在显式信任反向代理时使用。
-    from src.core.config import get_settings
-
-    ip = request.client.host if request.client else "unknown"
-    if get_settings().TRUST_PROXY_HEADERS and request.headers.get("x-forwarded-for"):
-        ip = request.headers["x-forwarded-for"].split(",", 1)[0].strip()
-    data.__dict__["_client_ip"] = ip
+    ip = get_client_ip(request)
     try:
         resp = await svc.login(data, ip)
         await svc.user_repo.db.commit()
     except Exception as exc:
-        if hasattr(exc, "code"):
+        if hasattr(exc, "code") and exc.code != 429:
             await audit(
                 request,
                 None,
                 "login_failed",
                 "auth",
-                resource_name=data.username,
+                resource_name=data.username[:100],
                 status="failure",
                 error_message=type(exc).__name__,
             )

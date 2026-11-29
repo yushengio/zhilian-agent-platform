@@ -2,6 +2,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import BizException
+from src.infra.database import after_commit
 from src.modules.permission.repository import PermissionRepository
 from src.modules.role.model import Role
 from src.modules.role.repository import RoleRepository
@@ -82,7 +83,7 @@ class RoleService:
         ).all()
         redis = await get_redis_client()
         if users:
-            await redis.delete(*(f"perm:user:{user.id}" for user in users))
+            after_commit(self.repo.db, redis.delete, *(f"perm:user:{user.id}" for user in users))
 
     async def search_page(
         self, offset: int, limit: int, keyword: str | None

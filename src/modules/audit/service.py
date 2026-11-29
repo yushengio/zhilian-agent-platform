@@ -7,6 +7,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import get_settings
+from src.core.request_utils import get_client_ip
 from src.infra.database import AsyncSessionLocal
 from src.modules.audit.model import AuditLog
 from src.modules.user.model import User
@@ -180,11 +181,7 @@ async def audit(
     status="success",
     error_message: str | None = None,
 ):
-    client = request.client.host if request.client else None
-    if get_settings().TRUST_PROXY_HEADERS:
-        forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
-            client = forwarded.split(",", 1)[0].strip()
+    client = get_client_ip(request)
     async with AsyncSessionLocal() as db:
         db.add(
             AuditLog(

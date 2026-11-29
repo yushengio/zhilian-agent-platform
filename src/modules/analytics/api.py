@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import ResponseSchema
 from src.core.config import get_settings
+from src.core.csv_utils import csv_safe
 from src.core.deps import require_permission
 from src.infra.database import get_db
 from src.modules.agent.model import Agent
@@ -501,7 +502,7 @@ async def analytics_export(
         writer = csv.writer(stream)
         writer.writerow(list(data["daily"][0].keys()) if data["daily"] else ["date"])
         for row in data["daily"]:
-            writer.writerow(row.values())
+            writer.writerow([csv_safe(value) for value in row.values()])
             yield stream.getvalue()
             stream.seek(0)
             stream.truncate(0)
