@@ -125,4 +125,4 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 
 ### 补审问题修复与后续验收
 
-用户已授权更新 AGENTS.md，允许工作分支 push、PR 和 CI。补审问题已修复，后端 222 passed / 4 deselected，前端 39 tests 及 tsc/lint/format/build 通过，Chromium 审查重复 3 次共 12 passed。本机独立 cg-verify 生产 Compose 7/7 healthy，并经 nginx 实测登录及告警创建/编辑/测试。工作分支已推送，PR #1；真实 GitHub CI 后端/前端成功，E2E 成功（首轮 1 flaky / 4 passed，定位后已修复测试按钮抢跑，继续跟进最终提交）。全新 WSL2 Linux 独立 daemon 初始零镜像/容器/卷，网络拉取和首次构建后 7/7 healthy，ready 四项全 true，nginx 登录及告警操作均通过。详细决策和证据见 delivery/supplement.md。
+已完成。用户已授权更新 AGENTS.md，允许工作分支 push、PR 和 CI。补审问题已修复，后端 222 passed / 4 deselected，前端 39 tests 及 tsc/lint/format/build 通过，Chromium 审查重复 3 次共 12 passed。本机独立 cg-verify 生产 Compose 7/7 healthy，并经 nginx 实测登录及告警创建/编辑/测试。工作分支已推送，PR #1；最终代码 0145cf5 的 GitHub CI 后端/前端成功，E2E 5 passed，无 flaky。全新 WSL2 Linux 独立 daemon 初始零镜像/容器/卷，网络拉取和首次构建后 7/7 healthy，ready 四项全 true，nginx 登录及告警操作均通过。临时验收环境已清理，开发前后端保持可用。详细决策和证据见 delivery/supplement.md。
