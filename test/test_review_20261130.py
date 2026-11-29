@@ -83,7 +83,6 @@ async def prepare(agent_id, user_id, conversation_id=None, use_draft=True):
         )
 
 
-@pytest.mark.xfail(strict=True, reason="R02: 数据库历史被反转，助手回复丢失或错序")
 async def test_history_loaded_from_database_preserves_chronology(monkeypatch):
     user, aid, *_ = await resources()
     first = await prepare(aid, user.id)
@@ -108,7 +107,6 @@ async def test_history_loaded_from_database_preserves_chronology(monkeypatch):
     assert [item["role"] for item in trimmed] == ["user", "assistant"], trimmed
 
 
-@pytest.mark.xfail(strict=True, reason="R03: 已绑定工具按显示名称匹配函数名")
 async def test_runtime_dispatches_bound_function_name_and_records_tool_log(monkeypatch):
     user, aid, *_ = await resources()
     async with AsyncSessionLocal() as db:
@@ -415,9 +413,6 @@ async def test_model_identity_update_is_not_silently_ignored(client):
     )
 
 
-@pytest.mark.xfail(
-    strict=True, reason="R09: 页面 function_calling 与客户端 function_call 不一致"
-)
 async def test_model_form_tool_capability_reaches_client(client):
     user, _, mid, *_ = await resources()
     headers = {"Authorization": "Bearer " + token_for(user)}
@@ -641,9 +636,6 @@ async def test_agent_rollback_rejects_deleted_historical_resource(client):
     assert rolled["code"] != 200, rolled["data"]["config"]["tool_ids"]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="R13: aclose 经 ChatLease 关闭时未保存部分助手回复"
-)
 async def test_stream_generator_close_persists_cancelled_partial_reply(monkeypatch):
     from src.infra.chat_limits import ChatLease
 

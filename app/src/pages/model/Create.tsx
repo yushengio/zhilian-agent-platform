@@ -27,7 +27,7 @@ const CAPABILITY_OPTIONS = [
   'image',
   'audio',
   'vision',
-  'function_calling',
+  'function_call',
 ];
 
 export default function ModelCreate() {

@@ -1,7 +1,16 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+from src.modules.model.capabilities import normalize_capabilities
 
 
-class ModelCreate(BaseModel):
+class CapabilitySchema(BaseModel):
+    @field_validator("capabilities", check_fields=False)
+    @classmethod
+    def canonical_capabilities(cls, value):
+        return normalize_capabilities(value) if value is not None else None
+
+
+class ModelCreate(CapabilitySchema):
     name: str
     model_id: str
     provider_id: int
@@ -14,7 +23,7 @@ class ModelCreate(BaseModel):
     description: str | None = None
 
 
-class ModelUpdate(BaseModel):
+class ModelUpdate(CapabilitySchema):
     name: str | None = None
     capabilities: list[str] | None = None
     context_length: int | None = None
@@ -26,7 +35,7 @@ class ModelUpdate(BaseModel):
     description: str | None = None
 
 
-class ModelRead(BaseModel):
+class ModelRead(CapabilitySchema):
     id: int
     name: str
     model_id: str

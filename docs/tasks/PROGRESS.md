@@ -145,4 +145,5 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 用户授权按 A→F 修复并逐组提交，最终推送现有工作分支/PR并跟进CI，不自行合并。执行计划与契约见 `docs/reviews/2026-11-30-续审修复交付.md`。继续保留原报告和原作品集文档，测试严格 chenguang_test/Redis15，模型全部mock，不操作开发库。
 
 - A / R01 已完成：规范化origin后决定Header占位符保留，跨源清除旧密钥、新值重新加密，前端提示同源规则。移除R01 xfail。后端253passed/1skipped/4deselected/13xfail，Ruff/diff通过；前端tsc/lint/format、56passed/1expectedfail/build通过；Chromium14passed。剩余标记均属于后续组，提交见Git历史“续审修复 A”。起始误重叠的测试结果已明确废弃，最终数据库验收串行通过。
-- B–F 待执行，不把剩余预期失败标记作为修复完成。
+- B / R02 R03 R09 R13 已完成：历史正序/工具函数名与绑定启用边界/function_call别名规范/关闭与取消消息及SDK用量清理。后端264passed/1skipped/4deselected/9xfail，Ruff/diff通过；前端tsc/lint/format、56passed/1expectedfail/build，Chromium14passed。移除4个xfail，新增7项回归；正常done关闭保持success，禁用内置检索不能被隐式重新开放。提交见Git历史“续审修复 B”。
+- C–F 待执行，不把剩余预期失败标记作为修复完成。

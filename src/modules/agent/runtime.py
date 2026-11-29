@@ -2,10 +2,12 @@ import asyncio
 import hashlib
 import json
 import time
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 
+import anyio
 from loguru import logger
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import selectinload
@@ -46,6 +48,7 @@ class RuntimeContext:
     tools: list[Tool]
     source: str = "agent_debug"
     api_key_id: int | None = None
+    rag_tool_allowed: bool = True
 
 
 def _event(name: str, data: dict) -> str:
@@ -139,6 +142,7 @@ async def prepare_agent_chat(
             raise BizException(code=45008, message="对话不存在或无权访问")
 
     enabled_tools: list[Tool] = []
+    rag_tool_status = await db.scalar(select(Tool.status).where(Tool.name == "knowledge_search", Tool.type == "builtin"))
     if config.tools_enabled and config.tool_ids:
         enabled_tools = list(
             (
@@ -193,7 +197,6 @@ async def prepare_agent_chat(
                 )
             ).all()
         )
-        history_records.reverse()
         history = []
         for item in history_records:
             payload = {"role": item.role, "content": item.content}
@@ -216,6 +219,7 @@ async def prepare_agent_chat(
         tools=enabled_tools,
         source="agent_api" if source == "api" else "agent_debug",
         api_key_id=api_key_id,
+        rag_tool_allowed=rag_tool_status != "disabled",
     )
 
 
@@ -224,12 +228,13 @@ def _tool_definitions(context: RuntimeContext, allow_tools: bool) -> list[dict] 
         [
             {"type": "function", "function": item.function_definition}
             for item in context.tools
-            if item.function_definition
+            if item.function_definition and item.status == "enabled"
         ]
         if context.config.tools_enabled and allow_tools
         else []
     )
-    if context.config.rag_enabled and context.config.knowledge_base_ids and allow_tools:
+    if (context.config.rag_enabled and context.config.knowledge_base_ids and allow_tools and context.rag_tool_allowed
+            and not any(item["function"]["name"] == "knowledge_search" for item in definitions)):
         definitions.append(
             {
                 "type": "function",
@@ -240,6 +245,16 @@ def _tool_definitions(context: RuntimeContext, allow_tools: bool) -> list[dict] 
             }
         )
     return definitions or None
+
+
+@asynccontextmanager
+async def _closing_stream(stream):
+    """先关闭模型流并记录取消用量，再由运行时关联取消回复。"""
+    try:
+        yield stream
+    finally:
+        with anyio.CancelScope(shield=True):
+            await stream.aclose()
 
 
 async def _persist_tool_call(
@@ -367,6 +382,7 @@ async def _link_reply_usage(session, context: RuntimeContext, reply_id: int) -> 
 
 async def stream_agent_chat(context: RuntimeContext, message: str):
     started = time.perf_counter()
+    finished = False
     trace: list[dict] = []
     prompt_tokens = completion_tokens = 0
     total_cost = Decimal("0")
@@ -472,7 +488,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                     message_id=context.user_message_id,
                 )
                 usage_ctx.source = context.source
-                async for chunk in chat_stream(
+                async with _closing_stream(chat_stream(
                     context.target,
                     messages,
                     tools=tools,
@@ -482,20 +498,21 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                     timeout=context.config.timeout,
                     source=context.source,
                     usage_context=usage_ctx,
-                ):
-                    if chunk.content:
-                        round_text += chunk.content
-                        partial_content = round_text
-                        yield _event("token", {"delta": chunk.content})
-                    if chunk.reasoning_content:
-                        round_reasoning += chunk.reasoning_content
-                        partial_reasoning = round_reasoning
-                        yield _event("reasoning", {"delta": chunk.reasoning_content})
-                    if chunk.done:
-                        round_calls = chunk.tool_calls
-                        usage = chunk.usage or {}
-                        call_latency = chunk.latency_ms or 0
-                        first_token_ms = chunk.first_token_ms
+                )) as response_stream:
+                    async for chunk in response_stream:
+                        if chunk.content:
+                            round_text += chunk.content
+                            partial_content = round_text
+                            yield _event("token", {"delta": chunk.content})
+                        if chunk.reasoning_content:
+                            round_reasoning += chunk.reasoning_content
+                            partial_reasoning = round_reasoning
+                            yield _event("reasoning", {"delta": chunk.reasoning_content})
+                        if chunk.done:
+                            round_calls = chunk.tool_calls
+                            usage = chunk.usage or {}
+                            call_latency = chunk.latency_ms or 0
+                            first_token_ms = chunk.first_token_ms
                 round_prompt = int(usage.get("prompt_tokens", 0))
                 round_completion = int(usage.get("completion_tokens", 0))
                 prompt_tokens += round_prompt
@@ -613,10 +630,12 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                                 "arguments": arguments,
                             }
                         )
+                        declared = {item["function"]["name"] for item in (tools or [])}
                         tool = next(
-                            (item for item in context.tools if item.name == name), None
-                        )
-                        if tool is None and name not in BUILTINS:
+                            (item for item in context.tools if item.status == "enabled"
+                             and (item.function_definition or {}).get("name") == name), None
+                        ) if context.config.tools_enabled else None
+                        if name not in declared or (tool is None and name != "knowledge_search"):
                             immediate_result = ToolExecutionResult(
                                 False, error="工具未绑定或不存在"
                             )
@@ -641,10 +660,6 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                                     _run_runtime_tool(context, tool, name, arguments)
                                 )
                                 pending_tasks.append(task)
-                        if name not in BUILTINS and tool is None:
-                            immediate_result = ToolExecutionResult(
-                                False, error="工具未绑定或不存在"
-                            )
                     prepared_calls.append(
                         (call_id, name, arguments, tool, immediate_result)
                     )
@@ -715,44 +730,59 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 if last_assistant and last_assistant.role == "assistant":
                     last_assistant.trace = trace
                     await session.commit()
+            finished = True
             yield _event("done", done)
-    except asyncio.CancelledError:
-        final_status = "cancelled"
-        async with AsyncSessionLocal() as session:
-            last_assistant = (
-                await session.get(Message, current_round_message_id)
-                if current_round_message_id is not None
-                else None
-            )
-            if last_assistant is None:
-                last_assistant = Message(
-                    conversation_id=context.conversation_id,
-                    role="assistant",
-                    content=partial_content,
-                    reasoning_content=partial_reasoning or None,
-                    model_name=context.target.model_name,
-                    status="cancelled",
-                    trace=trace,
+    except (asyncio.CancelledError, GeneratorExit):
+        if finished:
+            raise
+        with anyio.CancelScope(shield=True):
+            final_status = "cancelled"
+            async with AsyncSessionLocal() as session:
+                last_assistant = (
+                    await session.get(Message, current_round_message_id)
+                    if current_round_message_id is not None
+                    else None
                 )
-                session.add(last_assistant)
-                await session.flush()
-                final_message_id = last_assistant.id
-                await session.execute(
-                    update(Conversation)
-                    .where(
-                        Conversation.id == context.conversation_id,
+                if last_assistant is None:
+                    last_assistant = Message(
+                        conversation_id=context.conversation_id,
+                        role="assistant",
+                        content=partial_content,
+                        reasoning_content=partial_reasoning or None,
+                        model_name=context.target.model_name,
+                        status="cancelled",
+                        trace=trace,
                     )
-                    .values(message_count=Conversation.message_count + 1)
-                )
-            else:
-                last_assistant.status = "cancelled"
-                last_assistant.trace = trace
-            await _link_reply_usage(session, context, last_assistant.id)
-            conversation = await session.get(Conversation, context.conversation_id)
-            if conversation:
-                conversation.status = "completed"
-                await _sync_conversation_usage(session, conversation)
-            await session.commit()
+                    session.add(last_assistant)
+                    await session.flush()
+                    final_message_id = last_assistant.id
+                    await session.execute(
+                        update(Conversation)
+                        .where(
+                            Conversation.id == context.conversation_id,
+                        )
+                        .values(message_count=Conversation.message_count + 1)
+                    )
+                else:
+                    last_assistant.status = "cancelled"
+                    last_assistant.trace = trace
+                usage_totals = (await session.execute(select(
+                    func.coalesce(func.sum(LLMUsageLog.prompt_tokens), 0),
+                    func.coalesce(func.sum(LLMUsageLog.completion_tokens), 0),
+                    func.coalesce(func.sum(LLMUsageLog.cost), 0),
+                ).where(LLMUsageLog.conversation_id == context.conversation_id,
+                        LLMUsageLog.message_id == context.user_message_id,
+                        LLMUsageLog.kind == "chat"))).one()
+                if current_round_message_id is None:
+                    last_assistant.prompt_tokens = int(usage_totals[0])
+                    last_assistant.completion_tokens = int(usage_totals[1])
+                    last_assistant.cost = usage_totals[2]
+                await _link_reply_usage(session, context, last_assistant.id)
+                conversation = await session.get(Conversation, context.conversation_id)
+                if conversation:
+                    conversation.status = "completed"
+                    await _sync_conversation_usage(session, conversation)
+                await session.commit()
         raise
     except Exception as exc:
         logger.exception(f"Agent 对话失败 agent_id={context.agent_id}")

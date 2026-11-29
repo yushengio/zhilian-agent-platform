@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.core.exceptions import BizException
+from src.modules.model.capabilities import normalize_capabilities
 from src.modules.model.model import LLMModel
 from src.modules.provider.schema import SUPPORTED_PROVIDER_TYPES
 from src.modules.provider.service import ProviderService
@@ -100,7 +101,7 @@ def _supported_tools(
 ) -> list[dict[str, Any]] | None:
     if not tools:
         return None
-    if "function_call" in target.capabilities:
+    if "function_call" in normalize_capabilities(target.capabilities):
         return tools
     logger.warning(f"模型不支持工具调用，忽略 tools: model_id={target.model_db_id}")
     return None
@@ -170,7 +171,7 @@ async def resolve_target(db: AsyncSession, model_db_id: int) -> LLMTarget:
         input_price=Decimal(str(model.input_price or 0)),
         output_price=Decimal(str(model.output_price or 0)),
         currency=model.currency,
-        capabilities=[item for item in (model.capabilities or "").split(",") if item],
+        capabilities=normalize_capabilities([item for item in (model.capabilities or "").split(",") if item]),
         context_length=model.context_length,
     )
 

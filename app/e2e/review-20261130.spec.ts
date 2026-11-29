@@ -50,13 +50,13 @@ async function setup(page: Page) {
   return writes;
 }
 
-test('R09 取证：表单发送 function_calling，客户端要求 function_call', async ({ page }) => {
+test('R09 修复：表单发送客户端使用的 function_call', async ({ page }) => {
   const writes = await setup(page);
-  await page.getByText('function_calling', { exact: true }).click();
+  await page.getByText('function_call', { exact: true }).click();
   await page.getByRole('button', { name: '添加模型', exact: true }).click();
   await expect(page).toHaveURL(/\/models$/);
-  expect(writes[0].capabilities).toContain('function_calling');
-  expect(writes[0].capabilities).not.toContain('function_call');
+  expect(writes[0].capabilities).toContain('function_call');
+  expect(writes[0].capabilities).not.toContain('function_calling');
 });
 
 test('R10 取证：M tokens 被写入 currency，价格未转换为每千 token', async ({ page }) => {
