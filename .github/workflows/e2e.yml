@@ -1,6 +1,7 @@
 name: E2E
 on:
   workflow_dispatch:
+  pull_request:
 permissions:
   contents: read
 jobs:
@@ -11,7 +12,7 @@ jobs:
         image: mysql:8.4
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: chenguang_e2e
+          MYSQL_DATABASE: chenguang_test
         ports: ["3306:3306"]
         options: >-
           --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
@@ -26,7 +27,7 @@ jobs:
       DB_HOST: 127.0.0.1
       DB_USER: root
       DB_PASSWORD: root
-      DB_NAME: chenguang_e2e
+      DB_NAME: chenguang_test
       REDIS_HOST: 127.0.0.1
       REDIS_DB: 15
       JWT_SECRET_KEY: ci-e2e-test-secret-not-used-outside-ci-0123456789abcdef

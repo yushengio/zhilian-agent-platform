@@ -54,9 +54,9 @@ def migrate_config(config: dict | None) -> dict:
                 "timeout": advanced.get("timeout", 60),
             }
         )
-    else:
-        allowed = set(AgentConfigSchema.model_fields)
-        flat = {key: value for key, value in source.items() if key in allowed}
+    allowed = set(AgentConfigSchema.model_fields)
+    # 混合格式迁移时，只用旧嵌套配置补缺省值；显式扁平字段优先。
+    flat.update({key: value for key, value in source.items() if key in allowed})
     return AgentConfigSchema.model_validate(flat).model_dump()
 
 

@@ -1,6 +1,7 @@
 import { useLoadError } from '@/hooks/loadError';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Select,
@@ -18,36 +19,58 @@ export default function AnalyticsEvaluation() {
   const reportLoadError = useLoadError();
   const [stats, setStats] = useState<EvaluationStats | null>(null);
   const [period, setPeriod] = useState('30d');
+  const [agent, setAgent] = useState('');
+  const [model, setModel] = useState('');
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
     analyticsService
-      .getEvaluationStats({ period })
+      .getEvaluationStats({
+        period,
+        agent_id: agent ? Number(agent) : undefined,
+        model_id: model ? Number(model) : undefined,
+      })
       .then((data) => active && setStats(data))
       .catch(() => reportLoadError())
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [period, reportLoadError]);
+  }, [period, agent, model, reportLoadError]);
   return (
     <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold">效果评估</h1>
           <p className="mt-1 text-muted-foreground">根据用户反馈与对话状态统计</p>
         </div>
-        <Select value={period} onValueChange={setPeriod}>
-          <SelectTrigger className="w-36">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="today">今天</SelectItem>
-            <SelectItem value="7d">最近 7 天</SelectItem>
-            <SelectItem value="30d">最近 30 天</SelectItem>
-            <SelectItem value="90d">最近 90 天</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="flex flex-wrap gap-2">
+          <Select value={period} onValueChange={setPeriod}>
+            <SelectTrigger className="w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="today">今天</SelectItem>
+              <SelectItem value="7d">最近 7 天</SelectItem>
+              <SelectItem value="30d">最近 30 天</SelectItem>
+              <SelectItem value="90d">最近 90 天</SelectItem>
+            </SelectContent>
+          </Select>
+          <Input
+            className="w-28"
+            type="number"
+            placeholder="Agent ID"
+            value={agent}
+            onChange={(e) => setAgent(e.target.value)}
+          />
+          <Input
+            className="w-28"
+            type="number"
+            placeholder="模型 ID"
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+          />
+        </div>
       </div>
       {loading || !stats ? (
         <div className="p-10 text-center text-muted-foreground">加载中...</div>

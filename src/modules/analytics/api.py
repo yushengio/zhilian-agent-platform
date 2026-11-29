@@ -4,8 +4,9 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import String, and_, case, column, func, select, text, true
+from sqlalchemy import String, and_, case, column, func, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.core.base_schema import ResponseSchema
 from src.core.config import get_settings
@@ -371,21 +372,71 @@ async def evaluation(
     utc_end = datetime.combine(
         end + timedelta(days=1), datetime.min.time()
     ) - timedelta(hours=8)
-    base = select(Conversation.id).where(
+    conversations = select(Conversation.id).correlate(None)
+    if agent_id is not None:
+        conversations = conversations.where(Conversation.agent_id == agent_id)
+    # 标注和标签属于会话，仍按会话创建日统计，保留没有助手回复的会话。
+    base = conversations.where(
         Conversation.created_at >= utc_start, Conversation.created_at < utc_end
     )
-    if agent_id is not None:
-        base = base.where(Conversation.agent_id == agent_id)
+    conditions = [
+        Message.conversation_id.in_(conversations),
+        Message.role == "assistant",
+        Message.created_at >= utc_start,
+        Message.created_at < utc_end,
+    ]
     if model_id is not None:
         matched_conversations = select(LLMUsageLog.conversation_id).where(
             LLMUsageLog.model_id == model_id,
+            LLMUsageLog.kind == "chat",
             LLMUsageLog.conversation_id.is_not(None),
             LLMUsageLog.created_at >= utc_start,
             LLMUsageLog.created_at < utc_end,
         )
         base = base.where(Conversation.id.in_(matched_conversations))
+        user_message = aliased(Message)
+        linked_user = (
+            select(user_message.id)
+            .where(
+                user_message.conversation_id == Message.conversation_id,
+                user_message.role == "user",
+                user_message.id == LLMUsageLog.message_id,
+            )
+            .correlate(Message, LLMUsageLog)
+            .exists()
+        )
+        direct_usage = aliased(LLMUsageLog)
+        has_direct_link = (
+            select(direct_usage.id)
+            .where(
+                direct_usage.conversation_id == Message.conversation_id,
+                direct_usage.message_id == Message.id,
+                direct_usage.kind == "chat",
+            )
+            .correlate(Message)
+            .exists()
+        )
+        # 优先确切回复关联；历史提问/空关联只能按持久化模型名回退，不推断并发轮次顺序。
+        matched_usage = (
+            select(LLMUsageLog.id)
+            .where(
+                LLMUsageLog.conversation_id == Message.conversation_id,
+                LLMUsageLog.kind == "chat",
+                LLMUsageLog.model_id == model_id,
+                or_(
+                    LLMUsageLog.message_id == Message.id,
+                    and_(
+                        ~has_direct_link,
+                        or_(LLMUsageLog.message_id.is_(None), linked_user),
+                        LLMUsageLog.model_name == Message.model_name,
+                    ),
+                ),
+            )
+            .correlate(Message)
+            .exists()
+        )
+        conditions.append(matched_usage)
     # 内容只在最近10条点踩中以SQL LEFT读取，其他统计全部留在数据库完成。
-    conditions = [Message.conversation_id.in_(base), Message.role == "assistant"]
 
     def count_if(condition):
         return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
@@ -479,10 +530,20 @@ async def evaluation(
                     Message,
                     and_(
                         Conversation.id == Message.conversation_id,
-                        Message.role == "assistant",
+                        *conditions,
                     ),
                 )
-                .where(Conversation.id.in_(base), Conversation.agent_id.is_not(None))
+                .where(
+                    or_(
+                        Conversation.id.in_(base),
+                        Conversation.id.in_(
+                            select(Message.conversation_id)
+                            .where(*conditions)
+                            .correlate(None)
+                        ),
+                    ),
+                    Conversation.agent_id.is_not(None),
+                )
                 .group_by(Conversation.agent_id)
                 .order_by(Conversation.agent_id)
             )
@@ -558,6 +619,8 @@ async def analytics_export(
     start_date: date | None = None,
     end_date: date | None = None,
     period: str | None = None,
+    agent_id: int | None = None,
+    model_id: int | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     if format != "csv" or kind not in {"usage", "cost", "evaluation"}:
@@ -568,11 +631,14 @@ async def analytics_export(
     from fastapi.responses import StreamingResponse
 
     if kind == "usage":
-        data = (await usage(start_date, end_date, period, None, None, db)).data
+        report = await usage(start_date, end_date, period, agent_id, model_id, db)
     elif kind == "cost":
-        data = (await cost(start_date, end_date, period, None, None, db)).data
+        report = await cost(start_date, end_date, period, agent_id, model_id, db)
     else:
-        data = (await evaluation(start_date, end_date, period, None, None, db)).data
+        report = await evaluation(start_date, end_date, period, agent_id, model_id, db)
+    if report.code != 200:
+        return report
+    data = report.data
 
     def generate():
         stream = io.StringIO()

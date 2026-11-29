@@ -9,6 +9,7 @@ from src.core.config import get_settings
 from src.core.deps import require_permission
 from src.infra.database import get_db
 from src.modules.agent.model import Agent
+from src.modules.alert.model import AlertEvent
 from src.modules.analytics.api import _usage
 from src.modules.conversation.model import Message
 from src.modules.knowledge.model import Document, KnowledgeBase, Segment
@@ -124,7 +125,7 @@ async def recent_alerts(db: AsyncSession = Depends(get_db)):
                 "level": "error",
                 "message": f"模型调用失败（{error or 'unknown'}）：{count} 次",
                 "time": latest,
-                "link": "/analytics/usage",
+                "link": "/analytics",
             }
         )
     docs = (
@@ -159,6 +160,23 @@ async def recent_alerts(db: AsyncSession = Depends(get_db)):
                 "message": "收到一条点踩反馈",
                 "time": m.created_at,
                 "link": f"/conversations/{m.conversation_id}",
+            }
+        )
+    unresolved = (
+        await db.scalars(
+            select(AlertEvent)
+            .where(AlertEvent.status.in_(["firing", "acknowledged"]))
+            .order_by(AlertEvent.created_at.desc(), AlertEvent.id.desc())
+            .limit(20)
+        )
+    ).all()
+    for event in unresolved:
+        alerts.append(
+            {
+                "level": "error" if event.severity == "critical" else "warning",
+                "message": event.message,
+                "time": event.created_at,
+                "link": "/system/alerts",
             }
         )
     return ResponseSchema(

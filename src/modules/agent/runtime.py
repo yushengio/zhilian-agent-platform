@@ -349,6 +349,22 @@ async def _sync_conversation_usage(session, conversation: Conversation) -> None:
     conversation.total_cost = Decimal(str(total_cost or 0))
 
 
+async def _link_reply_usage(session, context: RuntimeContext, reply_id: int) -> None:
+    # 用量先以提问 ID 落库，回复落库后在同一事务内绑定确切助手消息，避免并发轮次猜测。
+    # 仅移动当前轮尚未绑定的 chat 记录；工具和检索继续关联原提问。
+    await session.execute(
+        update(LLMUsageLog)
+        .where(
+            LLMUsageLog.conversation_id == context.conversation_id,
+            LLMUsageLog.message_id == context.user_message_id,
+            LLMUsageLog.model_id == context.target.model_db_id,
+            LLMUsageLog.source == context.source,
+            LLMUsageLog.kind == "chat",
+        )
+        .values(message_id=reply_id)
+    )
+
+
 async def stream_agent_chat(context: RuntimeContext, message: str):
     started = time.perf_counter()
     trace: list[dict] = []
@@ -546,6 +562,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                     session.add(assistant_record)
                     await session.flush()
                     final_message_id = assistant_record.id
+                    await _link_reply_usage(session, context, final_message_id)
                     conversation = await session.get(
                         Conversation, context.conversation_id
                     )
@@ -730,6 +747,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             else:
                 last_assistant.status = "cancelled"
                 last_assistant.trace = trace
+            await _link_reply_usage(session, context, last_assistant.id)
             conversation = await session.get(Conversation, context.conversation_id)
             if conversation:
                 conversation.status = "completed"
@@ -792,6 +810,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 last_assistant.status = "error"
                 last_assistant.error_message = error_message
                 last_assistant.trace = trace
+            await _link_reply_usage(session, context, last_assistant.id)
             await session.commit()
         yield _event("error", {"message": error_message})
         yield _event(

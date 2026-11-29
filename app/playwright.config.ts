@@ -18,7 +18,7 @@ export default defineConfig({
       url: 'http://127.0.0.1:8080/health',
       env: {
         ...process.env,
-        DB_NAME: 'chenguang_e2e',
+        DB_NAME: 'chenguang_test',
         REDIS_DB: '15',
         LLM_FAKE_MODE: 'true',
         APP_ENV: 'test',

@@ -58,7 +58,9 @@ export async function streamSSE<T extends StreamEvent>(
   if (!response.body) throw new Error('服务器没有返回流式响应');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
+  let line = '';
+  let eventLines: string[] = [];
+  let skipLF = false;
   let finished = false;
   let warned = false;
 
@@ -91,20 +93,40 @@ export async function streamSSE<T extends StreamEvent>(
     return false;
   };
 
-  try {
-    while (!finished) {
-      const { done, value } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, '\n');
-      const events = buffer.split('\n\n');
-      buffer = events.pop() ?? '';
-      for (const event of events) {
+  const consume = (text: string) => {
+    for (const character of text) {
+      // CR 已结束上一行；跨网络块到达的 LF 仍属于同一个 CRLF。
+      if (skipLF) {
+        skipLF = false;
+        if (character === '\n') continue;
+      }
+      if (character !== '\r' && character !== '\n') {
+        line += character;
+        continue;
+      }
+      skipLF = character === '\r';
+      if (line) eventLines.push(line);
+      else {
+        const event = eventLines.join('\n');
+        eventLines = [];
         if (dispatch(event)) {
           finished = true;
           break;
         }
       }
+      line = '';
+    }
+  };
+
+  try {
+    while (!finished) {
+      const { done, value } = await reader.read();
+      consume(decoder.decode(value, { stream: !done }));
       if (done) {
-        if (buffer && dispatch(buffer)) finished = true;
+        if (!finished) {
+          if (line) eventLines.push(line);
+          if (eventLines.length) dispatch(eventLines.join('\n'));
+        }
         break;
       }
     }

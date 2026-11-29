@@ -7,7 +7,7 @@ import sys
 if os.environ.get("APP_ENV", "").lower() == "prod":
     raise RuntimeError("E2E 不得在 prod 环境运行")
 os.environ.update(
-    DB_NAME="chenguang_e2e",
+    DB_NAME="chenguang_test",
     REDIS_DB="15",
     APP_ENV="test",
     APP_DEBUG="false",
@@ -24,8 +24,8 @@ async def main() -> None:
     from src.core.config import get_settings
 
     settings = get_settings()
-    if settings.DB_NAME != "chenguang_e2e" or settings.REDIS_DB != 15:
-        raise RuntimeError("E2E 初始化只允许使用 chenguang_e2e 和 Redis DB 15")
+    if settings.DB_NAME != "chenguang_test" or settings.REDIS_DB != 15:
+        raise RuntimeError("E2E 初始化只允许使用 chenguang_test 和 Redis DB 15")
     if not settings.LLM_FAKE_MODE or settings.APP_ENV == "prod":
         raise RuntimeError("E2E 初始化必须启用 LLM_FAKE_MODE 且不能使用 prod 环境")
     if not os.getenv("E2E_ADMIN_PASSWORD"):
@@ -43,9 +43,9 @@ async def main() -> None:
     )
     try:
         async with server_engine.begin() as connection:
-            await connection.execute(text("DROP DATABASE IF EXISTS `chenguang_e2e`"))
+            await connection.execute(text("DROP DATABASE IF EXISTS `chenguang_test`"))
             await connection.execute(
-                text("CREATE DATABASE `chenguang_e2e` CHARACTER SET utf8mb4")
+                text("CREATE DATABASE `chenguang_test` CHARACTER SET utf8mb4")
             )
     finally:
         await server_engine.dispose()
@@ -65,7 +65,7 @@ async def main() -> None:
     await seed_alert_rules()
     redis = await get_redis_client()
     await redis.set("captcha:e2e-known", "E2E7", ex=300)
-    print("E2E 管理员、模型与验证码已准备；数据库隔离为 chenguang_e2e / Redis DB 15。")
+    print("E2E 管理员、模型与验证码已准备；数据库隔离为 chenguang_test / Redis DB 15。")
 
 
 if __name__ == "__main__":

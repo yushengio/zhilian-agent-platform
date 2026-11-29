@@ -43,7 +43,11 @@ export default function AnalyticsCosts() {
   }, [period, agent, model, reportLoadError]);
   const exportCsv = async () => {
     try {
-      const file = await analyticsService.exportReport('cost', 'csv', { period });
+      const file = await analyticsService.exportReport('cost', 'csv', {
+        period,
+        agent_id: agent ? Number(agent) : undefined,
+        model_id: model ? Number(model) : undefined,
+      });
       const url = URL.createObjectURL(file.blob);
       const link = document.createElement('a');
       link.href = url;

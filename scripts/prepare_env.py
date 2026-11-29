@@ -1,10 +1,13 @@
+import argparse
 import base64
 import secrets
 from pathlib import Path
 
 
 def main() -> None:
-    env_path = Path(".env")
+    parser = argparse.ArgumentParser(description="补全指定配置文件中的空缺安全配置")
+    parser.add_argument("--env-file", default=".env")
+    env_path = Path(parser.parse_args().env_file)
     if not env_path.exists():
         raise SystemExit("缺少 .env；请先从 .env.example 复制并填写必填项")
     lines = env_path.read_text(encoding="utf-8").splitlines()

@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.modules.agent.model import Agent
 from src.modules.alert.model import AlertEvent, AlertRule
 from src.modules.conversation.model import Conversation, Message
 from src.modules.knowledge.model import Document
@@ -28,7 +29,11 @@ async def calculate_metric(db: AsyncSession, rule: AlertRule):
             func.count(),
             func.sum(case((LLMUsageLog.status == "error", 1), else_=0)),
             func.avg(LLMUsageLog.latency_ms),
-        ).where(LLMUsageLog.created_at >= since, LLMUsageLog.kind == "chat", LLMUsageLog.status != "cancelled")
+        ).where(
+            LLMUsageLog.created_at >= since,
+            LLMUsageLog.kind == "chat",
+            LLMUsageLog.status != "cancelled",
+        )
         if rule.scope_agent_id is not None:
             q = q.where(LLMUsageLog.agent_id == rule.scope_agent_id)
         count, errors, latency = (await db.execute(q)).one()
@@ -51,19 +56,34 @@ async def calculate_metric(db: AsyncSession, rule: AlertRule):
         count, dislikes = (await db.execute(q)).one()
         return Decimal(int(dislikes or 0)) / Decimal(count or 1) * 100, int(count or 0)
     if rule.metric == "document_failed":
+        knowledge_base_ids = None
+        if rule.scope_agent_id is not None:
+            agent = await db.get(Agent, rule.scope_agent_id)
+            config = agent.config if agent and isinstance(agent.config, dict) else {}
+            raw_ids = config.get("knowledge_base_ids", [])
+            knowledge_base_ids = (
+                [item for item in raw_ids if isinstance(item, int) and item > 0]
+                if isinstance(raw_ids, list)
+                else []
+            )
+            if not knowledge_base_ids:
+                return Decimal(0), 0
         q = (
             select(func.count())
             .select_from(Document)
             .where(Document.updated_at >= since, Document.status == "failed")
         )
-        return Decimal(await db.scalar(q) or 0), int(
-            await db.scalar(
-                select(func.count())
-                .select_from(Document)
-                .where(Document.updated_at >= since)
-            )
-            or 0
+        samples_q = (
+            select(func.count())
+            .select_from(Document)
+            .where(Document.updated_at >= since)
         )
+        if knowledge_base_ids is not None:
+            q = q.where(Document.knowledge_base_id.in_(knowledge_base_ids))
+            samples_q = samples_q.where(
+                Document.knowledge_base_id.in_(knowledge_base_ids)
+            )
+        return Decimal(await db.scalar(q) or 0), int(await db.scalar(samples_q) or 0)
     return Decimal(0), 0
 
 
@@ -74,6 +94,10 @@ def _matches(rule: AlertRule, value: Decimal) -> bool:
         "lt": value < rule.threshold,
         "lte": value <= rule.threshold,
     }[rule.operator]
+
+
+def has_enough_samples(rule: AlertRule, samples: int) -> bool:
+    return rule.metric == "cost_daily" or samples >= rule.min_samples
 
 
 async def evaluate_alert_rules(db: AsyncSession):
@@ -91,7 +115,7 @@ async def evaluate_alert_rules(db: AsyncSession):
             )
             .limit(1)
         )
-        if rule.metric != "cost_daily" and samples < rule.min_samples:
+        if not has_enough_samples(rule, samples):
             continue
         matches = _matches(rule, value)
         if matches and not active:

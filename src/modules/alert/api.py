@@ -13,7 +13,7 @@ from src.core.exceptions import BizException
 from src.infra.database import get_db
 from src.modules.agent.model import Agent
 from src.modules.alert.model import AlertEvent, AlertRule
-from src.modules.alert.service import calculate_metric
+from src.modules.alert.service import calculate_metric, has_enough_samples
 from src.modules.audit.service import audit_write_routes
 from src.modules.user.model import User
 
@@ -146,7 +146,7 @@ async def test_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
             "metric_value": str(value),
             "samples": samples,
             "threshold": str(rule.threshold),
-            "would_fire": samples >= rule.min_samples and _matches(rule, value),
+            "would_fire": has_enough_samples(rule, samples) and _matches(rule, value),
         }
     )
 

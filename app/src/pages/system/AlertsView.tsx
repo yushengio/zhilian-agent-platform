@@ -2,11 +2,11 @@ import PermissionButton from '@/components/PermissionButton';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { apiSystemService } from '@/services/api/system';
+import Pagination from '@/components/Pagination';
 import AlertRulesPanel from './AlertRulesPanel';
 import useAlerts from './useAlerts';
 export default function AlertsView({ vm }: { vm: ReturnType<typeof useAlerts> }) {
-  const { events, load } = vm;
+  const { events, eventPage, eventTotal, changeEventPage, acknowledge, resolve } = vm;
   return (
     <div className="space-y-6 p-6">
       <div>
@@ -42,7 +42,7 @@ export default function AlertsView({ vm }: { vm: ReturnType<typeof useAlerts> })
                       <PermissionButton
                         code="alert:manage"
                         size="sm"
-                        onClick={() => void apiSystemService.acknowledgeAlert(item.id).then(load)}
+                        onClick={() => void acknowledge(item.id)}
                       >
                         确认
                       </PermissionButton>
@@ -52,7 +52,7 @@ export default function AlertsView({ vm }: { vm: ReturnType<typeof useAlerts> })
                         code="alert:manage"
                         size="sm"
                         variant="outline"
-                        onClick={() => void apiSystemService.resolveAlert(item.id).then(load)}
+                        onClick={() => void resolve(item.id)}
                       >
                         解决
                       </PermissionButton>
@@ -64,6 +64,12 @@ export default function AlertsView({ vm }: { vm: ReturnType<typeof useAlerts> })
             {events.length === 0 && (
               <p className="p-8 text-center text-muted-foreground">暂无告警事件</p>
             )}
+            <Pagination
+              page={eventPage}
+              total={eventTotal}
+              pageSize={20}
+              onChange={changeEventPage}
+            />
           </div>
         </TabsContent>
         <AlertRulesPanel vm={vm} />

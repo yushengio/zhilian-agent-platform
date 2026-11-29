@@ -18,9 +18,15 @@ async def encrypt_provider_keys() -> int:
                 )
             ).all()
             for provider in providers:
+                if provider.api_key == "":
+                    provider.api_key = None
+                    changed += 1
+                    continue
                 if is_encrypted(provider.api_key):
                     try:
-                        decrypt(provider.api_key)
+                        if decrypt(provider.api_key) == "":
+                            provider.api_key = None
+                            changed += 1
                     except (InvalidToken, ValueError):
                         print(f"供应商 ID {provider.id} 的 API Key 无法解密，请重新填写；保留原值")
                 else:

@@ -3,9 +3,13 @@ import { streamSSE, type StreamEvent } from './sse';
 
 function streamResponse(chunks: string[]) {
   const encoder = new TextEncoder();
+  return byteStreamResponse(chunks.map((chunk) => encoder.encode(chunk)));
+}
+
+function byteStreamResponse(chunks: Uint8Array[]) {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      for (const chunk of chunks) controller.enqueue(chunk);
       controller.close();
     },
   });
@@ -13,6 +17,79 @@ function streamResponse(chunks: string[]) {
 }
 
 describe('streamSSE', () => {
+  it.each(['\n', '\r\n', '\r'])(
+    'parses single-byte UTF-8 chunks with %j framing',
+    async (newline) => {
+      const onEvent = vi.fn();
+      const payload = [
+        ': 心跳',
+        'event: token',
+        'data: {"choices":[{"delta":{"content":"你好"}}],',
+        'data: "conversation_id":1}',
+        '',
+        'data: {"usage":{"total_tokens":2}}',
+        '',
+        'data: [DONE]',
+        '',
+        'data: {"conversation_id":99}',
+        '',
+        '',
+      ].join(newline);
+      const bytes = new TextEncoder().encode(payload);
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            byteStreamResponse(Array.from(bytes, (byte) => new Uint8Array([byte]))),
+          ),
+      );
+      await streamSSE('/stream', {}, { onData: vi.fn(), onEvent });
+      expect(onEvent.mock.calls).toEqual([
+        ['token', { choices: [{ delta: { content: '你好' } }], conversation_id: 1 }],
+        ['message', { usage: { total_tokens: 2 } }],
+      ]);
+    },
+  );
+
+  it('handles mixed newline styles and a final unterminated data line', async () => {
+    const onData = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          streamResponse([
+            'data: {"conversation_id":1}\r',
+            '\n\r',
+            '\ndata: {"conversation_id":2}\n\ndata: {"conversation_id":3}',
+          ]),
+        ),
+    );
+    await streamSSE('/stream', {}, { onData });
+    expect(onData.mock.calls).toEqual([
+      [{ conversation_id: 1 }],
+      [{ conversation_id: 2 }],
+      [{ conversation_id: 3 }],
+    ]);
+  });
+
+  it('does not dispatch bytes after DONE in the same chunk', async () => {
+    const onData = vi.fn();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          streamResponse([
+            'data: {"conversation_id":1}\r\n\r\ndata: [DONE]\r\n\r\ndata: {"conversation_id":99}',
+          ]),
+        ),
+    );
+    await streamSSE('/stream', {}, { onData });
+    expect(onData.mock.calls).toEqual([[{ conversation_id: 1 }]]);
+  });
+
   it('parses default and named events and a data line split across chunks', async () => {
     const onEvent = vi.fn();
     vi.stubGlobal(
