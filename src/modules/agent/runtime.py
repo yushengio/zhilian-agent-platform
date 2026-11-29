@@ -66,14 +66,16 @@ def _trim_history(
     current: dict,
 ) -> list[dict]:
     groups = _turn_groups(messages)[-max_turns:]
-    while groups:
-        flattened = [item for group in groups for item in group]
-        if count_tokens(
-            json.dumps([system, *flattened, current], ensure_ascii=False)
-        ) <= int(context_length * 0.8):
-            return flattened
-        groups.pop(0)
-    return []
+    # 每组只计一次数，保留 JSON 列表边界和分隔符的计数开销。
+    base = count_tokens(json.dumps([system, current], ensure_ascii=False))
+    weights = [count_tokens(json.dumps(group, ensure_ascii=False)[1:-1]) + count_tokens(", ") for group in groups]
+    total = base + sum(weights)
+    first = 0
+    while first < len(groups) and total > int(context_length * 0.8):
+        total -= weights[first]
+        first += 1
+    return [item for group in groups[first:] for item in group]
+
 
 
 async def prepare_agent_chat(
@@ -419,7 +421,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             )
             yield _event("retrieval", retrieval_data)
             system_message = {"role": "system", "content": system_content}
-            history = _trim_history(
+            history = await asyncio.to_thread(_trim_history,
                 context.history,
                 context.config.max_turns,
                 context.target.context_length,

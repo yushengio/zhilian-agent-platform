@@ -1,10 +1,12 @@
 import csv
 import io
 import unicodedata
+import zipfile
 
 from bs4 import BeautifulSoup
 from charset_normalizer import from_bytes
 from docx import Document as DocxDocument
+from loguru import logger
 from pypdf import PdfReader
 
 SUPPORTED_FILE_TYPES = {"pdf", "docx", "md", "txt", "html", "csv"}
@@ -13,6 +15,15 @@ SUPPORTED_FILE_TYPES = {"pdf", "docx", "md", "txt", "html", "csv"}
 def parse(file_bytes: bytes, file_type: str) -> str:
     file_type = file_type.lower().lstrip(".")
     if file_type in {"txt", "md"}:
+        try:
+            return file_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            pass
+        if not file_bytes.startswith((b"\xff\xfe", b"\xfe\xff")) and b"\x00" not in file_bytes:
+            try:
+                return file_bytes.decode("gb18030")
+            except UnicodeDecodeError:
+                pass
         match = from_bytes(file_bytes).best()
         if match is None:
             return file_bytes.decode("utf-8", errors="replace")
@@ -37,6 +48,9 @@ def parse(file_bytes: bytes, file_type: str) -> str:
             )
         return text
     if file_type == "docx":
+        with zipfile.ZipFile(io.BytesIO(file_bytes)) as archive:
+            if sum(item.file_size for item in archive.infolist()) > 200 * 1024 * 1024:
+                raise ValueError("DOCX 解压后总大小超过 200MB")
         document = DocxDocument(io.BytesIO(file_bytes))
         parts = [
             paragraph.text
@@ -56,7 +70,7 @@ def parse(file_bytes: bytes, file_type: str) -> str:
         return soup.get_text("\n")
     if file_type == "csv":
         rows = csv.DictReader(
-            io.StringIO(file_bytes.decode("utf-8-sig", errors="replace"))
+            io.StringIO(parse(file_bytes, "txt").lstrip("\ufeff"))
         )
         return "\n".join(
             "; ".join(
@@ -88,8 +102,20 @@ def clean_text(text: str) -> str:
     return "\n".join(result).strip()
 
 
-def count_tokens(text: str) -> int:
-    """Token count is an estimate because the model tokenizer may differ from cl100k_base."""
-    import tiktoken
+_tokenizer_warning_logged = False
 
-    return max(1, len(tiktoken.get_encoding("cl100k_base").encode(text))) if text else 0
+
+def count_tokens(text: str) -> int:
+    """词表不可用时按字符数的一半向上取整估算，避免离线处理失败。"""
+    global _tokenizer_warning_logged
+    if not text:
+        return 0
+    try:
+        import tiktoken
+
+        return max(1, len(tiktoken.get_encoding("cl100k_base").encode(text)))
+    except Exception:
+        if not _tokenizer_warning_logged:
+            logger.warning("分词词表不可用，暂按字符数估算 token")
+            _tokenizer_warning_logged = True
+        return (len(text) + 1) // 2

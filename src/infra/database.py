@@ -53,3 +53,11 @@ async def get_db() -> AsyncSession:
         except Exception as e:
             await session.rollback()  # 出错后回滚事务
             raise e  # 抛出异常，让FastAPI处理
+
+
+def background_after_commit(session, background_tasks, callback, *args, **kwargs):
+    """只在提交成功后加入响应后台任务，回滚时丢弃外部存储副作用。"""
+    async def schedule():
+        background_tasks.add_task(callback, *args, **kwargs)
+
+    after_commit(session, schedule)

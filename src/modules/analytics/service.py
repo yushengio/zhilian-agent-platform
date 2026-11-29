@@ -57,7 +57,7 @@ async def rebuild_daily_stats(
                 func.max(LLMUsageLog.model_name),
                 func.count(),
                 func.sum(case((LLMUsageLog.status == "success", 1), else_=0)),
-                func.sum(case((LLMUsageLog.status != "success", 1), else_=0)),
+                func.sum(case((LLMUsageLog.status == "error", 1), else_=0)),
                 func.sum(LLMUsageLog.prompt_tokens),
                 func.sum(LLMUsageLog.completion_tokens),
                 func.sum(LLMUsageLog.total_tokens),
@@ -140,7 +140,8 @@ def normalize_record(row):
             "model_name": row.model_name,
             "call_count": 1,
             "success_count": int(row.status == "success"),
-            "error_count": int(row.status != "success"),
+            "error_count": int(row.status == "error"),
+            "cancelled_count": int(row.status == "cancelled"),
             "prompt_tokens": row.prompt_tokens,
             "completion_tokens": row.completion_tokens,
             "total_tokens": row.total_tokens,
@@ -151,6 +152,7 @@ def normalize_record(row):
         }
     return {
         "date": row.stat_date,
+        "cancelled_count": row.call_count - row.success_count - row.error_count,
         **{
             k: getattr(row, k)
             for k in (

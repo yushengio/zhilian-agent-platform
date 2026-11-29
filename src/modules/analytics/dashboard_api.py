@@ -114,7 +114,7 @@ async def recent_alerts(db: AsyncSession = Depends(get_db)):
     failures = (
         await db.execute(
             select(LLMUsageLog.error_type, func.count())
-            .where(LLMUsageLog.created_at >= since, LLMUsageLog.status != "success")
+            .where(LLMUsageLog.created_at >= since, LLMUsageLog.status == "error")
             .group_by(LLMUsageLog.error_type)
         )
     ).all()

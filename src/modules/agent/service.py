@@ -172,7 +172,8 @@ class AgentService:
         if agent.status == "active":
             raise BizException(code=45002, message="Agent 已在运行中")
 
-        # TODO: 实际启动逻辑（加载模型、初始化连接等）
+        if not await self.version_repo.get_versions_by_agent(agent_id):
+            raise BizException(code=45006, message="Agent 尚未发布版本")
         agent.status = "active"
         agent = await self.repo.update(agent)
         return await self._to_read(agent)
@@ -213,7 +214,8 @@ class AgentService:
         await self.version_repo.create(version)
 
         agent.version = new_version
-        agent.status = "inactive"  # 发布后默认停止，需要手动启动
+        if agent.status == "draft":
+            agent.status = "inactive"
         await self.repo.update(agent)
 
         return await self._to_read(agent)

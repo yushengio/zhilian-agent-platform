@@ -31,14 +31,24 @@ async def _release_lock(redis, key: str, value: str) -> None:
     )
 
 
+async def _renew_lock(redis, key: str, value: str):
+    while True:
+        await asyncio.sleep(60)
+        await redis.eval(
+            "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], 300) else return 0 end",
+            1, key, value,
+        )
+
+
 async def process_document(document_id: int) -> None:
     async with _index_semaphore:
         redis = await get_redis_client()
         lock_key = f"kb:doc:{document_id}:lock"
         lock_value = secrets.token_urlsafe(16)
-        locked = await redis.set(lock_key, lock_value, nx=True, ex=3600)
+        locked = await redis.set(lock_key, lock_value, nx=True, ex=300)
         if not locked:
             return
+        renewal = asyncio.create_task(_renew_lock(redis, lock_key, lock_value))
         try:
             await _process_document(document_id)
         except Exception as exc:
@@ -64,6 +74,8 @@ async def process_document(document_id: int) -> None:
                     await _refresh_knowledge_status(db, doc.knowledge_base_id)
                     await db.commit()
         finally:
+            renewal.cancel()
+            await asyncio.gather(renewal, return_exceptions=True)
             try:
                 await _release_lock(redis, lock_key, lock_value)
             except Exception as exc:
@@ -139,7 +151,7 @@ async def _process_document(document_id: int) -> None:
                 content=content,
                 content_hash=content_hash,
                 word_count=len(content),
-                token_count=count_tokens(content),
+                token_count=await asyncio.to_thread(count_tokens, content),
                 embedding_status="pending",
             )
             db.add(segment)
@@ -235,7 +247,7 @@ async def _process_document(document_id: int) -> None:
         doc.progress = 100
         doc.segment_count = len(all_segments)
         doc.word_count = len(cleaned)
-        doc.token_count = count_tokens(cleaned)
+        doc.token_count = await asyncio.to_thread(count_tokens, cleaned)
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         doc.processed_at = now
         doc.error_message = None
@@ -312,6 +324,7 @@ async def recover_pending_documents() -> int:
             ).all()
         )
     for document_id in ids:
+        await redis.delete(f"kb:doc:{document_id}:lock")
         asyncio.create_task(process_document(document_id))
     await _release_lock(redis, recovery_key, lock_value)
     return len(ids)

@@ -13,6 +13,7 @@ from src.core.config import get_settings
 from src.core.deps import PageParams
 from src.core.exceptions import BizException
 from src.infra import milvus_client
+from src.infra.database import background_after_commit
 from src.infra.embedding_client import embed_texts
 from src.infra.minio_client import delete_object, upload_file
 from src.modules.knowledge.model import Document, KnowledgeBase, Segment
@@ -185,9 +186,10 @@ class KnowledgeService:
             document.minio_path for document in documents if document.minio_path
         ]
         await self.kb_repo.delete(kb)
-        background_tasks.add_task(self._drop_milvus_collection, kb_id)
+        background_after_commit(self.db, background_tasks, self._drop_milvus_collection, kb_id)
         if minio_paths:
-            background_tasks.add_task(self._delete_minio_objects, minio_paths)
+            background_after_commit(self.db, background_tasks, self._delete_minio_objects, minio_paths)
+        await self.db.commit()
 
     @staticmethod
     async def _delete_minio_objects(object_paths: list[str]) -> None:
@@ -297,7 +299,8 @@ class KnowledgeService:
         # 当前 Starlette 会先运行响应后台任务，再清理 yield 依赖；显式提交确保处理任务能读到文档。
         await self.db.commit()
         if background_tasks is not None:
-            background_tasks.add_task(process_document, doc.id)
+            background_after_commit(self.db, background_tasks, process_document, doc.id)
+            await self.db.commit()
         return DocumentRead.from_orm_with_alias(doc)
 
     async def list_documents(
@@ -338,9 +341,10 @@ class KnowledgeService:
                 or 0
             )
             await _refresh_knowledge_status(self.db, kb_id)
-        background_tasks.add_task(self._delete_milvus_document, kb_id, doc_id)
+        background_after_commit(self.db, background_tasks, self._delete_milvus_document, kb_id, doc_id)
         if object_path:
-            background_tasks.add_task(self._delete_minio_objects, [object_path])
+            background_after_commit(self.db, background_tasks, self._delete_minio_objects, [object_path])
+        await self.db.commit()
 
     async def retry_document(
         self, kb_id: int, doc_id: int, background_tasks: BackgroundTasks
@@ -357,7 +361,8 @@ class KnowledgeService:
         doc.error_message = None
         await self.doc_repo.update(doc)
         await _refresh_knowledge_status(self.db, kb_id)
-        background_tasks.add_task(process_document, doc.id)
+        background_after_commit(self.db, background_tasks, process_document, doc.id)
+        await self.db.commit()
         return DocumentRead.from_orm_with_alias(doc)
 
     # ===== 分段管理 =====
@@ -407,7 +412,7 @@ class KnowledgeService:
         if data.content is not None:
             seg.content = data.content
             seg.word_count = len(data.content)
-            seg.token_count = count_tokens(data.content)
+            seg.token_count = await asyncio.to_thread(count_tokens, data.content)
             seg.content_hash = hashlib.sha256(data.content.encode("utf-8")).hexdigest()
             kb = await self.kb_repo.get_by_id(kb_id)
             try:
@@ -454,7 +459,7 @@ class KnowledgeService:
             raise BizException(code=43003, message="分段不存在")
         await self.seg_repo.delete(seg)
         if background_tasks is not None:
-            background_tasks.add_task(self._delete_milvus_segments, kb_id, [seg.id])
+            background_after_commit(self.db, background_tasks, self._delete_milvus_segments, kb_id, [seg.id])
         doc = await self.doc_repo.get_by_kb_and_id(kb_id, seg.document_id)
         if doc:
             doc.segment_count = max(0, doc.segment_count - 1)
@@ -469,6 +474,7 @@ class KnowledgeService:
                 )
                 or 0
             )
+        await self.db.commit()
 
     async def reindex(
         self, kb_id: int, background_tasks: BackgroundTasks
@@ -484,7 +490,7 @@ class KnowledgeService:
             or kb.embedding_dim != kb.indexed_embedding_dim
         )
         if model_changed:
-            background_tasks.add_task(self._drop_milvus_collection, kb_id)
+            background_after_commit(self.db, background_tasks, self._drop_milvus_collection, kb_id)
             await self.db.execute(
                 update(Segment)
                 .where(Segment.knowledge_base_id == kb_id)
@@ -498,7 +504,8 @@ class KnowledgeService:
             document.status = "pending"
             document.progress = 0
             document.error_message = None
-            background_tasks.add_task(process_document, document.id)
+            background_after_commit(self.db, background_tasks, process_document, document.id)
+        await self.db.commit()
         return {"documents": len(documents)}
 
     # ===== 检索测试 =====

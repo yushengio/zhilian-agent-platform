@@ -1,7 +1,7 @@
 import re
 
-_SENTENCE_SPLIT = re.compile(r"(?<=[\u3002\uff01\uff1f.!?])\s*|\n+")
-_BOUNDARIES = "\u3002\uff01\uff1f.!?\n"
+_SENTENCE_SPLIT = re.compile(r"(?<=[。！？!?])|(?<=\.)(?=\s|$)|\n+")
+_BOUNDARIES = re.compile(r"[。！？!?\n]|\.(?=\s|$)")
 
 
 def _validate(chunk_size: int, chunk_overlap: int) -> None:
@@ -17,11 +17,17 @@ def _fixed_chunks(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
     while start < len(text):
         end = min(start + chunk_size, len(text))
         if end < len(text):
-            boundary = max(
-                text.rfind(mark, start + chunk_size // 2, end) for mark in _BOUNDARIES
-            )
+            boundaries = [match.start() for match in _BOUNDARIES.finditer(text, start + chunk_size // 2, end)]
+            boundary = max(boundaries, default=-1)
             if boundary >= start:
                 end = boundary + 1
+        # 固定窗口落在数字内部时回退到完整数字之前，避免把小数切碎。
+        if end < len(text) and text[end - 1].isdigit() and (text[end].isdigit() or text[end] == "."):
+            number_start = end - 1
+            while number_start > start and (text[number_start - 1].isdigit() or text[number_start - 1] == "."):
+                number_start -= 1
+            if number_start > start:
+                end = number_start
         chunk = text[start:end].strip()
         if chunk:
             chunks.append(chunk)
@@ -33,7 +39,7 @@ def _fixed_chunks(text: str, chunk_size: int, chunk_overlap: int) -> list[str]:
 
 def _sentences(text: str) -> list[str]:
     return [
-        sentence.strip() for sentence in _SENTENCE_SPLIT.split(text) if sentence.strip()
+        sentence for sentence in _SENTENCE_SPLIT.split(text) if sentence.strip()
     ]
 
 

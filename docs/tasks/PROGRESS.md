@@ -31,7 +31,7 @@
 
 | 分组 | 状态 | 提交 | 验收 |
 |---|---|---|---|
-| A 认证与安全 | 已完成 | 本分组提交 | 最终 pytest：133 passed / 4 deselected；Ruff、diff check 通过；前端 tsc/lint、5 files / 11 tests 通过。新增安全回归 16 passed。 |
-| B 知识库与对话运行时 | 未开始 | | |
+| A 认证与安全 | 已完成 | `38b058b` | 最终 pytest：133 passed / 4 deselected；Ruff、diff check 通过；前端 tsc/lint、5 files / 11 tests 通过。新增安全回归 16 passed。 |
+| B 知识库与对话运行时 | 已完成 | 本分组提交 | 全量 146 passed / 4 deselected；Ruff、diff check 通过；专项 13 passed；镜像构建及无网络/非 root 词表编码通过。 |
 | C 配置、统计与前端 | 未开始 | | |
 | D DeepSeek 模型名与单价 | 未开始 | | |

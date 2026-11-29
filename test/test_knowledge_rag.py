@@ -19,6 +19,9 @@ class FakeRedis:
         self.values[key] = value
         return True
 
+    async def delete(self, key):
+        return self.values.pop(key, None) is not None
+
     async def eval(self, _script, _num_keys, key, value):
         if self.values.get(key) == value:
             self.values.pop(key, None)
@@ -556,6 +559,7 @@ async def test_edit_and_delete_segment_keep_fake_milvus_in_sync(monkeypatch):
         assert fake.collections[kb.id][segment.id]["content"] == "after"
         background_tasks = BackgroundTasks()
         await service.delete_segment(kb.id, segment.id, background_tasks)
+        await db.commit()
         for task in background_tasks.tasks:
             await task.func(*task.args, **task.kwargs)
         await db.commit()

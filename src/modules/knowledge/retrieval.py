@@ -116,8 +116,7 @@ async def retrieve(
                 )
                 candidates[sid]["vector_score"] = _cosine_score(hit)
                 candidates[sid]["scores"].append(_cosine_score(hit))
-                if strategy == "hybrid":
-                    rrf_scores[sid] = rrf_scores.get(sid, 0.0) + 1 / (60 + rank)
+
         if strategy in {"fulltext", "hybrid"}:
             sparse_hits = await milvus_client.search_sparse(kb.id, query, fetch_limit)
             sparse_hits_by_kb[kb.id] = sparse_hits
@@ -127,22 +126,23 @@ async def retrieve(
                     sid, {"vector_score": None, "bm25_score": None, "scores": []}
                 )
                 candidates[sid]["bm25_score"] = _raw_score(hit)
-                if strategy == "hybrid":
-                    rrf_scores[sid] = rrf_scores.get(sid, 0.0) + 1 / (60 + rank)
+
 
     if strategy == "hybrid":
+        # 合并同一检索通道的所有知识库结果后统一排名，避免每库第一名并列。
+        for channel in (dense_hits_by_kb, sparse_hits_by_kb):
+            merged = sorted((hit for hits in channel.values() for hit in hits), key=_raw_score, reverse=True)
+            for rank, hit in enumerate(merged, 1):
+                sid = _segment_id(hit)
+                rrf_scores[sid] = rrf_scores.get(sid, 0.0) + 1 / (60 + rank)
         max_rrf = max(rrf_scores.values(), default=0.0)
         for sid, value in rrf_scores.items():
             candidates[sid]["score"] = value / max_rrf if max_rrf else 0.0
     elif strategy == "fulltext":
-        max_bm25 = max(
-            (candidate["bm25_score"] or 0 for candidate in candidates.values()),
-            default=0.0,
-        )
-        for candidate in candidates.values():
-            candidate["score"] = (
-                (candidate["bm25_score"] or 0) / max_bm25 if max_bm25 > 0 else 0.0
-            )
+        for hits in sparse_hits_by_kb.values():
+            maximum = max((_raw_score(hit) for hit in hits), default=0.0)
+            for hit in hits:
+                candidates[_segment_id(hit)]["score"] = _raw_score(hit) / maximum if maximum > 0 else 0.0
     else:
         for candidate in candidates.values():
             candidate["score"] = max(candidate["scores"], default=0.0)

@@ -26,9 +26,9 @@ async def calculate_metric(db: AsyncSession, rule: AlertRule):
     if rule.metric in {"error_rate", "avg_latency_ms"}:
         q = select(
             func.count(),
-            func.sum(case((LLMUsageLog.status != "success", 1), else_=0)),
+            func.sum(case((LLMUsageLog.status == "error", 1), else_=0)),
             func.avg(LLMUsageLog.latency_ms),
-        ).where(LLMUsageLog.created_at >= since, LLMUsageLog.kind == "chat")
+        ).where(LLMUsageLog.created_at >= since, LLMUsageLog.kind == "chat", LLMUsageLog.status != "cancelled")
         if rule.scope_agent_id is not None:
             q = q.where(LLMUsageLog.agent_id == rule.scope_agent_id)
         count, errors, latency = (await db.execute(q)).one()
@@ -54,13 +54,13 @@ async def calculate_metric(db: AsyncSession, rule: AlertRule):
         q = (
             select(func.count())
             .select_from(Document)
-            .where(Document.created_at >= since, Document.status == "failed")
+            .where(Document.updated_at >= since, Document.status == "failed")
         )
         return Decimal(await db.scalar(q) or 0), int(
             await db.scalar(
                 select(func.count())
                 .select_from(Document)
-                .where(Document.created_at >= since)
+                .where(Document.updated_at >= since)
             )
             or 0
         )
@@ -91,7 +91,9 @@ async def evaluate_alert_rules(db: AsyncSession):
             )
             .limit(1)
         )
-        matches = samples >= rule.min_samples and _matches(rule, value)
+        if rule.metric != "cost_daily" and samples < rule.min_samples:
+            continue
+        matches = _matches(rule, value)
         if matches and not active:
             recent = await db.scalar(
                 select(AlertEvent.id)

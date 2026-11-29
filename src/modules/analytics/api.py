@@ -82,7 +82,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
                 "avg_latency_ms": int(_sum(chat, "latency_ms_sum") / calls)
                 if calls
                 else 0,
-                "success_rate": _rate(sum(r["success_count"] for r in chat), calls),
+                "success_rate": _rate(sum(r["success_count"] for r in chat), sum(r["success_count"] + r["error_count"] for r in chat)),
             }
         )
     chats = [r for r in rows if r["kind"] == "chat"]
@@ -139,7 +139,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
             "cost": str(_sum(group, "cost")),
             "success_rate": _rate(
                 sum(x["success_count"] for x in group if x["kind"] == "chat"),
-                sum(x["call_count"] for x in group if x["kind"] == "chat"),
+                sum(x["success_count"] + x["error_count"] for x in group if x["kind"] == "chat"),
             ),
             "avg_latency_ms": int(
                 _sum([x for x in group if x["kind"] == "chat"], "latency_ms_sum")
@@ -177,6 +177,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
     ]
     overview = {
         "total_calls": calls,
+        "cancelled_count": sum(r["cancelled_count"] for r in chats),
         "total_tokens": prompt + completion,
         "total_cost": str(_sum(rows, "cost")),
         "currency": "CNY",
@@ -184,7 +185,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
         "avg_first_token_ms": int(_sum(chats, "first_token_ms_sum") / first_count)
         if first_count
         else 0,
-        "success_rate": _rate(sum(r["success_count"] for r in chats), calls),
+        "success_rate": _rate(sum(r["success_count"] for r in chats), sum(r["success_count"] + r["error_count"] for r in chats)),
         "conversation_count": conversation_count,
         "active_user_count": active_users,
     }
@@ -441,12 +442,12 @@ async def evaluation(
                 "agent_name": group[0].agent_name,
                 "feedback_count": len(agent_feedback),
                 "like_rate": _rate(agent_likes, len(agent_feedback)),
-                "error_rate": _rate(error_count, len(agent_messages)),
+                "error_rate": _rate(error_count, sum(m.status != "cancelled" for m in agent_messages)),
                 "needs_attention": (
                     len(agent_feedback) >= 5
                     and _rate(agent_likes, len(agent_feedback)) < 0.6
                 )
-                or _rate(error_count, len(agent_messages)) > 0.1,
+                or _rate(error_count, sum(m.status != "cancelled" for m in agent_messages)) > 0.1,
             }
         )
     result = {
