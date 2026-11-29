@@ -212,10 +212,28 @@ async def prepare_agent_chat(
             ).all()
         )
         history = []
-        for item in history_records:
+        replayable_calls = set()
+        for index, item in enumerate(history_records):
+            if item.role == "tool" and item.tool_call_id not in replayable_calls:
+                continue
+            if item.role != "tool":
+                replayable_calls = set()
             payload = {"role": item.role, "content": item.content}
             if item.tool_calls:
-                payload["tool_calls"] = item.tool_calls
+                matched_results = set()
+                for following in history_records[index + 1 :]:
+                    if following.role != "tool":
+                        break
+                    matched_results.add(following.tool_call_id)
+                # 中断时保留原始审计消息，SDK历史只回放已有结果的调用，不重执行缺失工具。
+                complete = [
+                    call
+                    for call in item.tool_calls
+                    if call.get("id") in matched_results
+                ]
+                if complete:
+                    payload["tool_calls"] = complete
+                    replayable_calls.update(call["id"] for call in complete)
             if item.tool_call_id:
                 payload["tool_call_id"] = item.tool_call_id
             history.append(payload)
@@ -420,6 +438,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
     current_round_message_id: int | None = None
     partial_content = ""
     partial_reasoning = ""
+    running_tool_tasks: set[asyncio.Task] = set()
     trace.append(
         {
             "event": "conversation",
@@ -428,14 +447,14 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             "message_id": context.user_message_id,
         }
     )
-    yield _event(
-        "conversation",
-        {
-            "conversation_id": context.conversation_id,
-            "message_id": context.user_message_id,
-        },
-    )
     try:
+        yield _event(
+            "conversation",
+            {
+                "conversation_id": context.conversation_id,
+                "message_id": context.user_message_id,
+            },
+        )
         async with asyncio.timeout(context.config.timeout):
             current = {"role": "user", "content": message}
             system_content = context.config.system_prompt
@@ -699,6 +718,8 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                                 task = asyncio.create_task(
                                     _run_runtime_tool(context, tool, name, arguments)
                                 )
+                                running_tool_tasks.add(task)
+                                task.add_done_callback(running_tool_tasks.discard)
                                 pending_tasks.append(task)
                     prepared_calls.append(
                         (call_id, name, arguments, tool, immediate_result)
@@ -780,6 +801,10 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
         if finished:
             raise
         with anyio.CancelScope(shield=True):
+            tool_tasks = list(running_tool_tasks)
+            for task in tool_tasks:
+                task.cancel()
+            await asyncio.gather(*tool_tasks, return_exceptions=True)
             final_status = "cancelled"
             async with AsyncSessionLocal() as session:
                 last_assistant = (

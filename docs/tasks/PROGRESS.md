@@ -22,6 +22,8 @@
 
 ## 需要用户处理
 
+- 本轮续审E：新增日汇总币种迁移`e106c8d92a41`已在测试库验证，未在开发库执行。维护时先备份开发库，再正常`python -m alembic upgrade head`，不要stamp代替DDL；有完整原始账单的日期可用`scripts.rebuild_stats --from YYYY-MM-DD --to YYYY-MM-DD`重建分币种派生统计。历史错误模型币种若存在，需逐条明确真实币种后使用`scripts.repair_model_config`的dry-run/apply（可CAS回滚），无凭据账单继续UNKNOWN。本轮没有要求新增.env变量。
+
 - 已完成（2026-11-29用户授权后续处理）：本机开发库已升级并校准至c7f78fe3a102(head)，后端重启后6项业务读接口与就绪检查均200。
 
 - 已完成（2026-11-29）：用户确认已自行修改本机.env模型配置；开发库实查模型/供应商/用户为空，无旧名称记录，现已初始化Flash/Pro、正确单价、Flash默认及管理员。无需再手动处理这两项。
@@ -150,3 +152,5 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 - D / R05 R06已完成：共用租约/pending先提交/严格重建失败/共享当前读与Milvus Strong/延迟任务复查/续租失权取消/并发汇总锁序及当前计数。新增20项边界，最终后端296passed/1skipped/4deselected/3xfail（168.85s）；Ruff/diff通过；前端tsc/lint/format、58passed/1expectedfail/build，Chromium14passed；真实存储链路最终1passed/10.44s（全部模型mock，首次检索即见）。移除R05/R06标记，剩余3xfail属E。提交见Git历史“续审修复 D”。E/F待执行。用户补充：若实际确认远程embedding因欠费不可用，下载本地模型替代；本轮仍仅mock，未确认欠费。
 - D提交`1e85b89`。E / R08 R10 R14已完成：身份编辑/真实币种与每千报价/分币种统计会话导出预算告警/历史配置dry-run及CAS回滚；新增revision e106c8d92a41仅在测试库实际升级降级再升级，开发库未改。最终后端327passed/1skipped/4deselected（179.30s，无xfail），追加SDK账单闭环/计划拒绝/精度/迁移复跑4passed；Ruff/diff，前端69passed/1expectedfail及tsc/lint/format/build，Chromium14passed。移除R08/R10/R14标记；剩余前端R11待F。迁移及历史人工币种确认说明见本轮交付，需要用户在维护时备份后正常upgrade head；本轮未操作开发库。
 - E提交`6a1bd83`。F / R11本地验收完成：路由代际+同步请求令牌隔离success/error/finally，保留旧GET隔离/重试/复杂字段/重复提交/A安全提示。新增复现6failed/4passed→工具19passed；前端全量77passed，无expectedfail，tsc/lint/format/build通过，Chromium16passed；后端330passed/1skipped/4deselected（180.21s，无xfail），Ruff/diff通过；真实存储最终1passed/10.35s。提交后继续整支独立复核、push现有工作分支/PR#1及CI，尚不声明远端收尾完成。
+- F提交`9760fee`。独立整支复核5项Important已补修：HTTPX IDNA、未配对工具历史及首帧关闭、回滚/删除当前事实、UNKNOWN不完整原始账单保留；另验证修正旧RR向量维度配置，关闭回收已启动工具。新增12项边界通过，最终全量复跑进行中；延期Minor（无旧值占位符新建时报错码未统一）及验证边界在交付中明确记录，尚未push。
+- 最终复核补修验收：后端342passed/1skipped/4deselected（181.60s，无xfail），真实存储最终1passed/10.62s；前端tsc/lint/format、77passed/build、Chromium16passed，Ruff/diff通过。索引约束回归曾1failed，保留原断言修正UTC过滤后全量通过。现仅余原有未跟踪课程文档/项目介绍（保留），将推送当前工作分支、更新PR#1并跟进最新CI；开发库迁移/历史币种确认事项在“需要用户处理”及交付中说明。

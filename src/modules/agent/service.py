@@ -36,17 +36,26 @@ class AgentService:
         self.version_repo = AgentVersionRepository(db)
 
     async def _locked_agent(self, agent_id: int):
-        agent = await self.repo.db.scalar(select(Agent).where(Agent.id == agent_id).with_for_update().execution_options(populate_existing=True))
+        agent = await self.repo.db.scalar(
+            select(Agent)
+            .where(Agent.id == agent_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         if agent is None:
             raise BizException(code=45001, message="Agent 不存在")
         return agent
 
     async def _capture_legacy_models(self, agent):
-        versions = await self.version_repo.get_versions_by_agent(agent.id, for_update=True)
+        versions = await self.version_repo.get_versions_by_agent(
+            agent.id, for_update=True
+        )
         for version in versions:
             if MODEL_SNAPSHOT_KEY not in (version.config or {}):
                 # 只能证明当前关联，明确标记来源，不伪造原发布时间的模型事实。
-                version.config = snapshot_config(version.config, agent.model_id, source="legacy_current")
+                version.config = snapshot_config(
+                    version.config, agent.model_id, source="legacy_current"
+                )
         return versions
 
     async def _to_read(self, agent: Agent) -> AgentRead:
@@ -106,7 +115,15 @@ class AgentService:
     async def _validate_references(
         self, config: AgentConfigSchema | None, model_id: int | None
     ) -> None:
-        if model_id is not None and await self.repo.db.get(LLMModel, model_id) is None:
+        if (
+            model_id is not None
+            and await self.repo.db.scalar(
+                select(LLMModel.id)
+                .where(LLMModel.id == model_id)
+                .with_for_update(read=True)
+            )
+            is None
+        ):
             raise BizException(code=45005, message=f"模型 ID 不存在: {model_id}")
         if config is None:
             return
@@ -120,7 +137,10 @@ class AgentService:
             found = set(
                 (
                     await self.repo.db.scalars(
-                        select(model.id).where(model.id.in_(ids))
+                        select(model.id)
+                        .where(model.id.in_(ids))
+                        .order_by(model.id)
+                        .with_for_update(read=True)
                     )
                 ).all()
             )
@@ -129,7 +149,12 @@ class AgentService:
                 raise BizException(code=45005, message=f"{label} ID 不存在: {missing}")
         if (
             config.prompt_id is not None
-            and await self.repo.db.get(Prompt, config.prompt_id) is None
+            and await self.repo.db.scalar(
+                select(Prompt.id)
+                .where(Prompt.id == config.prompt_id)
+                .with_for_update(read=True)
+            )
+            is None
         ):
             raise BizException(
                 code=45005, message=f"Prompt ID 不存在: {config.prompt_id}"
@@ -161,7 +186,8 @@ class AgentService:
             raise BizException(code=45001, message="Agent 不存在")
 
         await self._validate_references(
-            data.config, data.model_id if "model_id" in data.model_fields_set else agent.model_id
+            data.config,
+            data.model_id if "model_id" in data.model_fields_set else agent.model_id,
         )
         if "model_id" in data.model_fields_set and data.model_id != agent.model_id:
             await self._capture_legacy_models(agent)
@@ -187,9 +213,18 @@ class AgentService:
 
         from src.modules.alert.model import AlertRule
 
-        rules = (await self.repo.db.scalars(select(AlertRule).where(AlertRule.scope_agent_id == agent_id))).all()
+        rules = (
+            await self.repo.db.scalars(
+                select(AlertRule).where(AlertRule.scope_agent_id == agent_id)
+            )
+        ).all()
         if rules and not force:
-            raise BizException(code=409, message="该Agent有关联告警规则：" + "、".join(rule.name for rule in rules[:5]) + "；确认后可强制一并删除")
+            raise BizException(
+                code=409,
+                message="该Agent有关联告警规则："
+                + "、".join(rule.name for rule in rules[:5])
+                + "；确认后可强制一并删除",
+            )
         for rule in rules:
             await self.repo.db.delete(rule)
         await self.repo.delete(agent)
@@ -229,9 +264,13 @@ class AgentService:
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
 
-        await self._validate_references(AgentConfigSchema.model_validate(agent.config or {}), agent.model_id)
+        await self._validate_references(
+            AgentConfigSchema.model_validate(agent.config or {}), agent.model_id
+        )
         versions = await self._capture_legacy_models(agent)
-        new_version = next_version([agent.version, *(item.version for item in versions)])
+        new_version = next_version(
+            [agent.version, *(item.version for item in versions)]
+        )
 
         await self.version_repo.clear_current(agent_id)
 
@@ -258,9 +297,18 @@ class AgentService:
         agent = await self.repo.get_by_id(agent_id)
         result = []
         for version in versions:
-            config, model_id, source = read_snapshot(version.config, agent.model_id if agent else None)
-            result.append(AgentVersionRead.model_validate(version).model_copy(update={
-                "config": config, "model_id": model_id, "model_selection_source": source}))
+            config, model_id, source = read_snapshot(
+                version.config, agent.model_id if agent else None
+            )
+            result.append(
+                AgentVersionRead.model_validate(version).model_copy(
+                    update={
+                        "config": config,
+                        "model_id": model_id,
+                        "model_selection_source": source,
+                    }
+                )
+            )
         return result
 
     async def rollback(self, agent_id: int, data: RollbackRequest) -> AgentRead:
@@ -268,8 +316,13 @@ class AgentService:
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
 
-        versions = await self.version_repo.get_versions_by_agent(agent_id, for_update=True)
-        if data.version is not None and sum(item.version == data.version for item in versions) > 1:
+        versions = await self.version_repo.get_versions_by_agent(
+            agent_id, for_update=True
+        )
+        if (
+            data.version is not None
+            and sum(item.version == data.version for item in versions) > 1
+        ):
             raise BizException(code=45004, message="历史版本号重复，请按版本 ID 回滚")
         if data.version_id is not None:
             target = await self.version_repo.get_by_id(data.version_id)
@@ -288,7 +341,9 @@ class AgentService:
             raise BizException(code=45004, message="版本不存在")
 
         config, model_id, source = read_snapshot(target.config, agent.model_id)
-        await self._validate_references(AgentConfigSchema.model_validate(config), model_id)
+        await self._validate_references(
+            AgentConfigSchema.model_validate(config), model_id
+        )
         await self._capture_legacy_models(agent)
         agent.config = config
         agent.model_id = model_id

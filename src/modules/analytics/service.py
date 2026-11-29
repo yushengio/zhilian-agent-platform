@@ -1,11 +1,83 @@
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy import case, delete, func, insert, select, text
+from sqlalchemy import and_, case, delete, func, insert, or_, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.analytics.model import UsageDailyStat
 from src.modules.usage.model import LLMUsageLog
 from src.modules.usage.money import SUPPORTED_CURRENCIES, currency_key
+
+DIMENSIONS = ("date", "source", "kind", "agent_id", "model_id", "user_id")
+MEASURES = (
+    "call_count",
+    "success_count",
+    "error_count",
+    "prompt_tokens",
+    "completion_tokens",
+    "total_tokens",
+    "cost",
+    "latency_ms_sum",
+    "first_token_ms_sum",
+    "first_token_count",
+)
+
+
+async def _protected_legacy_groups(db, date_from, date_to):
+    existing = list(
+        (
+            await db.scalars(
+                select(UsageDailyStat)
+                .where(UsageDailyStat.stat_date.between(date_from, date_to))
+                .with_for_update()
+            )
+        ).all()
+    )
+    groups = {}
+    for row in existing:
+        record = normalize_record(row)
+        key = tuple(record[field] for field in DIMENSIONS)
+        groups.setdefault(key, []).append((row, record))
+    unknown = {
+        key: rows
+        for key, rows in groups.items()
+        if any(row.currency == "UNKNOWN" for row, _ in rows)
+    }
+    if not unknown:
+        return [], []
+    raw = list(
+        (
+            await db.scalars(
+                select(LLMUsageLog).where(
+                    LLMUsageLog.created_at
+                    >= datetime.combine(date_from, datetime.min.time())
+                    - timedelta(hours=8),
+                    LLMUsageLog.created_at
+                    < datetime.combine(date_to + timedelta(days=1), datetime.min.time())
+                    - timedelta(hours=8),
+                )
+            )
+        ).all()
+    )
+    raw_totals = {}
+    for row in raw:
+        record = normalize_record(row)
+        key = tuple(record[field] for field in DIMENSIONS)
+        if key in unknown:
+            totals = raw_totals.setdefault(key, {field: 0 for field in MEASURES})
+            for field in MEASURES:
+                totals[field] += record[field] or 0
+    protected = []
+    protected_ids = []
+    for key, rows in unknown.items():
+        expected = {
+            field: sum((record[field] or 0 for _, record in rows), 0)
+            for field in MEASURES
+        }
+        # 没有完整明细证据时保留整组，不能删除未知总额或以部分明细覆盖、双算。
+        if raw_totals.get(key) != expected:
+            protected.append(key)
+            protected_ids.extend(row.id for row, _ in rows)
+    return protected, protected_ids
 
 
 async def rebuild_daily_stats(
@@ -19,9 +91,13 @@ async def rebuild_daily_stats(
         db = AsyncSessionLocal()
     assert db is not None
     try:
+        protected, protected_ids = await _protected_legacy_groups(
+            db, date_from, date_to
+        )
         await db.execute(
             delete(UsageDailyStat).where(
-                UsageDailyStat.stat_date.between(date_from, date_to)
+                UsageDailyStat.stat_date.between(date_from, date_to),
+                UsageDailyStat.id.not_in(protected_ids),
             )
         )
         # MySQL 时区表未必安装，固定加 8 小时转换到 Asia/Shanghai 日期。
@@ -35,6 +111,20 @@ async def rebuild_daily_stats(
             ),
             else_="UNKNOWN",
         )
+        excluded = []
+        for day, source, kind, agent_id, model_id, user_id in protected:
+            utc_start = datetime.combine(day, datetime.min.time()) - timedelta(hours=8)
+            excluded.append(
+                and_(
+                    LLMUsageLog.created_at >= utc_start,
+                    LLMUsageLog.created_at < utc_start + timedelta(days=1),
+                    LLMUsageLog.source == source,
+                    LLMUsageLog.kind == kind,
+                    func.coalesce(LLMUsageLog.agent_id, 0) == agent_id,
+                    func.coalesce(LLMUsageLog.model_id, 0) == model_id,
+                    func.coalesce(LLMUsageLog.user_id, 0) == user_id,
+                )
+            )
         stmt = insert(UsageDailyStat).from_select(
             [
                 "stat_date",
@@ -83,6 +173,7 @@ async def rebuild_daily_stats(
                 LLMUsageLog.created_at
                 < datetime.combine(date_to + timedelta(days=1), datetime.min.time())
                 - timedelta(hours=8),
+                ~or_(*excluded) if excluded else true(),
             )
             .group_by(
                 local_date,

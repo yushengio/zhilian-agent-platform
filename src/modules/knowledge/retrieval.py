@@ -55,6 +55,20 @@ async def retrieve(
         return []
     if strategy not in {"vector", "fulltext", "hybrid"}:
         raise ValueError("strategy must be vector, fulltext, or hybrid")
+    # 与管理操作统一先知识库后文档的锁序，模型/维度也必须是当前事实。
+    kbs = list(
+        (
+            await db.scalars(
+                select(KnowledgeBase)
+                .where(KnowledgeBase.id.in_(kb_ids))
+                .order_by(KnowledgeBase.id)
+                .with_for_update(read=True, skip_locked=True)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    )
+    if not kbs:
+        return []
     # 共享当前读锁覆盖外部检索与正文读取；编辑/处理先锁文档，因此不能跨索引版本配对。
     # 共享锁允许多个检索并发，由调用者提交/关闭事务时释放。
     documents = list(
@@ -62,22 +76,17 @@ async def retrieve(
             await db.scalars(
                 select(Document)
                 .where(
-                    Document.knowledge_base_id.in_(kb_ids),
+                    Document.knowledge_base_id.in_([kb.id for kb in kbs]),
                     Document.status == "completed",
                 )
                 .order_by(Document.id)
-        .with_for_update(read=True, skip_locked=True)
+                .with_for_update(read=True, skip_locked=True)
                 .execution_options(populate_existing=True)
             )
         ).all()
     )
     document_names = {doc.id: doc.file_name for doc in documents}
     eligible_kbs = {doc.knowledge_base_id for doc in documents}
-    kbs = list(
-        (
-            await db.scalars(select(KnowledgeBase).where(KnowledgeBase.id.in_(kb_ids)))
-        ).all()
-    )
     kbs = [kb for kb in kbs if kb.id in eligible_kbs]
     if not kbs:
         return []

@@ -1,7 +1,7 @@
 import json
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit
 
+import httpx
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -110,12 +110,16 @@ class ToolService:
     def _origin(url: str | None) -> tuple[str, str, int] | None:
         """同源路径修改可保留密钥，来源无法判定时按变更处理。"""
         try:
-            parts = urlsplit(url or "")
-            if parts.scheme not in {"http", "https"} or not parts.hostname:
+            parts = httpx.URL(url or "")
+            if parts.scheme not in {"http", "https"} or not parts.raw_host:
                 return None
-            host = parts.hostname.rstrip(".").encode("idna").decode("ascii").lower()
-            return parts.scheme.lower(), host, parts.port or (443 if parts.scheme == "https" else 80)
-        except (ValueError, UnicodeError):
+            host = parts.raw_host.decode("ascii").rstrip(".").lower()
+            return (
+                parts.scheme.lower(),
+                host,
+                parts.port or (443 if parts.scheme == "https" else 80),
+            )
+        except (ValueError, UnicodeError, httpx.InvalidURL):
             return None
 
     @staticmethod
@@ -128,7 +132,9 @@ class ToolService:
         headers = dict(result.get("headers") or {})
         old_headers = (previous or {}).get("headers") or {}
         origin = ToolService._origin(result.get("url"))
-        same_origin = origin is not None and origin == ToolService._origin((previous or {}).get("url"))
+        same_origin = origin is not None and origin == ToolService._origin(
+            (previous or {}).get("url")
+        )
         for key, value in list(headers.items()):
             if value == "******":
                 if key not in old_headers:
