@@ -126,3 +126,23 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 ### 补审问题修复与后续验收
 
 已完成。用户已授权更新 AGENTS.md，允许工作分支 push、PR 和 CI。补审问题已修复，后端 222 passed / 4 deselected，前端 39 tests 及 tsc/lint/format/build 通过，Chromium 审查重复 3 次共 12 passed。本机独立 cg-verify 生产 Compose 7/7 healthy，并经 nginx 实测登录及告警创建/编辑/测试。工作分支已推送，PR #1；最终代码 0145cf5 的 GitHub CI 后端/前端成功，E2E 5 passed，无 flaky。全新 WSL2 Linux 独立 daemon 初始零镜像/容器/卷，网络拉取和首次构建后 7/7 healthy，ready 四项全 true，nginx 登录及告警操作均通过。临时验收环境已清理，开发前后端保持可用。详细决策和证据见 delivery/supplement.md。
+
+## 当前代码续审（2026-11-30）
+
+- 审查状态：报告和可执行修复清单已形成，本轮不修业务代码、不提交或推送，作品集整理暂缓。报告见 `docs/reviews/2026-11-30-项目续审.md`。
+- 审查版本：`codex/all-tasks`，HEAD=`04e742fa6a36467e9da8ca90bec8882ea6e38824`。该提交包含工具编辑、成功率和供应商能力修复；本次以当前实现与新测试判断，未把以上历史记录中的旧问题重复判为当前缺陷。
+- 确认 14 项缺陷（7 P1 / 7 P2）：R01 工具跨主机修改保留只写旧密钥；R02 数据库聊天历史倒序；R03 工具显示名/函数名匹配错误；R04 发布/回滚不保存模型选择；R05 编辑失败索引与新正文错配；R06 启动恢复抢活锁；R07 Agent/Prompt 回滚再发布版本重号；R08 模型标识/供应商编辑静默忽略；R09 模型能力标签与客户端不一致；R10 百万计价当千计价；R11 旧保存回调抢新路由；R12 回滚可恢复已删除历史引用；R13 生成器关闭不保存部分回复；R14 混币费用直接标 CNY 相加。每项路径、行号、影响、根因、复现与回归缺口详见报告；后续按 A–F 清单修复。
+- 三项修复复核：工具普通编辑及复杂 Schema/HTTP 配置、失败重试、重复提交、权限、旧 GET 隔离已验证；保留 R01/R11 边界缺陷。成功率 MySQL 和界面 0/50/100 口径通过。供应商类型集合、历史类型管理/迁移、端点清旧钥和失败更新事务验证通过，本轮未确认其新增缺陷。
+- 本次新鲜基线：后端 236 passed / 4 deselected（77.62s），前端 52 tests 及 tsc/lint/format/build 通过。新增全部审查证据后的完整后端 245 passed / 1 skipped / 4 deselected / 14 xfailed（159.05s），Ruff 通过；前端 17 files / 54 passed / 1 expected fail，tsc/lint/format/build 通过；Chromium 14 passed（全 API 模拟，其中两项为错误 payload 取证）。这些 xfail/expected fail 表示缺陷尚未修复，不作为修复完成证据。工具重复调用最多6轮终止、模拟ReadTimeout与实际传入超时值另有2 passed专项。
+- 原始正确行为断言：后端 `test/test_review_20261130.py --runxfail` 为 14 failed / 7 passed / 1 skipped（108.85s）；前端 R11 取消 expected-fail 为 1 failed / 2 passed。失败均在报告记录，最初测试构造/定位器错误已单列并修正。原始日志位于 `.cache/review-20261130-*`，Git 忽略。
+- 两条链路：工具 API 配置/启用→真实 SDK 解析及模拟 HTTP executor→消息/ToolCallLog/确切助手用量通过（2 轮、14 token，均合成）；知识库真实 MySQL/Redis/MinIO/Milvus 上传/处理/hybrid 检索→Agent 引用回答→删除清理通过（1 passed，10.79s，首次写入后第 2 次查询可见），模型与向量 API 全部 mock。随机独立 Milvus 集合和 UUID 对象已清理，未访问开发数据。
+- 未提交范围：本轮修改 `app/playwright.review.config.ts`（保留旧浏览器用例并追加本轮）；新增 `test/test_review_20261130.py`、`app/src/pages/tool/Review20261130.test.tsx`、`app/e2e/review-20261130.spec.ts`、本报告；本进度追加摘要。原有未跟踪 `docs/reviews/` 两文件及 `docs/项目介绍/` 保留，没有修改。未更改生产业务实现、历史迁移和根 `.env`。
+- 未覆盖：真实供应商、真实网络断连经代理全部时序、所有页面/权限/屏幕组合、外部存储宕机持久补偿、发布及会话全部并发矩阵；本轮没有重跑 GitHub CI 或部署。四项待验证疑点与新增能力建议在报告分开列出，均不混入确认缺陷。
+- 结束只读核对：后端 ready，mysql/redis/minio/milvus 全 true；前端 HTTP200。本轮未重启或停止原有服务，没有新增真实 API 消耗和用户必须手改配置事项。
+
+## 续审修复 A–F（2026-11-30）
+
+用户授权按 A→F 修复并逐组提交，最终推送现有工作分支/PR并跟进CI，不自行合并。执行计划与契约见 `docs/reviews/2026-11-30-续审修复交付.md`。继续保留原报告和原作品集文档，测试严格 chenguang_test/Redis15，模型全部mock，不操作开发库。
+
+- A / R01 已完成：规范化origin后决定Header占位符保留，跨源清除旧密钥、新值重新加密，前端提示同源规则。移除R01 xfail。后端253passed/1skipped/4deselected/13xfail，Ruff/diff通过；前端tsc/lint/format、56passed/1expectedfail/build通过；Chromium14passed。剩余标记均属于后续组，提交见Git历史“续审修复 A”。起始误重叠的测试结果已明确废弃，最终数据库验收串行通过。
+- B–F 待执行，不把剩余预期失败标记作为修复完成。

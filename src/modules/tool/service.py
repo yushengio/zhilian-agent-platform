@@ -1,5 +1,6 @@
 import json
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -106,6 +107,18 @@ class ToolService:
             )
 
     @staticmethod
+    def _origin(url: str | None) -> tuple[str, str, int] | None:
+        """同源路径修改可保留密钥，来源无法判定时按变更处理。"""
+        try:
+            parts = urlsplit(url or "")
+            if parts.scheme not in {"http", "https"} or not parts.hostname:
+                return None
+            host = parts.hostname.rstrip(".").encode("idna").decode("ascii").lower()
+            return parts.scheme.lower(), host, parts.port or (443 if parts.scheme == "https" else 80)
+        except (ValueError, UnicodeError):
+            return None
+
+    @staticmethod
     def _encrypt_headers(
         config: dict | None, previous: dict | None = None
     ) -> dict | None:
@@ -114,9 +127,17 @@ class ToolService:
         result = dict(config)
         headers = dict(result.get("headers") or {})
         old_headers = (previous or {}).get("headers") or {}
+        origin = ToolService._origin(result.get("url"))
+        same_origin = origin is not None and origin == ToolService._origin((previous or {}).get("url"))
         for key, value in list(headers.items()):
-            if value == "******" and key in old_headers:
-                headers[key] = old_headers[key]
+            if value == "******":
+                if key not in old_headers:
+                    raise ValueError("密钥占位符没有可保留的旧值，请重新填写")
+                if same_origin:
+                    headers[key] = old_headers[key]
+                else:
+                    # 新目标只能接收显式提供的新值，不能继承不可读的旧凭据。
+                    headers.pop(key)
             elif value:
                 headers[key] = encrypt(value)
         result["headers"] = headers

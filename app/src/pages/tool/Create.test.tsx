@@ -131,3 +131,21 @@ it('cannot submit while original details are pending', async () => {
   finish(tool);
   expect(await screen.findByDisplayValue('原工具')).toBeInTheDocument();
 });
+
+it('explains that origin changes clear old header placeholders', async () => {
+  open();
+  await screen.findByDisplayValue('原工具');
+  fireEvent.change(screen.getByLabelText('请求 URL'), {
+    target: { value: 'https://different.test/path' },
+  });
+  expect(screen.getByRole('status')).toHaveTextContent('旧 Header 密钥将清除');
+});
+
+it('treats a trailing DNS dot and the default port as the same origin', async () => {
+  open();
+  await screen.findByDisplayValue('原工具');
+  fireEvent.change(screen.getByLabelText('请求 URL'), {
+    target: { value: 'https://EXAMPLE.test.:443/new' },
+  });
+  expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});

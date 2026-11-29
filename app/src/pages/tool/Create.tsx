@@ -18,6 +18,11 @@ const initialConfig = {
 };
 const initialParameters = { type: 'object', properties: {}, required: [] };
 const formatJson = (value: unknown) => JSON.stringify(value, null, 2);
+function normalizedOrigin(value: unknown): string {
+  const url = new URL(String(value));
+  url.hostname = url.hostname.replace(/\.$/, '');
+  return url.origin;
+}
 function parseObject(value: string, field: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(value);
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
@@ -173,6 +178,14 @@ export default function ToolCreate() {
   }
   const updateConfig = (field: string, value: unknown) =>
     setConfigText(formatJson({ ...config, [field]: value }));
+  let originChanged = false;
+  if (original && configValid) {
+    try {
+      originChanged = normalizedOrigin(original.config?.url) !== normalizedOrigin(config.url);
+    } catch {
+      originChanged = true;
+    }
+  }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5 p-6">
@@ -316,8 +329,13 @@ export default function ToolCreate() {
             </label>
             <p className="text-sm text-muted-foreground">
               配置 method、url、headers、timeout（毫秒）、body_template 和 max_response_chars。保留
-              Header 的 ****** 表示沿用原密钥，替换为新值可更新，删除键可移除。
+              Header 的 ****** 表示同源地址下沿用原密钥，替换为新值可更新，删除键可移除。
             </p>
+            {originChanged && (
+              <p role="status" className="text-sm text-amber-600">
+                目标协议、主机或端口已变化，旧 Header 密钥将清除；请在 JSON 中替换为新值。
+              </p>
+            )}
           </CardContent>
         </Card>
       </div>
