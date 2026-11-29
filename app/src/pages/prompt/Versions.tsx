@@ -48,7 +48,7 @@ export default function PromptVersions() {
     if (!(await confirm(`确认回滚到版本 ${version}？`))) return;
     try {
       setRolling(versionId);
-      await apiPromptService.rollbackPrompt(Number(id), version);
+      await apiPromptService.rollbackPrompt(Number(id), versionId);
       await loadVersions();
     } catch {
       void 0;

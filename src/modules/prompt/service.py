@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import PageResult
 from src.core.deps import PageParams
 from src.core.exceptions import BizException
+from src.core.version_utils import next_version
 from src.modules.prompt.model import Prompt, PromptVersion
 from src.modules.prompt.repository import PromptRepository, PromptVersionRepository
 from src.modules.prompt.schema import (
@@ -21,6 +23,12 @@ class PromptService:
     def __init__(self, db: AsyncSession):
         self.repo = PromptRepository(db)
         self.version_repo = PromptVersionRepository(db)
+
+    async def _locked_prompt(self, prompt_id: int):
+        prompt = await self.repo.db.scalar(select(Prompt).where(Prompt.id == prompt_id).with_for_update().execution_options(populate_existing=True))
+        if prompt is None:
+            raise BizException(code=42001, message="Prompt 不存在")
+        return prompt
 
     def _to_read(self, prompt: Prompt) -> PromptRead:
         return PromptRead(
@@ -107,12 +115,13 @@ class PromptService:
         self, prompt_id: int, data: PublishRequest, current_user: str = None
     ) -> PromptRead:
         """发布新版本"""
-        prompt = await self.repo.get_by_id(prompt_id)
+        prompt = await self._locked_prompt(prompt_id)
         if not prompt:
             raise BizException(code=42001, message="Prompt 不存在")
 
         # 1. 计算新版本号
-        new_version = self._next_version(prompt.version)
+        versions = await self.version_repo.get_versions_by_prompt(prompt_id, for_update=True)
+        new_version = next_version([prompt.version, *(item.version for item in versions)])
 
         # 2. 将旧版本的 is_current 设为 False
         await self.version_repo.clear_current(prompt_id)
@@ -143,11 +152,14 @@ class PromptService:
 
     async def rollback(self, prompt_id: int, data: RollbackRequest) -> PromptRead:
         """回滚到指定版本"""
-        prompt = await self.repo.get_by_id(prompt_id)
+        prompt = await self._locked_prompt(prompt_id)
         if not prompt:
             raise BizException(code=42001, message="Prompt 不存在")
 
         # 1. 查找目标版本
+        versions = await self.version_repo.get_versions_by_prompt(prompt_id, for_update=True)
+        if data.version is not None and sum(item.version == data.version for item in versions) > 1:
+            raise BizException(code=42002, message="历史版本号重复，请按版本 ID 回滚")
         if data.version_id is not None:
             target_version = await self.version_repo.get_by_id(data.version_id)
         else:

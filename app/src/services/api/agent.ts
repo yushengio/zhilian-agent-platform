@@ -41,6 +41,8 @@ export interface AgentVersionRead {
   agent_id: number;
   version: string;
   config: AgentConfig | null;
+  model_id?: number | null;
+  model_selection_source?: 'published' | 'legacy_current' | 'legacy_unknown';
   changelog: string | null;
   is_current: boolean;
   published_by: string | null;
@@ -99,7 +101,7 @@ export const apiAgentService = {
     name: string;
     type: string;
     description?: string;
-    model_id?: number;
+    model_id?: number | null;
     config?: AgentConfig;
   }): Promise<AgentRead> {
     return apiClient.post('/agents', data);
@@ -111,7 +113,7 @@ export const apiAgentService = {
       name: string;
       description: string;
       type: string;
-      model_id: number;
+      model_id: number | null;
       config: AgentConfig;
     }>,
   ): Promise<AgentRead> {
@@ -138,8 +140,11 @@ export const apiAgentService = {
     return apiClient.get(`/agents/${id}/versions`);
   },
 
-  async rollbackAgent(id: number, version: string): Promise<AgentRead> {
-    return apiClient.post(`/agents/${id}/rollback`, { version });
+  async rollbackAgent(id: number, version: string | number): Promise<AgentRead> {
+    return apiClient.post(
+      `/agents/${id}/rollback`,
+      typeof version === 'number' ? { version_id: version } : { version },
+    );
   },
 
   async chat(

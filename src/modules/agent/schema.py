@@ -67,6 +67,8 @@ class AgentVersionRead(BaseModel):
     agent_id: int
     version: str
     config: dict | None
+    model_id: int | None = None
+    model_selection_source: str = "legacy_unknown"
     changelog: str | None
     is_current: bool
     published_by: str | None

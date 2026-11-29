@@ -1,6 +1,6 @@
 import json
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import BigInteger, cast, func, or_, select
 
 from src.core.exceptions import BizException
 from src.modules.agent.model import Agent, AgentVersion
@@ -14,7 +14,11 @@ async def reject_referenced_resource(db, kind: str, resource_id: int):
             if kind == "model"
             else select(LLMModel.id).where(LLMModel.provider_id == resource_id)
         )
-        condition = Agent.model_id.in_(models)
+        published = select(AgentVersion.agent_id).where(
+            AgentVersion.is_current.is_(True),
+            cast(func.json_unquote(func.json_extract(AgentVersion.config, "$._model_snapshot.model_id")), BigInteger).in_(models),
+        )
+        condition = or_(Agent.model_id.in_(models), Agent.id.in_(published))
     else:
         path = {
             "knowledge": "$.knowledge_base_ids",

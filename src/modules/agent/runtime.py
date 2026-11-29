@@ -23,6 +23,7 @@ from src.infra.llm_client import (
 )
 from src.modules.agent.model import Agent, AgentVersion
 from src.modules.agent.schema import AgentConfigSchema
+from src.modules.agent.version_snapshot import read_snapshot
 from src.modules.conversation.model import Conversation, Message
 from src.modules.knowledge.processing.parsers import count_tokens
 from src.modules.knowledge.retrieval import RetrievedChunk, retrieve
@@ -103,6 +104,7 @@ async def prepare_agent_chat(
     )
     if agent is None:
         raise BizException(code=45001, message="Agent 不存在")
+    model_id = agent.model_id
     if use_draft:
         config_data = agent.config or {}
         version_name = agent.version
@@ -114,11 +116,12 @@ async def prepare_agent_chat(
         )
         if published is None:
             raise BizException(code=45006, message="Agent 尚未发布版本")
-        config_data = published.config or {}
+        config_data, model_id, model_source = read_snapshot(published.config, agent.model_id)
+        if model_source == "legacy_unknown":
+            logger.warning("历史Agent版本缺少模型快照，暂使用当前关联；修改草稿前将冻结当前值")
         version_name = published.version
     config = AgentConfigSchema.model_validate(config_data)
 
-    model_id = agent.model_id
     if model_id is None:
         model_id = await db.scalar(
             select(LLMModel.id)

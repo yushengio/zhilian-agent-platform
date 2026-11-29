@@ -34,12 +34,14 @@ class AgentVersionRepository(BaseRepository[AgentVersion]):
     def __init__(self, db: AsyncSession):
         super().__init__(AgentVersion, db)
 
-    async def get_versions_by_agent(self, agent_id: int) -> list[AgentVersion]:
+    async def get_versions_by_agent(self, agent_id: int, *, for_update: bool = False) -> list[AgentVersion]:
         stmt = (
             select(AgentVersion)
             .where(AgentVersion.agent_id == agent_id)
             .order_by(AgentVersion.id.desc())
         )
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         result = await self.db.execute(stmt)
         return result.scalars().all()
 

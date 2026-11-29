@@ -47,7 +47,7 @@ export default function AgentVersions() {
     if (!(await confirm(`确认回滚到版本 ${version}？`))) return;
     try {
       setRolling(versionId);
-      await apiAgentService.rollbackAgent(Number(id), version);
+      await apiAgentService.rollbackAgent(Number(id), versionId);
       await loadVersions();
     } catch {
       void 0;
@@ -105,7 +105,14 @@ export default function AgentVersions() {
                         <Badge variant="outline">历史版本</Badge>
                       )}
                     </TableCell>
-                    <TableCell>{v.changelog ?? '-'}</TableCell>
+                    <TableCell>
+                      {v.changelog ?? '-'}
+                      <p className="text-xs text-muted-foreground">
+                        模型：{v.model_id ? `#${v.model_id}` : '默认模型'}
+                        {v.model_selection_source !== 'published' &&
+                          '（历史模型选择未知，兼容采用冻结时的关联）'}
+                      </p>
+                    </TableCell>
                     <TableCell>
                       {!v.is_current && (
                         <PermissionButton

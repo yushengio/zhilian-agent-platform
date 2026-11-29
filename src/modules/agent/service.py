@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.core.base_schema import PageResult
 from src.core.deps import PageParams
 from src.core.exceptions import BizException
+from src.core.version_utils import next_version
 from src.modules.agent.model import Agent, AgentVersion
 from src.modules.agent.repository import AgentRepository, AgentVersionRepository
 from src.modules.agent.schema import (
@@ -16,6 +17,11 @@ from src.modules.agent.schema import (
     AgentVersionRead,
     PublishRequest,
     RollbackRequest,
+)
+from src.modules.agent.version_snapshot import (
+    MODEL_SNAPSHOT_KEY,
+    read_snapshot,
+    snapshot_config,
 )
 from src.modules.conversation.model import Conversation, Message
 from src.modules.knowledge.model import KnowledgeBase
@@ -28,6 +34,20 @@ class AgentService:
     def __init__(self, db: AsyncSession):
         self.repo = AgentRepository(db)
         self.version_repo = AgentVersionRepository(db)
+
+    async def _locked_agent(self, agent_id: int):
+        agent = await self.repo.db.scalar(select(Agent).where(Agent.id == agent_id).with_for_update().execution_options(populate_existing=True))
+        if agent is None:
+            raise BizException(code=45001, message="Agent 不存在")
+        return agent
+
+    async def _capture_legacy_models(self, agent):
+        versions = await self.version_repo.get_versions_by_agent(agent.id, for_update=True)
+        for version in versions:
+            if MODEL_SNAPSHOT_KEY not in (version.config or {}):
+                # 只能证明当前关联，明确标记来源，不伪造原发布时间的模型事实。
+                version.config = snapshot_config(version.config, agent.model_id, source="legacy_current")
+        return versions
 
     async def _to_read(self, agent: Agent) -> AgentRead:
         since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=7)
@@ -136,20 +156,22 @@ class AgentService:
         )
 
     async def update_agent(self, agent_id: int, data: AgentUpdate) -> AgentRead:
-        agent = await self.repo.get_by_id(agent_id)
+        agent = await self._locked_agent(agent_id)
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
 
         await self._validate_references(
-            data.config, data.model_id if data.model_id is not None else agent.model_id
+            data.config, data.model_id if "model_id" in data.model_fields_set else agent.model_id
         )
+        if "model_id" in data.model_fields_set and data.model_id != agent.model_id:
+            await self._capture_legacy_models(agent)
         if data.name is not None:
             agent.name = data.name
         if data.description is not None:
             agent.description = data.description
         if data.type is not None:
             agent.type = data.type
-        if data.model_id is not None:
+        if "model_id" in data.model_fields_set:
             agent.model_id = data.model_id
         if data.config is not None:
             agent.config = data.config.model_dump()
@@ -203,18 +225,20 @@ class AgentService:
     async def publish(
         self, agent_id: int, data: PublishRequest, current_user: str = None
     ) -> AgentRead:
-        agent = await self.repo.get_by_id(agent_id)
+        agent = await self._locked_agent(agent_id)
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
 
-        new_version = self._next_version(agent.version)
+        await self._validate_references(AgentConfigSchema.model_validate(agent.config or {}), agent.model_id)
+        versions = await self._capture_legacy_models(agent)
+        new_version = next_version([agent.version, *(item.version for item in versions)])
 
         await self.version_repo.clear_current(agent_id)
 
         version = AgentVersion(
             agent_id=agent_id,
             version=new_version,
-            config=agent.config,
+            config=snapshot_config(agent.config, agent.model_id),
             changelog=data.changelog,
             is_current=True,
             published_by=current_user,
@@ -231,13 +255,22 @@ class AgentService:
 
     async def get_versions(self, agent_id: int) -> list[AgentVersionRead]:
         versions = await self.version_repo.get_versions_by_agent(agent_id)
-        return [AgentVersionRead.model_validate(v) for v in versions]
+        agent = await self.repo.get_by_id(agent_id)
+        result = []
+        for version in versions:
+            config, model_id, source = read_snapshot(version.config, agent.model_id if agent else None)
+            result.append(AgentVersionRead.model_validate(version).model_copy(update={
+                "config": config, "model_id": model_id, "model_selection_source": source}))
+        return result
 
     async def rollback(self, agent_id: int, data: RollbackRequest) -> AgentRead:
-        agent = await self.repo.get_by_id(agent_id)
+        agent = await self._locked_agent(agent_id)
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
 
+        versions = await self.version_repo.get_versions_by_agent(agent_id, for_update=True)
+        if data.version is not None and sum(item.version == data.version for item in versions) > 1:
+            raise BizException(code=45004, message="历史版本号重复，请按版本 ID 回滚")
         if data.version_id is not None:
             target = await self.version_repo.get_by_id(data.version_id)
         else:
@@ -254,7 +287,11 @@ class AgentService:
         if not target or target.agent_id != agent_id:
             raise BizException(code=45004, message="版本不存在")
 
-        agent.config = target.config
+        config, model_id, source = read_snapshot(target.config, agent.model_id)
+        await self._validate_references(AgentConfigSchema.model_validate(config), model_id)
+        await self._capture_legacy_models(agent)
+        agent.config = config
+        agent.model_id = model_id
         agent.version = target.version
 
         await self.version_repo.clear_current(agent_id)

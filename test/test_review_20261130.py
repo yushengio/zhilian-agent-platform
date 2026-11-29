@@ -160,7 +160,6 @@ async def test_runtime_dispatches_bound_function_name_and_records_tool_log(monke
     assert executor.await_count == 1 and len(logs) == 1 and logs[0].success, events
 
 
-@pytest.mark.xfail(strict=True, reason="R04: 发布与回滚不冻结模型选择")
 async def test_published_agent_model_does_not_follow_unpublished_draft_edit():
     from src.modules.agent.schema import AgentUpdate, PublishRequest, RollbackRequest
 
@@ -182,7 +181,6 @@ async def test_published_agent_model_does_not_follow_unpublished_draft_edit():
 
 
 @pytest.mark.parametrize("kind", ["agents", "prompts"])
-@pytest.mark.xfail(strict=True, reason="R07: 回滚后再发布生成重复版本号")
 async def test_publish_after_rollback_keeps_version_names_unique(client, kind):
     user, aid, *_ = await resources()
     headers = {"Authorization": "Bearer " + token_for(user)}
@@ -602,7 +600,6 @@ async def test_model_disable_and_referenced_model_provider_delete_boundaries(cli
     assert (await prepare(aid, user.id)).target.model_db_id == mid
 
 
-@pytest.mark.xfail(strict=True, reason="R12: 回滚能恢复已被删除的历史资源引用")
 async def test_agent_rollback_rejects_deleted_historical_resource(client):
     user, aid, *_ = await resources()
     headers = {"Authorization": "Bearer " + token_for(user)}
@@ -628,12 +625,28 @@ async def test_agent_rollback_rejects_deleted_historical_resource(client):
     assert (await client.delete(f"/api/v1/tools/{tid}", headers=headers)).json()[
         "code"
     ] == 200
+    before = (await client.get(base, headers=headers)).json()["data"]
+    before_versions = (await client.get(base + "/versions", headers=headers)).json()[
+        "data"
+    ]
     rolled = (
         await client.post(
             base + "/rollback", headers=headers, json={"version_id": old["id"]}
         )
     ).json()
     assert rolled["code"] != 200, rolled["data"]["config"]["tool_ids"]
+    after = (await client.get(base, headers=headers)).json()["data"]
+    after_versions = (await client.get(base + "/versions", headers=headers)).json()[
+        "data"
+    ]
+    assert (after["config"], after["model_id"], after["version"]) == (
+        before["config"],
+        before["model_id"],
+        before["version"],
+    )
+    assert [(item["id"], item["is_current"]) for item in after_versions] == [
+        (item["id"], item["is_current"]) for item in before_versions
+    ]
 
 
 async def test_stream_generator_close_persists_cancelled_partial_reply(monkeypatch):

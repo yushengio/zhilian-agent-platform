@@ -34,13 +34,15 @@ class PromptVersionRepository(BaseRepository[PromptVersion]):
     def __init__(self, db: AsyncSession):
         super().__init__(PromptVersion, db)
 
-    async def get_versions_by_prompt(self, prompt_id: int) -> list[PromptVersion]:
+    async def get_versions_by_prompt(self, prompt_id: int, *, for_update: bool = False) -> list[PromptVersion]:
         """获取某个 Prompt 的所有版本，按 ID 倒序"""
         stmt = (
             select(PromptVersion)
             .where(PromptVersion.prompt_id == prompt_id)
             .order_by(PromptVersion.id.desc())
         )
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         result = await self.db.execute(stmt)
         return result.scalars().all()
 

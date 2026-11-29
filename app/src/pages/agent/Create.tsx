@@ -113,7 +113,7 @@ export default function AgentCreate() {
         name: formData.name,
         description: formData.description,
         type: formData.type,
-        model_id: formData.model_id,
+        model_id: formData.model_id ?? null,
         config: formData.config,
       };
       const validation = agentSchema.safeParse(payload);
