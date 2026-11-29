@@ -572,7 +572,7 @@ async def test_demo_agent_and_builtin_tools_seed_idempotently():
         db.add(
             LLMModel(
                 name="Seed DeepSeek",
-                model_id="deepseek-chat",
+                model_id="deepseek-flash",
                 provider_id=provider.id,
                 capabilities="function_call,streaming",
                 status="available",

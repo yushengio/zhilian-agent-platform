@@ -31,7 +31,7 @@ async def test_live_deepseek_chat_stream_and_embedding():
         connectivity = await ProviderService(session).test_connection(provider.id)
         assert connectivity["success"] is True
         model = await session.scalar(
-            select(LLMModel).where(LLMModel.model_id == "deepseek-chat")
+            select(LLMModel).where(LLMModel.model_id == "deepseek-flash")
         )
         target = await resolve_target(session, model.id)
         print(

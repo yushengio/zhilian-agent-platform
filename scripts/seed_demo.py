@@ -28,22 +28,25 @@ from src.modules.usage.model import LLMUsageLog
 from src.modules.user.model import User
 from src.utils.crypto_utils import encrypt
 
-# 定价来源（查询日期：2026-11-28）：
-# https://api-docs.deepseek.com/quick_start/pricing/
-# https://api-docs.deepseek.com/updates/?release=releasing-the-full-suite-of-application-apis
-# 官方公告指出 deepseek-chat/deepseek-reasoner 已于 2026-07-24 停用；当前定价页仅列
-# deepseek-flash/deepseek-v4-pro，因此旧别名没有可确认的现行人民币单价，按约定填 0。
-# 2026-11-28 的本机 live API 请求仍可调用这两个别名，故保留任务要求的模型 ID。
+# 定价来源（查询日期：2026-11-29）：
+# https://api-docs.deepseek.com/zh-cn/quick_start/pricing/
+# 模型表单位为每 1K token，采用高峰、缓存未命中价，费用估算偏保守。
+# 现有单价字段不区分缓存命中与高低峰；实际扣费以供应商账单为准。
+# 能力标签沿用 function_call,streaming；审查时页面未列能力，当前页面已列 Tool Calls。
 DEMO_MODELS = (
     {
-        "model_id": "deepseek-chat",
-        "name": "DeepSeek Chat",
+        "model_id": "deepseek-flash",
+        "name": "DeepSeek Flash",
+        "input_price": Decimal("0.002"),
+        "output_price": Decimal("0.008"),
         "capabilities": "function_call,streaming",
     },
     {
-        "model_id": "deepseek-reasoner",
-        "name": "DeepSeek Reasoner",
-        "capabilities": "streaming,reasoning",
+        "model_id": "deepseek-v4-pro",
+        "name": "DeepSeek V4 Pro",
+        "input_price": Decimal("0.009"),
+        "output_price": Decimal("0.027"),
+        "capabilities": "function_call,streaming",
     },
 )
 
@@ -95,10 +98,10 @@ async def seed_demo() -> tuple[int, int]:
                         capabilities=model_data["capabilities"],
                         context_length=1_000_000,
                         status="available",
-                        input_price=Decimal("0"),
-                        output_price=Decimal("0"),
+                        input_price=model_data["input_price"],
+                        output_price=model_data["output_price"],
                         currency="CNY",
-                        is_default=model_data["model_id"] == "deepseek-chat",
+                        is_default=model_data["model_id"] == "deepseek-flash",
                     )
                     session.add(model)
                     model_created += 1
@@ -107,10 +110,10 @@ async def seed_demo() -> tuple[int, int]:
                     model.name = model_data["name"]
                     model.capabilities = model_data["capabilities"]
                     model.context_length = 1_000_000
-                    model.input_price = Decimal("0")
-                    model.output_price = Decimal("0")
+                    model.input_price = model_data["input_price"]
+                    model.output_price = model_data["output_price"]
                     model.currency = "CNY"
-                    model.is_default = model_data["model_id"] == "deepseek-chat"
+                    model.is_default = model_data["model_id"] == "deepseek-flash"
     return provider_created, model_created
 
 
@@ -183,7 +186,7 @@ async def seed_agent_demo() -> tuple[int, int]:
         async with session.begin():
             await sync_builtins(session)
             model = await session.scalar(
-                select(LLMModel).where(LLMModel.model_id == "deepseek-chat")
+                select(LLMModel).where(LLMModel.model_id == "deepseek-flash")
             )
             knowledge_base = await session.scalar(
                 select(KnowledgeBase).where(

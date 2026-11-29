@@ -12,7 +12,13 @@ from sqlalchemy.orm import selectinload
 
 from src.core.exceptions import BizException
 from src.infra.database import AsyncSessionLocal
-from src.infra.llm_client import LLMTarget, calculate_cost, chat_stream, resolve_target
+from src.infra.llm_client import (
+    LLMOutputLimitError,
+    LLMTarget,
+    calculate_cost,
+    chat_stream,
+    resolve_target,
+)
 from src.modules.agent.model import Agent, AgentVersion
 from src.modules.agent.schema import AgentConfigSchema
 from src.modules.conversation.model import Conversation, Message
@@ -733,6 +739,26 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
     except Exception as exc:
         logger.exception(f"Agent 对话失败 agent_id={context.agent_id}")
         final_status = "error"
+        failed_usage = {}
+        if isinstance(exc, LLMOutputLimitError):
+            # 客户端已记录账单，但截断会跳过正常结束块，必须同步当轮消息和 SSE 用量。
+            failed_chunk = exc.chunk
+            failed_prompt = (failed_chunk.usage or {}).get("prompt_tokens", 0)
+            failed_completion = (failed_chunk.usage or {}).get("completion_tokens", 0)
+            failed_cost = calculate_cost(
+                failed_prompt, failed_completion,
+                context.target.input_price, context.target.output_price,
+            )
+            prompt_tokens += failed_prompt
+            completion_tokens += failed_completion
+            total_cost += failed_cost
+            failed_usage = {
+                "prompt_tokens": failed_prompt,
+                "completion_tokens": failed_completion,
+                "cost": failed_cost,
+                "latency_ms": failed_chunk.latency_ms or 0,
+                "first_token_ms": failed_chunk.first_token_ms,
+            }
         error_message = (
             exc.message if isinstance(exc, BizException) else "对话处理失败，请稍后重试"
         )
@@ -745,7 +771,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 conversation.status = "error"
                 await _sync_conversation_usage(session, conversation)
             last_assistant = await session.get(Message, final_message_id)
-            if last_assistant is None or last_assistant.role != "assistant":
+            if failed_usage or last_assistant is None or last_assistant.role != "assistant":
                 last_assistant = Message(
                     conversation_id=context.conversation_id,
                     role="assistant",
@@ -755,6 +781,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                     status="error",
                     error_message=error_message,
                     trace=trace,
+                    **failed_usage,
                 )
                 session.add(last_assistant)
                 await session.flush()

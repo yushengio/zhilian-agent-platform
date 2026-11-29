@@ -49,14 +49,20 @@ async def test_live_platform_agent_calls_current_time_tool():
         current_time_tool = await db.scalar(
             select(Tool).where(Tool.name == "get_current_time")
         )
+        # 用无参调用压缩工具参数；内置工具仍真实执行默认时区。
+        current_time_tool.function_definition = {
+            "name": "get_current_time",
+            "description": "获取当前星期",
+            "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        }
         agent.config = {
             **agent.config,
             "rag_enabled": False,
             "tools_enabled": True,
             "tool_ids": [current_time_tool.id],
-            "max_tokens": 100,
+            "max_tokens": 50,
             "timeout": 60,
-            "system_prompt": "你是平台助手。用户询问当前日期、时间或星期时，必须调用 get_current_time 后再回答，不要凭记忆猜测。",
+            "system_prompt": "调用 get_current_time({}) 一次，然后只回答星期。",
         }
         await db.commit()
         context = await prepare_agent_chat(
@@ -68,10 +74,12 @@ async def test_live_platform_agent_calls_current_time_tool():
             use_draft=True,
         )
     events = [event async for event in stream_agent_chat(context, "今天星期几？")]
+    # 失败时保留测试事件帮助离线定位截断、参数解析或工具循环，不输出供应商密钥。
+    diagnostic = [event[:1000] for event in events if not event.startswith("event: reasoning")]
     assert any(
         event.startswith("event: tool_call") and '"name": "get_current_time"' in event
         for event in events
-    )
+    ), diagnostic
     assert any(
         event.startswith("event: token")
         and event.split("data:", 1)[1].strip() != '{"delta": ""}'

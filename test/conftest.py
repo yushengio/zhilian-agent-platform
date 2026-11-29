@@ -21,6 +21,10 @@ from src.infra.database import engine
 from src.infra.redis_cache import _redis_client
 
 
+def pytest_addoption(parser):
+    parser.addoption("--live-token-budget", type=int, default=500, help="本次已授权的 live 总额度，默认500 token")
+
+
 @pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)
 async def prepare_test_database():
     settings = get_settings()
@@ -62,6 +66,61 @@ async def clean_test_data(prepare_test_database):
             await connection.execute(text(f"DELETE FROM `{table.name}`"))
         await connection.execute(text("SET FOREIGN_KEY_CHECKS=1"))
     await _redis_client.flushdb()
+
+
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def live_token_budget(request):
+    limit = request.config.getoption("--live-token-budget")
+    if limit <= 0:
+        raise ValueError("live 额度必须大于0")
+    return {"used": 0, "reserved": 0, "limit": limit}
+
+
+@pytest_asyncio.fixture(loop_scope="session", autouse=True)
+async def enforce_live_token_budget(request, clean_test_data, live_token_budget, monkeypatch):
+    """发送前保守预留预算，清理测试数据前再核对真实用量。"""
+    is_live = request.node.get_closest_marker("live") is not None
+    if is_live and live_token_budget["used"] >= live_token_budget["limit"]:
+        import pytest
+
+        pytest.fail("live 累计额度已耗尽，禁止继续发起真实调用")
+    if is_live:
+        from openai.resources.chat.completions import AsyncCompletions
+        from openai.resources.embeddings import AsyncEmbeddings
+
+        from test.live_budget import reserve_request
+
+        chat_create = AsyncCompletions.create
+        embedding_create = AsyncEmbeddings.create
+
+        async def guarded_chat(client, *args, **kwargs):
+            if not isinstance(kwargs.get("max_tokens"), int):
+                raise RuntimeError("live 对话请求必须显式限制 max_tokens")
+            reserve_request(live_token_budget, kwargs)
+            return await chat_create(client, *args, **kwargs)
+
+        async def guarded_embedding(client, *args, **kwargs):
+            reserve_request(live_token_budget, kwargs)
+            return await embedding_create(client, *args, **kwargs)
+
+        monkeypatch.setattr(AsyncCompletions, "create", guarded_chat)
+        monkeypatch.setattr(AsyncEmbeddings, "create", guarded_embedding)
+    yield
+    if not is_live:
+        return
+    from sqlalchemy import func, select
+
+    from src.infra.database import AsyncSessionLocal
+    from src.modules.usage.model import LLMUsageLog
+
+    async with AsyncSessionLocal() as db:
+        used = int(
+            await db.scalar(select(func.coalesce(func.sum(LLMUsageLog.total_tokens), 0)))
+            or 0
+        )
+    live_token_budget["used"] += used
+    print(f"Live suite cumulative tokens: {live_token_budget['used']}/{live_token_budget['limit']}")
+    assert live_token_budget["used"] <= live_token_budget["limit"]
 
 
 @pytest_asyncio.fixture(loop_scope="session")

@@ -667,8 +667,8 @@ async def test_seed_demo_is_idempotent_and_keeps_api_key_encrypted():
             ).all()
         )
         assert {model.model_id for model in models} == {
-            "deepseek-chat",
-            "deepseek-reasoner",
+            "deepseek-flash",
+            "deepseek-v4-pro",
         }
 
 

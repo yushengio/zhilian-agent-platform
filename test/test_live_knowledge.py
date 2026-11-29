@@ -79,8 +79,7 @@ async def test_live_upload_embedding_pipeline_and_retrieval():
     minio_path = None
     try:
         content = (
-            "The sunflower handbook explains vector indexing, retrieval, and Chinese knowledge search. "
-            * 4
+            "The sunflower handbook explains vector retrieval."
         ).encode("utf-8")
         async with AsyncSessionLocal() as db:
             uploaded = await KnowledgeService(db).upload_document(

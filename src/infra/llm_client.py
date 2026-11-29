@@ -63,6 +63,14 @@ class ChatChunk:
     done: bool = False
 
 
+class LLMOutputLimitError(BizException):
+    """截断工具调用携带当轮用量，供运行时持久化失败消息。"""
+
+    def __init__(self, chunk: ChatChunk):
+        super().__init__(code=502, message="工具参数因输出上限被截断，请提高 max_tokens 后重试")
+        self.chunk = chunk
+
+
 def calculate_cost(
     prompt_tokens: int,
     completion_tokens: int,
@@ -247,6 +255,10 @@ async def chat(
         )
     context = _context(target, source, usage_context)
     request: dict[str, Any] = {"model": target.model_name, "messages": messages}
+    # 新版 DeepSeek 默认开启思考；未声明 reasoning 的模型保持普通对话语义。
+    # 否则 max_tokens=20 可能全部消耗于思考，工具后续轮次也需要额外回传思考内容。
+    if target.provider_type == "deepseek" and "reasoning" not in target.capabilities:
+        request["extra_body"] = {"thinking": {"type": "disabled"}}
     if temperature is not None:
         request["temperature"] = temperature
     if max_tokens is not None:
@@ -385,6 +397,10 @@ async def chat_stream(
         "stream": True,
         "stream_options": {"include_usage": True},
     }
+    # 新版 DeepSeek 默认开启思考；未声明 reasoning 的模型保持普通对话语义。
+    # 否则 max_tokens=20 可能全部消耗于思考，工具后续轮次也需要额外回传思考内容。
+    if target.provider_type == "deepseek" and "reasoning" not in target.capabilities:
+        request["extra_body"] = {"thinking": {"type": "disabled"}}
     if temperature is not None:
         request["temperature"] = temperature
     if max_tokens is not None:
@@ -401,6 +417,7 @@ async def chat_stream(
     content_parts: list[str] = []
     reasoning_parts: list[str] = []
     calls: dict[int, dict[str, Any]] = {}
+    finish_reason = None
     prompt_tokens = completion_tokens = 0
     usage_estimated = False
     for attempt in range(3):
@@ -413,6 +430,9 @@ async def chat_stream(
                         completion_tokens = chunk.usage.completion_tokens
                     if not chunk.choices:
                         continue
+                    chunk_finish_reason = getattr(chunk.choices[0], "finish_reason", None)
+                    if chunk_finish_reason is not None:
+                        finish_reason = chunk_finish_reason
                     delta = chunk.choices[0].delta
                     text = delta.content or ""
                     reasoning = getattr(delta, "reasoning_content", "") or ""
@@ -499,6 +519,9 @@ async def chat_stream(
         )
         usage_estimated = True
     latency_ms = int((time.perf_counter() - started) * 1000)
+    # 工具参数达到输出上限时不能交给运行时继续尝试，避免反复重发残缺 JSON。
+    truncated_tool = bool(calls) and finish_reason == "length"
+    truncated_message = "工具参数因输出上限被截断，请提高 max_tokens 后重试"
     await record_usage(
         context,
         kind="chat",
@@ -511,9 +534,11 @@ async def chat_stream(
         currency=target.currency,
         latency_ms=latency_ms,
         first_token_ms=first_token_ms,
-        status="success",
+        status="error" if truncated_tool else "success",
+        error_type="output_limit" if truncated_tool else None,
+        error_message=truncated_message if truncated_tool else None,
     )
-    yield ChatChunk(
+    final_chunk = ChatChunk(
         tool_calls=[calls[index] for index in sorted(calls)] or None,
         usage={
             "prompt_tokens": prompt_tokens,
@@ -525,3 +550,6 @@ async def chat_stream(
         first_token_ms=first_token_ms,
         done=True,
     )
+    if truncated_tool:
+        raise LLMOutputLimitError(final_chunk)
+    yield final_chunk

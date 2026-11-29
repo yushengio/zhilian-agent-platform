@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     # 对话模型：DeepSeek
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
-    DEEPSEEK_MODEL: str = "deepseek-chat"
+    DEEPSEEK_MODEL: str = "deepseek-flash"
 
     # 向量化模型
     EMBEDDING_PROVIDER: str = "dashscope"
