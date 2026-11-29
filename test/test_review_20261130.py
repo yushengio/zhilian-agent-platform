@@ -1,4 +1,4 @@
-"""续审证据：xfail 为尚未修复的正确行为断言，--runxfail 可显示原始失败。"""
+"""续审缺陷的正确行为回归，原始修复前失败证据保留在审查报告中。"""
 
 import asyncio
 import json
@@ -384,7 +384,6 @@ async def test_startup_recovery_does_not_steal_active_document_lock(monkeypatch)
     assert count == 1, f"同一文档同时进入处理 {count} 次"
 
 
-@pytest.mark.xfail(strict=True, reason="R08: 模型编辑表单提交的标识和供应商被静默忽略")
 async def test_model_identity_update_is_not_silently_ignored(client):
     user, _, mid, _, _ = await resources()
     headers = {"Authorization": "Bearer " + token_for(user)}
@@ -423,15 +422,16 @@ async def test_model_form_tool_capability_reaches_client(client):
     assert _supported_tools(target, definitions) == definitions
 
 
-@pytest.mark.xfail(strict=True, reason="R10: 页面 M tokens 价格按每千 token 计费")
 async def test_model_form_million_token_unit_is_not_billed_as_thousand(client):
     user, _, mid, *_ = await resources()
     headers = {"Authorization": "Bearer " + token_for(user)}
-    await client.put(
+    # 页面报价单位换算由浏览器回归验证；API明确只接收真实币种和每千价格。
+    response = await client.put(
         f"/api/v1/models/{mid}",
         headers=headers,
-        json={"currency": "M tokens", "input_price": 2},
+        json={"currency": "CNY", "input_price": "0.002"},
     )
+    assert response.json()["code"] == 200
     async with AsyncSessionLocal() as db:
         target = await resolve_target(db, mid)
     assert calculate_cost(1000, 0, target.input_price, target.output_price) == Decimal(
@@ -439,7 +439,6 @@ async def test_model_form_million_token_unit_is_not_billed_as_thousand(client):
     )
 
 
-@pytest.mark.xfail(strict=True, reason="R14: USD 与 CNY 费用直接相加并标记 CNY")
 async def test_mixed_currencies_are_not_silently_summed_as_cny(client):
     user = await add_user("review-currency", superuser=True)
     headers = {"Authorization": "Bearer " + token_for(user)}

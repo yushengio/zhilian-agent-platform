@@ -17,7 +17,9 @@ async def calculate_metric(db: AsyncSession, rule: AlertRule):
         start = (datetime.now(timezone.utc) + timedelta(hours=8)).date().isoformat()
         start_utc = datetime.fromisoformat(start) - timedelta(hours=8)
         q = select(func.coalesce(func.sum(LLMUsageLog.cost), 0), func.count()).where(
-            LLMUsageLog.created_at >= start_utc
+            LLMUsageLog.created_at >= start_utc,
+            LLMUsageLog.created_at < start_utc + timedelta(days=1),
+            LLMUsageLog.currency == "CNY",
         )
         if rule.scope_agent_id is not None:
             q = q.where(LLMUsageLog.agent_id == rule.scope_agent_id)
@@ -136,7 +138,8 @@ async def evaluate_alert_rules(db: AsyncSession):
                         severity=rule.severity,
                         metric_value=value,
                         threshold=rule.threshold,
-                        message=f"{rule.name}：当前值 {value}，阈值 {rule.threshold}",
+                        message=f"{rule.name}：当前值 {value}，阈值 {rule.threshold}"
+                        + (" CNY" if rule.metric == "cost_daily" else ""),
                         status="firing",
                     )
                 )

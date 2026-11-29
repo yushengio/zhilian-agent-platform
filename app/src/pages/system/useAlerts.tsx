@@ -2,6 +2,7 @@ import { useLoadError } from '@/hooks/loadError';
 import { alertRuleSchema } from '@/lib/schemas';
 import { apiAgentService, type AgentRead } from '@/services/api/agent';
 import { apiSystemService } from '@/services/api/system';
+import { formatMoney } from '@/services/types/analytics';
 import type { AlertRuleInput, BackendAlertEvent, BackendAlertRule } from '@/services/types/system';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -101,9 +102,13 @@ export default function useAlerts() {
   const runTest = async (id: number) => {
     try {
       const result = await apiSystemService.testAlertRule(id);
+      const currency =
+        result.currency ??
+        (rules.find((item) => item.id === id)?.metric === 'cost_daily' ? 'CNY' : undefined);
+      const value = currency ? formatMoney(result.metric_value, currency) : result.metric_value;
       setTest((x) => ({
         ...x,
-        [id]: `当前值 ${result.metric_value}，样本 ${result.samples}，${result.would_fire ? '满足触发条件' : '未达到触发条件'}`,
+        [id]: `当前值 ${value}，样本 ${result.samples}，${result.would_fire ? '满足触发条件' : '未达到触发条件'}`,
       }));
     } catch {
       /* API 客户端已显示具体错误。 */

@@ -217,6 +217,7 @@ export const apiSystemService = {
   async testAlertRule(id: number) {
     return apiClient.post<{
       metric_value: string;
+      currency?: string;
       samples: number;
       threshold: string;
       would_fire: boolean;

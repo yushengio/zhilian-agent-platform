@@ -58,6 +58,7 @@ def _rule(rule):
         "id": rule.id,
         "name": rule.name,
         "metric": rule.metric,
+        "currency": "CNY" if rule.metric == "cost_daily" else None,
         "scope_agent_id": rule.scope_agent_id,
         "operator": rule.operator,
         "threshold": str(rule.threshold),
@@ -144,6 +145,7 @@ async def test_rule(rule_id: int, db: AsyncSession = Depends(get_db)):
     return ResponseSchema(
         data={
             "metric_value": str(value),
+            "currency": "CNY" if rule.metric == "cost_daily" else None,
             "samples": samples,
             "threshold": str(rule.threshold),
             "would_fire": has_enough_samples(rule, samples) and _matches(rule, value),

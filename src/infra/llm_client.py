@@ -156,6 +156,10 @@ async def resolve_target(db: AsyncSession, model_db_id: int) -> LLMTarget:
         raise BizException(code=41003, message="模型不存在")
     if model.status != "available":
         raise BizException(code=41004, message="模型当前不可用")
+    from src.modules.usage.money import SUPPORTED_CURRENCIES
+
+    if model.currency not in SUPPORTED_CURRENCIES:
+        raise BizException(code=41006, message="历史模型币种和报价单位待确认，请先修复模型配置")
     provider = model.provider
     if provider.type not in SUPPORTED_PROVIDER_TYPES:
         raise BizException(code=41005, message="暂不支持该供应商类型")

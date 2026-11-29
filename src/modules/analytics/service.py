@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.modules.analytics.model import UsageDailyStat
 from src.modules.usage.model import LLMUsageLog
+from src.modules.usage.money import SUPPORTED_CURRENCIES, currency_key
 
 
 async def rebuild_daily_stats(
@@ -27,6 +28,13 @@ async def rebuild_daily_stats(
         local_date = func.date(
             func.date_add(LLMUsageLog.created_at, text("INTERVAL 8 HOUR"))
         )
+        currency = case(
+            (
+                LLMUsageLog.currency.in_(sorted(SUPPORTED_CURRENCIES)),
+                LLMUsageLog.currency,
+            ),
+            else_="UNKNOWN",
+        )
         stmt = insert(UsageDailyStat).from_select(
             [
                 "stat_date",
@@ -36,6 +44,7 @@ async def rebuild_daily_stats(
                 "model_id",
                 "user_id",
                 "model_name",
+                "currency",
                 "call_count",
                 "success_count",
                 "error_count",
@@ -55,6 +64,7 @@ async def rebuild_daily_stats(
                 func.coalesce(LLMUsageLog.model_id, 0),
                 func.coalesce(LLMUsageLog.user_id, 0),
                 func.max(LLMUsageLog.model_name),
+                currency,
                 func.count(),
                 func.sum(case((LLMUsageLog.status == "success", 1), else_=0)),
                 func.sum(case((LLMUsageLog.status == "error", 1), else_=0)),
@@ -68,7 +78,8 @@ async def rebuild_daily_stats(
             )
             .where(
                 LLMUsageLog.created_at
-                >= datetime.combine(date_from, datetime.min.time()) - timedelta(hours=8),
+                >= datetime.combine(date_from, datetime.min.time())
+                - timedelta(hours=8),
                 LLMUsageLog.created_at
                 < datetime.combine(date_to + timedelta(days=1), datetime.min.time())
                 - timedelta(hours=8),
@@ -80,6 +91,7 @@ async def rebuild_daily_stats(
                 func.coalesce(LLMUsageLog.agent_id, 0),
                 func.coalesce(LLMUsageLog.model_id, 0),
                 func.coalesce(LLMUsageLog.user_id, 0),
+                currency,
             ),
         )
         await db.execute(stmt)
@@ -152,6 +164,7 @@ def normalize_record(row):
             "completion_tokens": row.completion_tokens,
             "total_tokens": row.total_tokens,
             "cost": row.cost,
+            "currency": currency_key(row.currency),
             "latency_ms_sum": row.latency_ms,
             "first_token_ms_sum": row.first_token_ms or 0,
             "first_token_count": int(row.first_token_ms is not None),
@@ -159,6 +172,7 @@ def normalize_record(row):
     return {
         "date": row.stat_date,
         "cancelled_count": row.call_count - row.success_count - row.error_count,
+        "currency": currency_key(row.currency),
         **{
             k: getattr(row, k)
             for k in (

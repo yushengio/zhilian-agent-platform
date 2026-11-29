@@ -58,7 +58,7 @@ export default function AlertRuleForm({ vm }: { vm: ReturnType<typeof useAlerts>
           >
             <option value="error_rate">模型失败率（%）</option>
             <option value="avg_latency_ms">平均延迟（ms）</option>
-            <option value="cost_daily">当日费用</option>
+            <option value="cost_daily">当日费用（CNY）</option>
             <option value="dislike_rate">点踩率（%）</option>
             <option value="document_failed">文档失败数</option>
           </select>
@@ -161,8 +161,8 @@ export default function AlertRuleForm({ vm }: { vm: ReturnType<typeof useAlerts>
           </select>
         </label>
         <p className="text-xs text-muted-foreground md:col-span-4">
-          当日费用按北京时间统计，不受最小样本数限制；文档失败数的 Agent 范围限定为该 Agent
-          当前关联的知识库。
+          当日费用仅统计 CNY，按北京时间统计，不换汇且不受最小样本数限制；文档失败数的 Agent
+          范围限定为该 Agent 当前关联的知识库。
         </p>
         <PermissionButton
           code="alert:manage"

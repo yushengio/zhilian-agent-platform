@@ -18,6 +18,7 @@ import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { apiModelService } from '@/services/api/model';
 import type { ProviderRead } from '@/services/api/model';
+import { isModelCurrency, MODEL_CURRENCIES } from '@/services/types/model';
 import { modelSchema } from '@/lib/schemas';
 
 const CAPABILITY_OPTIONS = [
@@ -37,6 +38,8 @@ export default function ModelCreate() {
   const [loading, setLoading] = useState(false);
   const [validationError, setValidationError] = useState('');
   const [providers, setProviders] = useState<ProviderRead[]>([]);
+  const [priceUnit, setPriceUnit] = useState('K tokens');
+  const [legacyPricing, setLegacyPricing] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
     model_id: '',
@@ -45,7 +48,7 @@ export default function ModelCreate() {
     context_length: 4096,
     input_price: 0,
     output_price: 0,
-    currency: 'K tokens',
+    currency: 'USD',
     is_default: false,
     description: '',
   });
@@ -63,6 +66,9 @@ export default function ModelCreate() {
     if (!id) return;
     try {
       const model = await apiModelService.getModel(Number(id));
+      const validCurrency = isModelCurrency(model.currency);
+      setLegacyPricing(!validCurrency);
+      setPriceUnit(model.currency === 'M tokens' ? 'M tokens' : 'K tokens');
       setFormData({
         name: model.name,
         model_id: model.model_id,
@@ -71,7 +77,7 @@ export default function ModelCreate() {
         context_length: model.context_length,
         input_price: model.input_price,
         output_price: model.output_price,
-        currency: model.currency,
+        currency: validCurrency ? model.currency : '',
         is_default: model.is_default,
         description: model.description ?? '',
       });
@@ -86,6 +92,10 @@ export default function ModelCreate() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isModelCurrency(formData.currency)) {
+      setValidationError('请选择真实币种');
+      return;
+    }
     const validation = modelSchema.safeParse(formData);
     if (!validation.success) {
       setValidationError(validation.error.issues[0]?.message || '请检查模型配置');
@@ -94,10 +104,16 @@ export default function ModelCreate() {
     setValidationError('');
     try {
       setLoading(true);
+      const divisor = priceUnit === 'M tokens' ? 1000 : 1;
+      const payload = {
+        ...formData,
+        input_price: Number((formData.input_price / divisor).toPrecision(15)),
+        output_price: Number((formData.output_price / divisor).toPrecision(15)),
+      };
       if (id) {
-        await apiModelService.updateModel(Number(id), formData);
+        await apiModelService.updateModel(Number(id), payload);
       } else {
-        await apiModelService.createModel(formData);
+        await apiModelService.createModel(payload);
       }
       navigate('/models');
     } catch {
@@ -287,11 +303,42 @@ export default function ModelCreate() {
               <CardTitle className="text-base">定价信息</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
+              {legacyPricing && (
+                <p className="text-sm text-amber-700">
+                  历史配置缺少真实币种，请核对报价并选择币种后保存；历史账单不会重算。
+                </p>
+              )}
+              <div className="space-y-1.5">
+                <Label>币种</Label>
+                <Select
+                  value={formData.currency}
+                  onValueChange={(currency) => setFormData({ ...formData, currency })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="请选择真实币种" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MODEL_CURRENCIES.map((currency) => (
+                      <SelectItem key={currency} value={currency}>
+                        {currency}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="space-y-1.5">
                 <Label>计价单位</Label>
                 <Select
-                  value={formData.currency}
-                  onValueChange={(v) => setFormData({ ...formData, currency: v })}
+                  value={priceUnit}
+                  onValueChange={(unit) => {
+                    const ratio = unit === priceUnit ? 1 : unit === 'M tokens' ? 1000 : 0.001;
+                    setFormData((current) => ({
+                      ...current,
+                      input_price: Number((current.input_price * ratio).toPrecision(15)),
+                      output_price: Number((current.output_price * ratio).toPrecision(15)),
+                    }));
+                    setPriceUnit(unit);
+                  }}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -299,16 +346,15 @@ export default function ModelCreate() {
                   <SelectContent>
                     <SelectItem value="K tokens">K tokens</SelectItem>
                     <SelectItem value="M tokens">M tokens</SelectItem>
-                    <SelectItem value="1K tokens">1K tokens</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label>输入价格 ($)</Label>
+                  <Label>输入价格</Label>
                   <Input
                     type="number"
-                    step="0.0001"
+                    step={priceUnit === 'M tokens' ? '0.001' : '0.000001'}
                     min="0"
                     value={formData.input_price}
                     onChange={(e) =>
@@ -318,10 +364,10 @@ export default function ModelCreate() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label>输出价格 ($)</Label>
+                  <Label>输出价格</Label>
                   <Input
                     type="number"
-                    step="0.0001"
+                    step={priceUnit === 'M tokens' ? '0.001' : '0.000001'}
                     min="0"
                     value={formData.output_price}
                     onChange={(e) =>
@@ -331,7 +377,10 @@ export default function ModelCreate() {
                   />
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">价格单位：$ / {formData.currency}</p>
+              <p className="text-xs text-muted-foreground">
+                价格单位：{formData.currency || '币种待确认'} / {priceUnit}。保存时统一换算为每千
+                token。
+              </p>
             </CardContent>
           </Card>
         </div>

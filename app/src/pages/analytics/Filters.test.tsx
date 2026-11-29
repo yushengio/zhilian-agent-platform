@@ -24,7 +24,7 @@ it('cost export sends the same Agent and model filters as the displayed report',
   render(<Costs />);
   fireEvent.change(screen.getByPlaceholderText('Agent ID'), { target: { value: '12' } });
   fireEvent.change(screen.getByPlaceholderText('模型 ID'), { target: { value: '34' } });
-  const filters = { period: '30d', agent_id: 12, model_id: 34 };
+  const filters = { period: '30d', agent_id: 12, model_id: 34, currency: 'CNY' };
   await waitFor(() => expect(getCostStats).toHaveBeenLastCalledWith(filters));
   fireEvent.click(screen.getByRole('button', { name: '导出 CSV' }));
   await waitFor(() => expect(exportReport).toHaveBeenCalledWith('cost', 'csv', filters));

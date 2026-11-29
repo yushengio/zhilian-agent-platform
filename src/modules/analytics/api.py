@@ -2,6 +2,7 @@ import calendar
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from functools import partial
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import String, and_, case, column, func, or_, select, text, true
@@ -17,6 +18,7 @@ from src.modules.agent.model import Agent
 from src.modules.analytics.service import aggregate_range, normalize_record
 from src.modules.conversation.model import Conversation, Message
 from src.modules.usage.model import LLMUsageLog
+from src.modules.usage.money import SUPPORTED_CURRENCIES, costs_by_currency
 
 router = APIRouter(
     prefix="/analytics",
@@ -49,12 +51,13 @@ def _aggregate(rows):
     return [normalize_record(row) for row in rows]
 
 
-def _sum(records, key, *, kind=None):
+def _sum_amount(records, key, *, kind=None, currency="CNY"):
     return sum(
         (
             Decimal(str(r[key] or 0))
             for r in records
-            if kind is None or r["kind"] == kind
+            if (kind is None or r["kind"] == kind)
+            and (key != "cost" or r["currency"] == currency)
         ),
         Decimal(0),
     )
@@ -64,7 +67,12 @@ def _rate(part, total):
     return round(float(part) / float(total), 4) if total else 0.0
 
 
-async def _usage(db, start, end, agent_id=None, model_id=None):
+def _money(records, currency):
+    return {"currency": currency, "costs_by_currency": costs_by_currency(records)}
+
+
+async def _usage(db, start, end, agent_id=None, model_id=None, currency="CNY"):
+    _sum = partial(_sum_amount, currency=currency)
     rows = _aggregate(
         await aggregate_range(db, start, end, agent_id=agent_id, model_id=model_id)
     )
@@ -80,6 +88,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
                 "calls": calls,
                 "tokens": int(_sum(chat, "total_tokens")),
                 "cost": str(_sum(records, "cost")),
+                **_money(records, currency),
                 "avg_latency_ms": int(_sum(chat, "latency_ms_sum") / calls)
                 if calls
                 else 0,
@@ -143,6 +152,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
                 _sum([x for x in group if x["kind"] == "chat"], "total_tokens")
             ),
             "cost": str(_sum(group, "cost")),
+            **_money(group, currency),
             "success_rate": _rate(
                 sum(x["success_count"] for x in group if x["kind"] == "chat"),
                 sum(
@@ -170,6 +180,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
                 _sum([x for x in group if x["kind"] == "chat"], "total_tokens")
             ),
             "cost": str(_sum(group, "cost")),
+            **_money(group, currency),
             "avg_latency_ms": int(
                 _sum([x for x in group if x["kind"] == "chat"], "latency_ms_sum")
                 / max(1, sum(x["call_count"] for x in group if x["kind"] == "chat"))
@@ -184,6 +195,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
             "calls": sum(x["call_count"] for x in group if x["kind"] == "chat"),
             "tokens": int(_sum(group, "total_tokens")),
             "cost": str(_sum(group, "cost")),
+            **_money(group, currency),
         }
         for source, group in source_groups.items()
     ]
@@ -192,7 +204,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
         "cancelled_count": sum(r["cancelled_count"] for r in chats),
         "total_tokens": prompt + completion,
         "total_cost": str(_sum(rows, "cost")),
-        "currency": "CNY",
+        **_money(rows, currency),
         "avg_latency_ms": int(_sum(chats, "latency_ms_sum") / calls) if calls else 0,
         "avg_first_token_ms": int(_sum(chats, "first_token_ms_sum") / first_count)
         if first_count
@@ -206,6 +218,7 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
     }
     return {
         "range": {"start_date": str(start), "end_date": str(end)},
+        **_money(rows, currency),
         "overview": overview,
         "daily": daily,
         "by_agent": [x for x in by_agent if x["agent_id"]][:20]
@@ -223,16 +236,19 @@ async def usage(
     agent_id: int | None = None,
     model_id: int | None = None,
     db: AsyncSession = Depends(get_db),
+    currency: str = "CNY",
 ):
+    if currency not in SUPPORTED_CURRENCIES | {"UNKNOWN"}:
+        return ResponseSchema(code=400, message="不支持的费用币种")
     try:
         start, end = _range(start_date, end_date, period)
     except ValueError as exc:
         return ResponseSchema(code=400, message=str(exc))
-    result = await _usage(db, start, end, agent_id, model_id)
+    result = await _usage(db, start, end, agent_id, model_id, currency)
     days = (end - start).days + 1
     prev_end = start - timedelta(days=1)
     prev_start = prev_end - timedelta(days=days - 1)
-    previous = await _usage(db, prev_start, prev_end, agent_id, model_id)
+    previous = await _usage(db, prev_start, prev_end, agent_id, model_id, currency)
     for key, field in (
         ("total_calls", "total_calls"),
         ("total_tokens", "total_tokens"),
@@ -254,7 +270,11 @@ async def cost(
     agent_id: int | None = None,
     model_id: int | None = None,
     db: AsyncSession = Depends(get_db),
+    currency: str = "CNY",
 ):
+    if currency not in SUPPORTED_CURRENCIES | {"UNKNOWN"}:
+        return ResponseSchema(code=400, message="不支持的费用币种")
+    _sum = partial(_sum_amount, currency=currency)
     try:
         start, end = _range(start_date, end_date, period)
     except ValueError as exc:
@@ -274,7 +294,13 @@ async def cost(
         c = _sum(items, "cost", kind="chat")
         e = _sum(items, "cost", kind="embedding")
         daily.append(
-            {"date": str(day), "chat": str(c), "embedding": str(e), "total": str(c + e)}
+            {
+                "date": str(day),
+                "chat": str(c),
+                "embedding": str(e),
+                "total": str(c + e),
+                **_money(items, currency),
+            }
         )
     model_data = [
         {
@@ -282,6 +308,7 @@ async def cost(
             if any(x["kind"] == "embedding" for x in g)
             else name,
             "cost": str(_sum(g, "cost")),
+            **_money(g, currency),
             "percentage": _rate(float(_sum(g, "cost")), float(total)),
             "calls": sum(r["call_count"] for r in g),
         }
@@ -317,11 +344,12 @@ async def cost(
         )
     )
     previous_cost = _sum(previous, "cost")
-    agents = (await _usage(db, start, end, agent_id, model_id))["by_agent"]
+    agents = (await _usage(db, start, end, agent_id, model_id, currency))["by_agent"]
     result = {
         "range": {"start_date": str(start), "end_date": str(end)},
-        "currency": "CNY",
+        **_money(rows, currency),
         "overview": {
+            **_money(rows, currency),
             "total_cost": str(total),
             "chat_cost": str(chat),
             "embedding_cost": str(embedding),
@@ -338,18 +366,27 @@ async def cost(
                 "agent_id": x["agent_id"],
                 "agent_name": x["agent_name"],
                 "cost": x["cost"],
+                "currency": currency,
+                "costs_by_currency": x["costs_by_currency"],
                 "percentage": _rate(float(x["cost"]), float(total)),
             }
             for x in agents
         ],
         "forecast": {
+            **_money(month_rows, currency),
             "month_to_date": str(mtd),
             "projected_month": str(mtd * days_in_month / max(1, now.day)),
             "method": "按本月日均费用线性外推",
         },
         "budget": {
+            "currency": "CNY",
+            "spent": str(_sum_amount(month_rows, "cost", currency="CNY")),
             "monthly_budget": str(budget),
-            "used_ratio": float(mtd / budget) if budget else 0,
+            "used_ratio": float(
+                _sum_amount(month_rows, "cost", currency="CNY") / budget
+            )
+            if budget
+            else 0,
         },
     }
     return ResponseSchema(data=result)
@@ -622,6 +659,7 @@ async def analytics_export(
     agent_id: int | None = None,
     model_id: int | None = None,
     db: AsyncSession = Depends(get_db),
+    currency: str = "CNY",
 ):
     if format != "csv" or kind not in {"usage", "cost", "evaluation"}:
         return ResponseSchema(code=400, message="仅支持 usage、cost、evaluation CSV")
@@ -631,9 +669,13 @@ async def analytics_export(
     from fastapi.responses import StreamingResponse
 
     if kind == "usage":
-        report = await usage(start_date, end_date, period, agent_id, model_id, db)
+        report = await usage(
+            start_date, end_date, period, agent_id, model_id, db, currency
+        )
     elif kind == "cost":
-        report = await cost(start_date, end_date, period, agent_id, model_id, db)
+        report = await cost(
+            start_date, end_date, period, agent_id, model_id, db, currency
+        )
     else:
         report = await evaluation(start_date, end_date, period, agent_id, model_id, db)
     if report.code != 200:

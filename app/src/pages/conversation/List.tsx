@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/table';
 import { useLoadError } from '@/hooks/loadError';
 import { conversationService } from '@/services/conversation';
+import { formatCosts } from '@/services/types/analytics';
 import type { Conversation, ConversationFilters } from '@/services/types/conversation';
 import { Download, Eye, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -254,7 +255,9 @@ export default function ConversationList() {
                     <TableCell>{item.user_name || '已删除用户'}</TableCell>
                     <TableCell>{item.message_count}</TableCell>
                     <TableCell>{item.total_tokens.toLocaleString()}</TableCell>
-                    <TableCell>¥{Number(item.total_cost).toFixed(4)}</TableCell>
+                    <TableCell>
+                      {formatCosts(item.costs_by_currency, item.total_cost, item.currency)}
+                    </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap gap-1">
                         {item.satisfaction && (

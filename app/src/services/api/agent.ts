@@ -78,6 +78,8 @@ export interface AgentChatEvent extends StreamEvent {
   completion_tokens?: number;
   total_tokens?: number;
   cost?: string;
+  currency?: string;
+  costs_by_currency?: Record<string, string>;
   status?: string;
   round?: number;
   model?: string;

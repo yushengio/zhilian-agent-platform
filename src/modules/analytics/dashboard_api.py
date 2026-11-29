@@ -45,7 +45,12 @@ async def stats(db: AsyncSession = Depends(get_db)):
         "overview": {
             "total_calls": len(previous_chat),
             "total_tokens": sum(row.total_tokens for row in previous_chat),
-            "total_cost": str(sum((row.cost for row in previous_rows), start=0)),
+            "total_cost": str(
+                sum(
+                    (row.cost for row in previous_rows if row.currency == "CNY"),
+                    start=0,
+                )
+            ),
         }
     }
 
@@ -64,6 +69,8 @@ async def stats(db: AsyncSession = Depends(get_db)):
             "today_calls": a["total_calls"],
             "today_tokens": a["total_tokens"],
             "today_cost": a["total_cost"],
+            "currency": "CNY",
+            "costs_by_currency": a["costs_by_currency"],
             "today_calls_trend": trend(a["total_calls"], b["total_calls"]),
             "today_tokens_trend": trend(a["total_tokens"], b["total_tokens"]),
             "today_cost_trend": trend(float(a["total_cost"]), float(b["total_cost"])),
@@ -114,7 +121,9 @@ async def recent_alerts(db: AsyncSession = Depends(get_db)):
     alerts = []
     failures = (
         await db.execute(
-            select(LLMUsageLog.error_type, func.count(), func.max(LLMUsageLog.created_at))
+            select(
+                LLMUsageLog.error_type, func.count(), func.max(LLMUsageLog.created_at)
+            )
             .where(LLMUsageLog.created_at >= since, LLMUsageLog.status == "error")
             .group_by(LLMUsageLog.error_type)
         )

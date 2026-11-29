@@ -20,6 +20,22 @@ export interface Model {
 export type ModelCapability =
   'function_call' | 'vision' | 'long_context' | 'embedding' | 'streaming';
 
+export const MODEL_CURRENCIES = [
+  'CNY',
+  'USD',
+  'EUR',
+  'GBP',
+  'JPY',
+  'HKD',
+  'AUD',
+  'CAD',
+  'CHF',
+  'SGD',
+] as const;
+export function isModelCurrency(value: string): boolean {
+  return MODEL_CURRENCIES.some((currency) => currency === value);
+}
+
 export interface ModelProvider {
   id: string;
   name: string;

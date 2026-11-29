@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import anyio
 from loguru import logger
-from sqlalchemy import func, select, update
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import selectinload
 
 from src.core.exceptions import BizException
@@ -32,6 +32,7 @@ from src.modules.tool.builtins.registry import BUILTINS, run_builtin
 from src.modules.tool.executor import ToolExecutionResult, execute_tool
 from src.modules.tool.model import Tool, ToolCallLog
 from src.modules.usage.model import LLMUsageLog
+from src.modules.usage.money import currency_key
 from src.modules.usage.service import UsageContext
 
 
@@ -78,14 +79,16 @@ def _trim_history(
     groups = _turn_groups(messages)[-max_turns:]
     # 每组只计一次数，保留 JSON 列表边界和分隔符的计数开销。
     base = count_tokens(json.dumps([system, current], ensure_ascii=False))
-    weights = [count_tokens(json.dumps(group, ensure_ascii=False)[1:-1]) + count_tokens(", ") for group in groups]
+    weights = [
+        count_tokens(json.dumps(group, ensure_ascii=False)[1:-1]) + count_tokens(", ")
+        for group in groups
+    ]
     total = base + sum(weights)
     first = 0
     while first < len(groups) and total > int(context_length * 0.8):
         total -= weights[first]
         first += 1
     return [item for group in groups[first:] for item in group]
-
 
 
 async def prepare_agent_chat(
@@ -116,9 +119,13 @@ async def prepare_agent_chat(
         )
         if published is None:
             raise BizException(code=45006, message="Agent 尚未发布版本")
-        config_data, model_id, model_source = read_snapshot(published.config, agent.model_id)
+        config_data, model_id, model_source = read_snapshot(
+            published.config, agent.model_id
+        )
         if model_source == "legacy_unknown":
-            logger.warning("历史Agent版本缺少模型快照，暂使用当前关联；修改草稿前将冻结当前值")
+            logger.warning(
+                "历史Agent版本缺少模型快照，暂使用当前关联；修改草稿前将冻结当前值"
+            )
         version_name = published.version
     config = AgentConfigSchema.model_validate(config_data)
 
@@ -145,7 +152,11 @@ async def prepare_agent_chat(
             raise BizException(code=45008, message="对话不存在或无权访问")
 
     enabled_tools: list[Tool] = []
-    rag_tool_status = await db.scalar(select(Tool.status).where(Tool.name == "knowledge_search", Tool.type == "builtin"))
+    rag_tool_status = await db.scalar(
+        select(Tool.status).where(
+            Tool.name == "knowledge_search", Tool.type == "builtin"
+        )
+    )
     if config.tools_enabled and config.tool_ids:
         enabled_tools = list(
             (
@@ -236,8 +247,15 @@ def _tool_definitions(context: RuntimeContext, allow_tools: bool) -> list[dict] 
         if context.config.tools_enabled and allow_tools
         else []
     )
-    if (context.config.rag_enabled and context.config.knowledge_base_ids and allow_tools and context.rag_tool_allowed
-            and not any(item["function"]["name"] == "knowledge_search" for item in definitions)):
+    if (
+        context.config.rag_enabled
+        and context.config.knowledge_base_ids
+        and allow_tools
+        and context.rag_tool_allowed
+        and not any(
+            item["function"]["name"] == "knowledge_search" for item in definitions
+        )
+    ):
         definitions.append(
             {
                 "type": "function",
@@ -359,7 +377,15 @@ async def _sync_conversation_usage(session, conversation: Conversation) -> None:
         await session.execute(
             select(
                 func.coalesce(func.sum(LLMUsageLog.total_tokens), 0),
-                func.coalesce(func.sum(LLMUsageLog.cost), 0),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (LLMUsageLog.currency == "CNY", LLMUsageLog.cost),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
             ).where(LLMUsageLog.conversation_id == conversation.id)
         )
     ).one()
@@ -462,7 +488,8 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             )
             yield _event("retrieval", retrieval_data)
             system_message = {"role": "system", "content": system_content}
-            history = await asyncio.to_thread(_trim_history,
+            history = await asyncio.to_thread(
+                _trim_history,
                 context.history,
                 context.config.max_turns,
                 context.target.context_length,
@@ -491,17 +518,19 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                     message_id=context.user_message_id,
                 )
                 usage_ctx.source = context.source
-                async with _closing_stream(chat_stream(
-                    context.target,
-                    messages,
-                    tools=tools,
-                    temperature=context.config.temperature,
-                    max_tokens=context.config.max_tokens,
-                    top_p=context.config.top_p,
-                    timeout=context.config.timeout,
-                    source=context.source,
-                    usage_context=usage_ctx,
-                )) as response_stream:
+                async with _closing_stream(
+                    chat_stream(
+                        context.target,
+                        messages,
+                        tools=tools,
+                        temperature=context.config.temperature,
+                        max_tokens=context.config.max_tokens,
+                        top_p=context.config.top_p,
+                        timeout=context.config.timeout,
+                        source=context.source,
+                        usage_context=usage_ctx,
+                    )
+                ) as response_stream:
                     async for chunk in response_stream:
                         if chunk.content:
                             round_text += chunk.content
@@ -510,7 +539,9 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                         if chunk.reasoning_content:
                             round_reasoning += chunk.reasoning_content
                             partial_reasoning = round_reasoning
-                            yield _event("reasoning", {"delta": chunk.reasoning_content})
+                            yield _event(
+                                "reasoning", {"delta": chunk.reasoning_content}
+                            )
                         if chunk.done:
                             round_calls = chunk.tool_calls
                             usage = chunk.usage or {}
@@ -576,7 +607,9 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                             round_completion,
                             context.target.input_price,
                             context.target.output_price,
-                        ),
+                        )
+                        if context.target.currency == "CNY"
+                        else Decimal(0),
                         status="success",
                     )
                     session.add(assistant_record)
@@ -587,15 +620,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                         Conversation, context.conversation_id
                     )
                     conversation.message_count += 1
-                    conversation.total_tokens += round_prompt + round_completion
-                    conversation.total_cost = Decimal(
-                        conversation.total_cost or 0
-                    ) + calculate_cost(
-                        round_prompt,
-                        round_completion,
-                        context.target.input_price,
-                        context.target.output_price,
-                    )
+                    await _sync_conversation_usage(session, conversation)
                     conversation.last_message_at = datetime.now(timezone.utc).replace(
                         tzinfo=None
                     )
@@ -634,11 +659,23 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                             }
                         )
                         declared = {item["function"]["name"] for item in (tools or [])}
-                        tool = next(
-                            (item for item in context.tools if item.status == "enabled"
-                             and (item.function_definition or {}).get("name") == name), None
-                        ) if context.config.tools_enabled else None
-                        if name not in declared or (tool is None and name != "knowledge_search"):
+                        tool = (
+                            next(
+                                (
+                                    item
+                                    for item in context.tools
+                                    if item.status == "enabled"
+                                    and (item.function_definition or {}).get("name")
+                                    == name
+                                ),
+                                None,
+                            )
+                            if context.config.tools_enabled
+                            else None
+                        )
+                        if name not in declared or (
+                            tool is None and name != "knowledge_search"
+                        ):
                             immediate_result = ToolExecutionResult(
                                 False, error="工具未绑定或不存在"
                             )
@@ -724,6 +761,10 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 "message_id": final_message_id,
                 "total_tokens": prompt_tokens + completion_tokens,
                 "cost": str(total_cost),
+                "currency": currency_key(context.target.currency),
+                "costs_by_currency": {
+                    currency_key(context.target.currency): str(total_cost)
+                },
                 "latency_ms": int((time.perf_counter() - started) * 1000),
                 "status": final_status,
             }
@@ -769,13 +810,30 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 else:
                     last_assistant.status = "cancelled"
                     last_assistant.trace = trace
-                usage_totals = (await session.execute(select(
-                    func.coalesce(func.sum(LLMUsageLog.prompt_tokens), 0),
-                    func.coalesce(func.sum(LLMUsageLog.completion_tokens), 0),
-                    func.coalesce(func.sum(LLMUsageLog.cost), 0),
-                ).where(LLMUsageLog.conversation_id == context.conversation_id,
-                        LLMUsageLog.message_id == context.user_message_id,
-                        LLMUsageLog.kind == "chat"))).one()
+                usage_totals = (
+                    await session.execute(
+                        select(
+                            func.coalesce(func.sum(LLMUsageLog.prompt_tokens), 0),
+                            func.coalesce(func.sum(LLMUsageLog.completion_tokens), 0),
+                            func.coalesce(
+                                func.sum(
+                                    case(
+                                        (
+                                            LLMUsageLog.currency == "CNY",
+                                            LLMUsageLog.cost,
+                                        ),
+                                        else_=0,
+                                    )
+                                ),
+                                0,
+                            ),
+                        ).where(
+                            LLMUsageLog.conversation_id == context.conversation_id,
+                            LLMUsageLog.message_id == context.user_message_id,
+                            LLMUsageLog.kind == "chat",
+                        )
+                    )
+                ).one()
                 if current_round_message_id is None:
                     last_assistant.prompt_tokens = int(usage_totals[0])
                     last_assistant.completion_tokens = int(usage_totals[1])
@@ -797,8 +855,10 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             failed_prompt = (failed_chunk.usage or {}).get("prompt_tokens", 0)
             failed_completion = (failed_chunk.usage or {}).get("completion_tokens", 0)
             failed_cost = calculate_cost(
-                failed_prompt, failed_completion,
-                context.target.input_price, context.target.output_price,
+                failed_prompt,
+                failed_completion,
+                context.target.input_price,
+                context.target.output_price,
             )
             prompt_tokens += failed_prompt
             completion_tokens += failed_completion
@@ -806,7 +866,7 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             failed_usage = {
                 "prompt_tokens": failed_prompt,
                 "completion_tokens": failed_completion,
-                "cost": failed_cost,
+                "cost": failed_cost if context.target.currency == "CNY" else Decimal(0),
                 "latency_ms": failed_chunk.latency_ms or 0,
                 "first_token_ms": failed_chunk.first_token_ms,
             }
@@ -822,7 +882,11 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 conversation.status = "error"
                 await _sync_conversation_usage(session, conversation)
             last_assistant = await session.get(Message, final_message_id)
-            if failed_usage or last_assistant is None or last_assistant.role != "assistant":
+            if (
+                failed_usage
+                or last_assistant is None
+                or last_assistant.role != "assistant"
+            ):
                 last_assistant = Message(
                     conversation_id=context.conversation_id,
                     role="assistant",
@@ -852,6 +916,10 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 "message_id": final_message_id,
                 "total_tokens": prompt_tokens + completion_tokens,
                 "cost": str(total_cost),
+                "currency": currency_key(context.target.currency),
+                "costs_by_currency": {
+                    currency_key(context.target.currency): str(total_cost)
+                },
                 "latency_ms": int((time.perf_counter() - started) * 1000),
                 "status": "error",
             },

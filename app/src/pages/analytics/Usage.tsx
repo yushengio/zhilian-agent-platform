@@ -15,7 +15,7 @@ import type { AnalyticsFilters } from '@/services/api/analytics';
 import TrendChart from '@/components/charts/TrendChart';
 import PieChart from '@/components/charts/PieChart';
 import StatCard from '@/components/charts/StatCard';
-import { formatMoney } from '@/services/types/analytics';
+import { formatCosts, formatMoney } from '@/services/types/analytics';
 
 export default function AnalyticsUsage() {
   const reportLoadError = useLoadError();
@@ -23,6 +23,7 @@ export default function AnalyticsUsage() {
   const [period, setPeriod] = useState('7d');
   const [agent, setAgent] = useState('');
   const [model, setModel] = useState('');
+  const [currency, setCurrency] = useState('CNY');
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
@@ -30,6 +31,7 @@ export default function AnalyticsUsage() {
       period,
       agent_id: agent ? Number(agent) : undefined,
       model_id: model ? Number(model) : undefined,
+      currency,
     };
     analyticsService
       .getUsageStats(filters)
@@ -39,7 +41,7 @@ export default function AnalyticsUsage() {
     return () => {
       active = false;
     };
-  }, [period, agent, model, reportLoadError]);
+  }, [period, agent, model, currency, reportLoadError]);
   return (
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -48,6 +50,31 @@ export default function AnalyticsUsage() {
           <p className="mt-1 text-muted-foreground">调用、Token 与延迟趋势</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <select
+            aria-label="费用币种"
+            className="rounded border bg-background p-2"
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value)}
+          >
+            {[
+              ...new Set([
+                'CNY',
+                'USD',
+                currency,
+                ...Object.keys(stats?.overview.costs_by_currency ?? {}),
+              ]),
+            ].map((code) => (
+              <option key={code} value={code}>
+                {code === 'CNY'
+                  ? 'CNY 人民币'
+                  : code === 'USD'
+                    ? 'USD 美元'
+                    : code === 'UNKNOWN'
+                      ? '未知币种（历史记录）'
+                      : code}
+              </option>
+            ))}
+          </select>
           <Select value={period} onValueChange={setPeriod}>
             <SelectTrigger className="w-36">
               <SelectValue />
@@ -92,7 +119,7 @@ export default function AnalyticsUsage() {
             />
             <StatCard
               title="总费用"
-              value={formatMoney(stats.overview.total_cost)}
+              value={formatMoney(stats.overview.total_cost, stats.overview.currency)}
               compare={stats.overview.compare?.total_cost}
             />
             <StatCard
@@ -101,13 +128,26 @@ export default function AnalyticsUsage() {
               unit="ms"
             />
           </div>
+          <p className="text-sm text-muted-foreground">
+            按币种分别累计：
+            {formatCosts(
+              stats.overview.costs_by_currency,
+              stats.overview.total_cost,
+              stats.overview.currency,
+            )}
+            。 费用列币种：{stats.overview.currency}；调用次数和 Token 包含全部币种，不换汇。
+          </p>
           <Card>
             <CardHeader>
               <CardTitle>每日调用量与 Token</CardTitle>
             </CardHeader>
             <CardContent>
               <TrendChart
-                data={stats.daily.map((item) => ({ ...item }))}
+                data={stats.daily.map((item) => ({
+                  date: item.date,
+                  calls: item.calls,
+                  tokens: item.tokens,
+                }))}
                 series={[
                   { name: '调用量', key: 'calls', type: 'bar' },
                   { name: 'Tokens', key: 'tokens', type: 'line', yAxisIndex: 1 },
@@ -122,7 +162,10 @@ export default function AnalyticsUsage() {
               </CardHeader>
               <CardContent>
                 <TrendChart
-                  data={stats.daily.map((item) => ({ ...item }))}
+                  data={stats.daily.map((item) => ({
+                    date: item.date,
+                    avg_latency_ms: item.avg_latency_ms,
+                  }))}
                   series={[{ name: '平均延迟 (ms)', key: 'avg_latency_ms' }]}
                   height={260}
                 />
@@ -147,7 +190,8 @@ export default function AnalyticsUsage() {
                   {item.agent_name}
                   <span>
                     {item.calls} 次 · {item.tokens.toLocaleString()} tokens ·{' '}
-                    {formatMoney(item.cost)} · {(item.success_rate * 100).toFixed(1)}%
+                    {formatMoney(item.cost, item.currency ?? stats.overview.currency)} ·{' '}
+                    {(item.success_rate * 100).toFixed(1)}%
                   </span>
                 </div>
               ))}
@@ -163,7 +207,8 @@ export default function AnalyticsUsage() {
                   {item.model_name}
                   <span>
                     {item.calls} 次 · {item.tokens.toLocaleString()} tokens ·{' '}
-                    {formatMoney(item.cost)} · {item.avg_latency_ms} ms
+                    {formatMoney(item.cost, item.currency ?? stats.overview.currency)} ·{' '}
+                    {item.avg_latency_ms} ms
                   </span>
                 </div>
               ))}

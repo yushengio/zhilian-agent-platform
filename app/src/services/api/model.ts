@@ -120,6 +120,8 @@ export const apiModelService = {
     id: number,
     data: Partial<{
       name: string;
+      model_id: string;
+      provider_id: number;
       capabilities: string[];
       context_length: number;
       status: string;

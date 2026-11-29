@@ -2,6 +2,8 @@ export interface DashboardStats {
   today_calls: number;
   today_tokens: number;
   today_cost: string;
+  currency?: string;
+  costs_by_currency?: Record<string, string>;
   today_calls_trend: number | null;
   today_tokens_trend: number | null;
   today_cost_trend: number | null;

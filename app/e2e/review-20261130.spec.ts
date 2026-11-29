@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// 这是当前提交行为的取证，不代表下列 payload 已符合后端运行契约。
+// 全部业务请求由合成 API 接管，验证页面到后端的正确契约。
 async function setup(page: Page) {
   const writes: Array<Record<string, unknown>> = [];
   await page.addInitScript(() => localStorage.setItem('access_token', 'synthetic-review'));
@@ -59,16 +59,13 @@ test('R09 修复：表单发送客户端使用的 function_call', async ({ page 
   expect(writes[0].capabilities).not.toContain('function_calling');
 });
 
-test('R10 取证：M tokens 被写入 currency，价格未转换为每千 token', async ({ page }) => {
+test('R10 修复：百万报价正确转换为每千并保留真实币种', async ({ page }) => {
   const writes = await setup(page);
   await page.getByText('计价单位', { exact: true }).locator('..').getByRole('combobox').click();
   await page.getByRole('option', { name: 'M tokens', exact: true }).click();
-  await page
-    .getByText('输入价格 ($)', { exact: true })
-    .locator('..')
-    .getByRole('spinbutton')
-    .fill('2');
+  await page.getByText('输入价格', { exact: true }).locator('..').getByRole('spinbutton').fill('2');
   await page.getByRole('button', { name: '添加模型', exact: true }).click();
   await expect(page).toHaveURL(/\/models$/);
-  expect(writes[0]).toMatchObject({ currency: 'M tokens', input_price: 2 });
+  expect(writes[0]).toMatchObject({ currency: 'USD', input_price: 0.002 });
+  expect(writes[0]).not.toHaveProperty('price_unit');
 });

@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useLoadError } from '@/hooks/loadError';
 import { analyticsService } from '@/services/analytics';
 import type { EvaluationStats, UsageStats } from '@/services/types/analytics';
-import { formatMoney } from '@/services/types/analytics';
+import { formatCosts } from '@/services/types/analytics';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
@@ -38,7 +38,14 @@ export default function AgentMonitor() {
         <StatCard title="调用次数" value={usage.overview.total_calls} />
         <StatCard title="成功率" value={`${(usage.overview.success_rate * 100).toFixed(1)}%`} />
         <StatCard title="平均延迟" value={usage.overview.avg_latency_ms} unit="ms" />
-        <StatCard title="总费用" value={formatMoney(usage.overview.total_cost)} />
+        <StatCard
+          title="总费用（分币种）"
+          value={formatCosts(
+            usage.overview.costs_by_currency,
+            usage.overview.total_cost,
+            usage.overview.currency,
+          )}
+        />
       </div>
       <Card>
         <CardHeader>
@@ -46,7 +53,11 @@ export default function AgentMonitor() {
         </CardHeader>
         <CardContent>
           <TrendChart
-            data={usage.daily.map((item) => ({ ...item }))}
+            data={usage.daily.map((item) => ({
+              date: item.date,
+              calls: item.calls,
+              avg_latency_ms: item.avg_latency_ms,
+            }))}
             series={[
               { name: '调用次数', key: 'calls', type: 'bar' },
               { name: '延迟 (ms)', key: 'avg_latency_ms', yAxisIndex: 1 },

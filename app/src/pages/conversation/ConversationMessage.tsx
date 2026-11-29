@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Activity, Bot, ThumbsDown, ThumbsUp, User } from 'lucide-react';
 import useConversationDetail from './useConversationDetail';
+import { formatCosts } from '@/services/types/analytics';
 
 export default function ConversationMessage({
   vm,
@@ -30,6 +31,11 @@ export default function ConversationMessage({
         </Badge>
       </div>
       <p className="whitespace-pre-wrap text-sm">{message.content}</p>
+      {message.role === 'assistant' && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          费用：{formatCosts(message.costs_by_currency, message.cost, message.currency)}
+        </p>
+      )}
       {message.tool_calls && (
         <pre className="mt-2 overflow-auto rounded bg-muted p-2 text-xs">
           {JSON.stringify(message.tool_calls, null, 2)}

@@ -32,9 +32,10 @@ export default function AlertRulesPanel({ vm }: { vm: ReturnType<typeof useAlert
               <div>
                 <div className="font-medium">{item.name}</div>
                 <div className="text-sm text-muted-foreground">
-                  {item.metric} {item.operator} {item.threshold} · {item.window_minutes} 分钟 · 至少{' '}
-                  {item.min_samples} 个样本 · Agent {item.scope_agent_id ?? '全部'} · 冷却{' '}
-                  {item.cooldown_minutes} 分钟 · {item.enabled ? '启用' : '停用'}
+                  {item.metric === 'cost_daily' ? '当日费用（CNY）' : item.metric} {item.operator}{' '}
+                  {item.threshold} · {item.window_minutes} 分钟 · 至少 {item.min_samples} 个样本 ·
+                  Agent {item.scope_agent_id ?? '全部'} · 冷却 {item.cooldown_minutes} 分钟 ·{' '}
+                  {item.enabled ? '启用' : '停用'}
                 </div>
                 {test[item.id] && <p className="text-xs">{test[item.id]}</p>}
               </div>

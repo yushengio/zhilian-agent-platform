@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { apiModelService } from '@/services/api/model';
 import type { ModelRead } from '@/services/api/model';
+import { isModelCurrency } from '@/services/types/model';
 import Pagination from '@/components/Pagination';
 import ListState from '@/components/ListState';
 import { usePermission } from '@/hooks/usePermission';
@@ -216,10 +217,14 @@ export default function ModelList() {
                     <TableCell>
                       <div className="text-sm">
                         <div>
-                          ${model.input_price}/{model.currency}
+                          {isModelCurrency(model.currency)
+                            ? `${model.currency} ${model.input_price} / 1K tokens`
+                            : `币种待确认：${model.input_price} / ${model.currency}`}
                         </div>
                         <div>
-                          ${model.output_price}/{model.currency}
+                          {isModelCurrency(model.currency)
+                            ? `${model.currency} ${model.output_price} / 1K tokens`
+                            : `币种待确认：${model.output_price} / ${model.currency}`}
                         </div>
                       </div>
                     </TableCell>

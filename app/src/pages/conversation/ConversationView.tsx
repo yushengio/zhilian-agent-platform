@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ArrowLeft, Download } from 'lucide-react';
 import ConversationAnnotation from './ConversationAnnotation';
 import useConversationDetail from './useConversationDetail';
+import { formatCosts } from '@/services/types/analytics';
 export default function ConversationView({ vm }: { vm: ReturnType<typeof useConversationDetail> }) {
   const { navigate, conversation, exportAs } = vm;
   if (!conversation) return null;
@@ -54,7 +55,11 @@ export default function ConversationView({ vm }: { vm: ReturnType<typeof useConv
             <CardTitle className="text-sm">费用</CardTitle>
           </CardHeader>
           <CardContent className="text-2xl font-bold">
-            ¥{Number(conversation.total_cost).toFixed(4)}
+            {formatCosts(
+              conversation.costs_by_currency,
+              conversation.total_cost,
+              conversation.currency,
+            )}
           </CardContent>
         </Card>
         <Card>

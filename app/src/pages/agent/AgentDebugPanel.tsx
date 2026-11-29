@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Loader2 } from 'lucide-react';
 import useAgentTest from './useAgentTest';
+import { formatCosts } from '@/services/types/analytics';
 export default function AgentDebugPanel({ vm }: { vm: ReturnType<typeof useAgentTest> }) {
   const { rawEvents, doneStats, lastUsage, retrieval, toolEvents, loading } = vm;
   return (
@@ -38,7 +39,7 @@ export default function AgentDebugPanel({ vm }: { vm: ReturnType<typeof useAgent
               ))}
             <div className="pt-3 text-sm text-muted-foreground">
               {doneStats
-                ? `本轮总计 ${doneStats.total_tokens ?? 0} tokens · 费用 ${doneStats.cost ?? '0'} · 耗时 ${doneStats.latency_ms ?? 0} ms`
+                ? `本轮总计 ${doneStats.total_tokens ?? 0} tokens · 费用 ${formatCosts(doneStats.costs_by_currency, doneStats.cost ?? '0', doneStats.currency)} · 耗时 ${doneStats.latency_ms ?? 0} ms`
                 : lastUsage
                   ? `最近一轮 token：${lastUsage.prompt_tokens ?? 0} 输入 / ${lastUsage.completion_tokens ?? 0} 输出`
                   : '等待模型响应'}

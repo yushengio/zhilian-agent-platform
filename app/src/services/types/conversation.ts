@@ -14,6 +14,7 @@ export interface Conversation {
   total_tokens: number;
   total_cost: string;
   currency: string;
+  costs_by_currency?: Record<string, string>;
   avg_latency_ms: number;
   satisfaction: 'positive' | 'negative' | null;
   tags: string[];
@@ -36,6 +37,8 @@ export interface ConversationMessage {
   latency_ms: number;
   first_token_ms: number | null;
   cost: string;
+  currency?: string;
+  costs_by_currency?: Record<string, string>;
   status: 'success' | 'error' | 'cancelled';
   error_message: string | null;
   feedback: 'like' | 'dislike' | null;

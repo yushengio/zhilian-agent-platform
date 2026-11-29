@@ -17,6 +17,8 @@ from src.core.exceptions import BizException, PermissionDeniedException
 from src.infra.database import get_db
 from src.modules.audit.service import audit_write_routes
 from src.modules.conversation.model import Conversation, Message
+from src.modules.usage.model import LLMUsageLog
+from src.modules.usage.money import costs_by_currency
 from src.modules.user.model import User
 
 router = APIRouter(tags=["对话日志"])
@@ -98,9 +100,53 @@ def _filters(
     return query
 
 
+async def _bill_costs(db: AsyncSession, resource_column, ids):
+    """按原始账单归属聚合，不根据时间或当前模型猜测旧消息关联。"""
+    if not ids:
+        return {}
+    rows = (
+        (
+            await db.execute(
+                select(
+                    resource_column.label("resource_id"),
+                    LLMUsageLog.currency,
+                    func.sum(LLMUsageLog.cost).label("cost"),
+                )
+                .where(resource_column.in_(ids))
+                .group_by(resource_column, LLMUsageLog.currency)
+            )
+        )
+        .mappings()
+        .all()
+    )
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row["resource_id"], []).append(row)
+    return {
+        resource_id: costs_by_currency(records)
+        for resource_id, records in grouped.items()
+    }
+
+
+def _cost_fields(bills, cached_cost, *, field):
+    # 有账单时只表达账单事实；无账单的历史缓存没有可靠币种，不能默认为人民币。
+    amounts = (
+        bills
+        if bills is not None
+        else ({"UNKNOWN": str(Decimal(cached_cost))} if cached_cost else {})
+    )
+    return {
+        field: amounts.get("CNY", "0"),
+        "currency": "CNY",
+        "costs_by_currency": amounts,
+        "cost_source": "usage_logs" if bills is not None else "legacy_cache",
+    }
+
+
 async def _items(db: AsyncSession, rows):
     result = []
     ids = [row.id for row in rows]
+    bills = await _bill_costs(db, LLMUsageLog.conversation_id, ids)
     aggregates = {}
     if ids:
         stats = (
@@ -154,8 +200,7 @@ async def _items(db: AsyncSession, rows):
                 "status": row.status,
                 "message_count": row.message_count,
                 "total_tokens": row.total_tokens,
-                "total_cost": str(Decimal(row.total_cost or 0)),
-                "currency": "CNY",
+                **_cost_fields(bills.get(row.id), row.total_cost, field="total_cost"),
                 "avg_latency_ms": int(agg.avg_latency or 0) if agg else 0,
                 "satisfaction": row.satisfaction,
                 "tags": row.tags or [],
@@ -210,6 +255,21 @@ async def _list(
     }.get(sort)
     if order is None:
         raise BizException(code=400, message="sort 值无效")
+    if sort == "total_cost":
+        # 历史缓存可能曾混币，排序也必须依据人民币原始账单，未知费用不算人民币。
+        cny_costs = (
+            select(
+                LLMUsageLog.conversation_id.label("conversation_id"),
+                func.sum(LLMUsageLog.cost).label("cost"),
+            )
+            .where(LLMUsageLog.currency == "CNY")
+            .group_by(LLMUsageLog.conversation_id)
+            .subquery()
+        )
+        query = query.outerjoin(
+            cny_costs, cny_costs.c.conversation_id == Conversation.id
+        )
+        order = func.coalesce(cny_costs.c.cost, 0)
     rows = list(
         (
             await db.scalars(
@@ -308,6 +368,9 @@ async def conversation_detail(
             .order_by(Message.created_at, Message.id)
         )
     ).all()
+    message_bills = await _bill_costs(
+        db, LLMUsageLog.message_id, [m.id for m in messages]
+    )
     item["messages"] = [
         {
             "id": m.id,
@@ -321,7 +384,7 @@ async def conversation_detail(
             "completion_tokens": m.completion_tokens,
             "latency_ms": m.latency_ms,
             "first_token_ms": m.first_token_ms,
-            "cost": str(Decimal(m.cost or 0)),
+            **_cost_fields(message_bills.get(m.id), m.cost, field="cost"),
             "status": m.status,
             "error_message": m.error_message,
             "feedback": m.feedback,
@@ -462,11 +525,7 @@ async def export_conversation(
     detail = await conversation_detail(
         conversation_id, db, User(id=0, is_superuser=True)
     )
-    payload = (
-        detail.data.model_dump(mode="json")
-        if hasattr(detail.data, "model_dump")
-        else detail.data
-    )
+    payload = detail.model_dump(mode="json")["data"]
     extension = "md" if format == "markdown" else format
     if format == "json":
         body, media = (
@@ -547,23 +606,30 @@ async def export_conversations(data: dict, db: AsyncSession = Depends(get_db)):
                 "user_name",
                 "status",
                 "total_tokens",
+                "currency",
                 "total_cost",
+                "cost_source",
                 "created_at",
             ]
         )
         for item in result.items:
-            writer.writerow(
-                [
-                    item.get("id"),
-                    csv_safe(item.get("title")),
-                    csv_safe(item.get("agent_name")),
-                    csv_safe(item.get("user_name")),
-                    csv_safe(item.get("status")),
-                    item.get("total_tokens"),
-                    item.get("total_cost"),
-                    item.get("created_at"),
-                ]
-            )
+            for currency, amount in (
+                item.get("costs_by_currency") or {"CNY": "0"}
+            ).items():
+                writer.writerow(
+                    [
+                        item.get("id"),
+                        csv_safe(item.get("title")),
+                        csv_safe(item.get("agent_name")),
+                        csv_safe(item.get("user_name")),
+                        csv_safe(item.get("status")),
+                        item.get("total_tokens"),
+                        currency,
+                        amount,
+                        item.get("cost_source"),
+                        item.get("created_at"),
+                    ]
+                )
             yield stream.getvalue()
             stream.seek(0)
             stream.truncate(0)

@@ -355,13 +355,16 @@ async def test_f2_cost_keeps_non_agent_after_twenty_agents(monkeypatch):
     async def fake_usage(*args):
         return {
             "by_agent": [
-                {"agent_id": i, "agent_name": str(i), "cost": "1"} for i in range(1, 21)
+                {"agent_id": i, "agent_name": str(i), "cost": "1", "currency": "CNY",
+                 "costs_by_currency": {"CNY": "1"}} for i in range(1, 21)
             ]
             + [
                 {
                     "agent_id": None,
                     "agent_name": "非 Agent 调用（模型测试、向量化）",
                     "cost": "2",
+                    "currency": "CNY",
+                    "costs_by_currency": {"CNY": "2"},
                 }
             ]
         }

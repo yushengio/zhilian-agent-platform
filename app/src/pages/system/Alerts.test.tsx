@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   acknowledgeAlert: vi.fn(),
   resolveAlert: vi.fn(),
   getAgents: vi.fn(),
+  testAlertRule: vi.fn(),
   confirm: vi.fn(),
 }));
 vi.mock('@/services/api/system', () => ({ apiSystemService: mocks }));
@@ -54,6 +55,21 @@ beforeEach(() => {
   mocks.acknowledgeAlert.mockResolvedValue({});
   mocks.resolveAlert.mockResolvedValue({});
   mocks.confirm.mockResolvedValue(true);
+});
+
+it('daily-cost preview explicitly labels CNY without combining other currencies', async () => {
+  mocks.testAlertRule.mockResolvedValue({
+    metric_value: '8',
+    samples: 2,
+    threshold: '20',
+    would_fire: false,
+    currency: 'CNY',
+  });
+  render(<Alerts />);
+  await userEvent.click(screen.getByRole('tab', { name: '告警规则' }));
+  await screen.findByText('费用上限');
+  fireEvent.click(screen.getByRole('button', { name: '测试' }));
+  expect(await screen.findByText('当前值 ¥8.0000，样本 2，未达到触发条件')).toBeInTheDocument();
 });
 
 it('edits a rule with threshold, Agent scope and cooldown', async () => {

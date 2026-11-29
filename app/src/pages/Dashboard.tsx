@@ -14,6 +14,7 @@ import type {
 } from '@/services/types/dashboard';
 import TrendChart from '@/components/charts/TrendChart';
 import StatCard from '@/components/charts/StatCard';
+import { formatMoney } from '@/services/types/analytics';
 
 export default function Dashboard() {
   const [allowed, setAllowed] = useState<boolean | null>(null);
@@ -98,8 +99,8 @@ export default function Dashboard() {
             compare={stats.today_tokens_trend}
           />
           <StatCard
-            title="今日费用"
-            value={`¥${Number(stats.today_cost).toFixed(4)}`}
+            title={`今日费用（${stats.currency ?? 'CNY'}）`}
+            value={formatMoney(stats.today_cost, stats.currency ?? 'CNY')}
             compare={stats.today_cost_trend}
           />
           <StatCard
@@ -108,6 +109,16 @@ export default function Dashboard() {
             unit="个"
           />
         </div>
+      )}
+      {stats?.costs_by_currency && (
+        <p className="flex flex-wrap gap-3 text-sm text-muted-foreground">
+          其他币种费用（分别累计，不换汇）：
+          {Object.entries(stats.costs_by_currency)
+            .filter(([currency]) => currency !== (stats.currency ?? 'CNY'))
+            .map(([currency, value]) => (
+              <span key={currency}>{formatMoney(value, currency)}</span>
+            ))}
+        </p>
       )}
       <Card>
         <CardHeader>

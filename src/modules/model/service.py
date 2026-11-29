@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import PageResult
@@ -63,7 +64,14 @@ class ModelService:
             is_default=data.is_default,
             description=data.description,
         )
-        model = await self.repo.create(model)
+        model.provider = provider
+        try:
+            model = await self.repo.create(model)
+        except IntegrityError as exc:
+            await self.repo.db.rollback()
+            raise BizException(
+                code=41001, message="模型标识冲突或供应商已被删除，请刷新后重试"
+            ) from exc
         return self._to_read(model)
 
     async def get_model(self, model_id: int) -> ModelRead:
@@ -94,8 +102,27 @@ class ModelService:
         if not model:
             raise BizException(code=41003, message="模型不存在")
 
+        # 先验证全部身份字段，避免校验失败后留下部分草稿更新。
+        provider = None
+        if data.model_id is not None:
+            existing = await self.repo.get_by_model_id(data.model_id)
+            if existing is not None and existing.id != model.id:
+                raise BizException(code=41001, message=f"模型 '{data.model_id}' 已存在")
+        if data.provider_id is not None:
+            provider = await self.provider_repo.get_by_id(data.provider_id)
+            if provider is None:
+                raise BizException(code=41002, message="供应商不存在")
+        current_default = (
+            await self.repo.get_default_model() if data.is_default else None
+        )
+
         if data.name is not None:
             model.name = data.name
+        if data.model_id is not None:
+            model.model_id = data.model_id
+        if provider is not None:
+            model.provider_id = provider.id
+            model.provider = provider
         if data.capabilities is not None:
             model.capabilities = (
                 ",".join(data.capabilities) if data.capabilities else None
@@ -112,15 +139,19 @@ class ModelService:
             model.currency = data.currency
         if data.is_default is not None:
             if data.is_default:
-                current_default = await self.repo.get_default_model()
                 if current_default and current_default.id != model_id:
                     current_default.is_default = False
-                    await self.repo.update(current_default)
             model.is_default = data.is_default
         if data.description is not None:
             model.description = data.description
 
-        model = await self.repo.update(model)
+        try:
+            model = await self.repo.update(model)
+        except IntegrityError as exc:
+            await self.repo.db.rollback()
+            raise BizException(
+                code=41001, message="模型标识冲突或供应商已被删除，请刷新后重试"
+            ) from exc
         return self._to_read(model)
 
     async def delete_model(self, model_id: int) -> None:

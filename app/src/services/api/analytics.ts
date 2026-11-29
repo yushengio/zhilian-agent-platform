@@ -7,6 +7,7 @@ export type AnalyticsFilters = {
   end_date?: string;
   agent_id?: number;
   model_id?: number;
+  currency?: string;
 };
 
 export const apiAnalyticsService = {
