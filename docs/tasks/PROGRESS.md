@@ -123,6 +123,6 @@ F8格式化阶段已完成：Prettier与eslint-config-prettier、单引号/分�
 
 GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Actions 查询返回 HTTP 403 rate limit exceeded，当前版本的托管 CI 无可确认结果。本次查询到五个开发 cg 容器正在运行，生产 Compose 与其共用固定容器名，且初始化脚本会更新工作目录中的配置。本轮未在这组开发服务上运行生产初始化。历史 Windows 隔离启动的 7/7 healthy 见 `delivery/08.md`，当前提交在全新主机上的一键部署仍待验。
 
-### 补审问题修复与后续验收（进行中）
+### 补审问题修复与后续验收
 
-用户已授权更新 AGENTS.md，允许工作分支 push、PR 和 CI。补审问题已修复，后端 222 passed / 4 deselected，前端 39 tests 及 tsc/lint/format/build 通过，Chromium 审查 4 passed。本机独立 cg-verify 生产 Compose 7/7 healthy，并经 nginx 实测登录及告警创建/编辑/测试。GitHub CI、空白 Linux 验收继续执行。详细决策和证据见 delivery/supplement.md。
+用户已授权更新 AGENTS.md，允许工作分支 push、PR 和 CI。补审问题已修复，后端 222 passed / 4 deselected，前端 39 tests 及 tsc/lint/format/build 通过，Chromium 审查重复 3 次共 12 passed。本机独立 cg-verify 生产 Compose 7/7 healthy，并经 nginx 实测登录及告警创建/编辑/测试。工作分支已推送，PR #1；真实 GitHub CI 后端/前端成功，E2E 成功（首轮 1 flaky / 4 passed，定位后已修复测试按钮抢跑，继续跟进最终提交）。全新 WSL2 Linux 独立 daemon 初始零镜像/容器/卷，网络拉取和首次构建后 7/7 healthy，ready 四项全 true，nginx 登录及告警操作均通过。详细决策和证据见 delivery/supplement.md。

@@ -8,9 +8,9 @@
 - [x] 修复 SSE 跨块换行，验证中文逐字节流、CRLF、终止标记。
 - [x] 修复跨日效果评估、导出筛选、页面筛选与工作台告警入口。
 - [x] 统一告警预览和后台规则，补规则编辑、范围、冷却时间和事件分页。
-- [ ] 后端全量与前端检查通过后提交，推送工作分支并创建 PR，跟进 CI。
-- [ ] 使用独立 cg-verify 容器、网络、数据卷、端口和合成配置验收生产 Compose。
-- [ ] 检查可用 Linux 虚拟化能力，在空白 Linux 环境验证一键启动，记录实际覆盖范围。
+- [x] 后端全量与前端检查通过后提交，推送工作分支并创建 PR，跟进 CI。
+- [x] 使用独立 cg-verify 容器、网络、数据卷、端口和合成配置验收生产 Compose。
+- [x] 检查可用 Linux 虚拟化能力，在空白 Linux 环境验证一键启动，记录实际覆盖范围。
 
 在现有 codex/all-tasks 分支继续工作。测试库统一使用 chenguang_test 和 Redis 15，数据库测试顺序运行。根 .env 保持禁止访问。部署验收的配置使用独立合成凭据，验收容器内数据库也使用 chenguang_test。不发真实模型或向量请求。
 
@@ -25,4 +25,14 @@
 - 评估消息按消息创建日统计，标注和标签继续按会话创建日统计。历史缺少确切助手关联且模型同名的记录无法唯一重建，按已有模型名兼容，当前新记录使用确切关联。
 - 文档告警 Agent 范围按其当前关联知识库解释，无关联时返回零样本。SSE 保留旧版本对 EOF 未留空行尾帧的兼容。
 
-GitHub CI 和空白 Linux 部署继续执行中。
+## 真实 CI 与冷启动结果
+
+- PR 为 [#1](https://github.com/yushengio/chenguang-agent-platform/pull/1)，工作分支 codex/all-tasks，main 未合并。
+- 首次真实 CI 暴露 app/src/lib/schemas.ts 和其测试被通用 lib/ 规则忽略，已补提交并修正忽略规则。冷启动也暴露旧 MinIO 镜像无法匿名拉取，使用 [Milvus 官方采用的镜像](https://github.com/milvus-io/milvus/pull/53889)，版本为 RELEASE.2024-12-18T13-15-44Z，固定 OCI 摘要 1dce27c494a16bae114774f1cec295493f3613142713130c2d22dd5696be6ad3。应用和 Milvus 数据读写已通过实际验收，未对开发数据卷执行版本切换。
+- 修复后的 [GitHub CI](https://github.com/yushengio/chenguang-agent-platform/actions/runs/46275958611) 后端和前端成功，[E2E](https://github.com/yushengio/chenguang-agent-platform/actions/runs/46275958587) 成功。E2E 初次有 1 flaky / 4 passed，确认为测试按“最后一个按钮”定位时会抢在删除权限加载前点中模型测试按钮。已增加删除按钮名称，改为明确等待并点击，本地重复 3 次共 12 passed，最终远端复验继续跟进。
+- Windows PowerShell 5.1 再跑初始化成功，新增权限/角色为 0，管理员已存在，输出正确隔离地址 http://localhost:18088。为兼容 Windows 默认脚本解码，init.ps1 使用 UTF-8 BOM。
+- 创建专用 WSL2 发行版 cg-verify-linux，其文件系统来自 docker:27-dind，仅带 Docker 工具，初始实查 0 容器、0 镜像、0 数据卷，使用其自身 dockerd，未共享 Docker Desktop socket。该环境不是外部物理服务器。
+- Linux 执行 CG_CONFIG_FILE=/root/chenguang/.cache/verify.env CG_PROJECT_NAME=cg-linux-verify CG_SKIP_DEMO=true sh scripts/init.sh，从网络拉取依赖并首次构建，最终 7/7 healthy。后端 /health/ready 返回 ready，mysql/redis/minio/milvus 全 true；首页正常，nginx /docs 为 404。再次 seed_admin 新建 0 权限/0 角色。
+- Linux 地址 http://localhost:18089 经 Chromium 实际登录，7 个系统管理页面及 3 个统计页面加载正常，规则创建、编辑、测试完成，无 pageerror。
+
+独立启动使用 scripts/init.ps1 的 -EnvFile、-ProjectName、-SkipDemo 参数，Linux 对应 CG_CONFIG_FILE、CG_PROJECT_NAME、CG_SKIP_DEMO。配置中设置 CG_CONTAINER_PREFIX、FRONTEND_PORT、DB_NAME、REDIS_DB 以隔离服务和数据。外部服务器上的 DNS、证书、域名访问未包含在这次本地 Linux 验收内。

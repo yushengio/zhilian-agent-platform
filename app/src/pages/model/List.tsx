@@ -246,6 +246,7 @@ export default function ModelList() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={`删除模型${model.name}`}
                             onClick={() => {
                               setModelToDelete(model.id);
                               setDeleteDialogOpen(true);

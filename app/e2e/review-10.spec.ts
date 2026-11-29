@@ -171,7 +171,7 @@ test('被引用模型删除失败后确认框显示引用名称', async ({ page 
   await mockApi(page, ['model:read', 'model:delete']);
   await page.goto('/models');
   const row = page.getByRole('row').filter({ hasText: '被引用模型' });
-  await row.getByRole('button').last().click();
+  await row.getByRole('button', { name: '删除模型被引用模型', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: '删除', exact: true }).click();
   await expect(page.getByRole('alertdialog')).toContainText(
     '资源正被以下 Agent 引用，请先解除关联：只读助手',
