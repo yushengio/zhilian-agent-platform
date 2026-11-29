@@ -1,9 +1,9 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile
-from loguru import logger
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Request, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import PageResult, ResponseSchema
 from src.core.deps import PageParams, get_current_user, require_permission
+from src.core.upload_utils import read_upload, safe_filename
 from src.infra.database import get_db
 from src.modules.audit.service import audit_write_routes
 from src.modules.knowledge.schema import (
@@ -128,17 +128,21 @@ async def delete_kb(
 )
 async def upload_document(
     kb_id: int,
+    request: Request,
     background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     file: UploadFile = File(...),
     svc: KnowledgeService = Depends(get_knowledge_service),
 ):
-    file_bytes = await file.read()
-    logger.info(f"上传文档: {file.filename} ({file.content_type})")
+    from src.modules.system_settings.service import get_effective_values
+
+    values = await get_effective_values(svc.db)
+    file_name = safe_filename(file.filename)
+    file_bytes = await read_upload(file, values["kb_max_file_mb"] * 1024 * 1024, request.headers.get("content-length"))
     resp = await svc.upload_document(
         kb_id=kb_id,
-        file_name=file.filename,
-        file_type=file.content_type,
+        file_name=file_name,
+        content_type=file.content_type,
         file_bytes=file_bytes,
         current_user=str(user.id),
         background_tasks=background_tasks,

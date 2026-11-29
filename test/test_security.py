@@ -127,7 +127,7 @@ async def test_create_permission_allows_provider_creation(client):
     response = await client.post(
         "/api/v1/providers",
         headers={"Authorization": f"Bearer {token_for(user)}"},
-        json={"name": "P", "type": "custom", "endpoint": "http://localhost"},
+        json={"name": "P", "type": "custom", "endpoint": "https://provider.test"},
     )
     assert response.status_code == 200
     assert response.json()["code"] == 200

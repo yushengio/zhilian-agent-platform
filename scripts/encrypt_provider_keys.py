@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from src.infra.database import AsyncSessionLocal
 from src.modules.provider.model import ModelProvider
-from src.utils.crypto_utils import decrypt, encrypt
+from src.utils.crypto_utils import decrypt, encrypt, is_encrypted
 
 
 async def encrypt_provider_keys() -> int:
@@ -18,9 +18,12 @@ async def encrypt_provider_keys() -> int:
                 )
             ).all()
             for provider in providers:
-                try:
-                    decrypt(provider.api_key)
-                except (InvalidToken, ValueError):
+                if is_encrypted(provider.api_key):
+                    try:
+                        decrypt(provider.api_key)
+                    except (InvalidToken, ValueError):
+                        print(f"供应商 ID {provider.id} 的 API Key 无法解密，请重新填写；保留原值")
+                else:
                     provider.api_key = encrypt(provider.api_key)
                     changed += 1
     return changed

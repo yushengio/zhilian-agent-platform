@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import PageResult, ResponseSchema
 from src.core.deps import PageParams, require_permission
+from src.infra.chat_limits import ChatLease, chat_quota
 from src.infra.database import get_db
 from src.modules.agent.runtime import prepare_agent_chat, stream_agent_chat
 from src.modules.agent.schema import (
@@ -177,6 +178,7 @@ async def rollback_agent(
 async def chat_with_agent(
     agent_id: int,
     data: AgentChatRequest,
+    lease: ChatLease = Depends(chat_quota),
     user: User = Depends(require_permission("agent:debug")),
     svc: AgentService = Depends(get_agent_service),
 ):
@@ -190,7 +192,7 @@ async def chat_with_agent(
         source="debug",
     )
     return StreamingResponse(
-        stream_agent_chat(context, data.message),
+        lease.wrap(stream_agent_chat(context, data.message)),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

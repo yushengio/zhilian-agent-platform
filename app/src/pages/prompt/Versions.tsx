@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, RotateCcw } from 'lucide-react';
@@ -89,7 +90,7 @@ export default function PromptVersions() {
                       </TableCell>
                       <TableCell>
                         {!v.is_current && (
-                          <Button
+                          <PermissionButton code="prompt:rollback"
                             variant="ghost"
                             size="sm"
                             disabled={rolling === v.id}
@@ -97,7 +98,7 @@ export default function PromptVersions() {
                           >
                             <RotateCcw className="h-4 w-4 mr-1" />
                             {rolling === v.id ? '回滚中...' : '回滚'}
-                          </Button>
+                          </PermissionButton>
                         )}
                       </TableCell>
                     </TableRow>

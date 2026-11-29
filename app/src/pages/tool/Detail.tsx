@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Play } from 'lucide-react';
@@ -70,7 +71,7 @@ export default function ToolDetail() {
             </div>
           </div>
         </div>
-        {tool.type !== 'builtin' && <Button variant="outline" onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>}
+        {tool.type !== 'builtin' && <PermissionButton code="tool:update" variant="outline" onClick={() => navigate(`/tools/${id}/edit`)}>编辑</PermissionButton>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
@@ -149,10 +150,10 @@ export default function ToolDetail() {
                   placeholder='{"param1": "value1"}'
                 />
               </div>
-              <Button className="w-full" onClick={handleTest} disabled={testing}>
+              <PermissionButton code="tool:test" className="w-full" onClick={handleTest} disabled={testing}>
                 <Play className="h-4 w-4 mr-2" />
                 {testing ? '执行中...' : '执行测试'}
-              </Button>
+              </PermissionButton>
             </CardContent>
           </Card>
 

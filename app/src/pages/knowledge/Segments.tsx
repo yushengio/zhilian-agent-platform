@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -107,11 +108,11 @@ export default function KnowledgeSegments() {
                     <div className="flex gap-2">
                       {editingId === seg.id ? (
                         <>
-                          <Button size="sm" onClick={() => handleSave(seg)}>保存</Button>
+                          <PermissionButton code="knowledge:update" size="sm" onClick={() => handleSave(seg)}>保存</PermissionButton>
                           <Button variant="outline" size="sm" onClick={() => setEditingId(null)}>取消</Button>
                         </>
                       ) : (
-                        <Button variant="ghost" size="sm" onClick={() => handleEdit(seg)}>编辑</Button>
+                        <PermissionButton code="knowledge:update" variant="ghost" size="sm" onClick={() => handleEdit(seg)}>编辑</PermissionButton>
                       )}
                     </div>
                   </div>

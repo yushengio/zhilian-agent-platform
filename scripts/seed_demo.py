@@ -161,7 +161,7 @@ async def seed_knowledge_demo() -> tuple[str, int]:
             uploaded = await upload_service.upload_document(
                 kb_id=kb_id,
                 file_name=source_path.name,
-                file_type="text/markdown",
+                content_type="text/markdown",
                 file_bytes=content,
                 current_user="seed_demo",
                 background_tasks=None,

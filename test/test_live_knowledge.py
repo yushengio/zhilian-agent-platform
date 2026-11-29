@@ -85,7 +85,7 @@ async def test_live_upload_embedding_pipeline_and_retrieval():
             uploaded = await KnowledgeService(db).upload_document(
                 kb_id=kb_id,
                 file_name="live-rag.txt",
-                file_type="text/plain",
+                content_type="text/plain",
                 file_bytes=content,
                 current_user="live-test",
             )

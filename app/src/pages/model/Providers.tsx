@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -117,9 +118,9 @@ export default function ModelProviders() {
           <h1 className="text-3xl font-bold">供应商管理</h1>
           <p className="text-muted-foreground mt-1">配置和管理模型供应商</p>
         </div>
-        <Button onClick={() => { setEditingProvider(null); setForm({ name: '', type: 'openai', endpoint: '', api_key: '', description: '' }); setFormOpen(true); }}>
+        <PermissionButton code="provider:create" onClick={() => { setEditingProvider(null); setForm({ name: '', type: 'openai', endpoint: '', api_key: '', description: '' }); setFormOpen(true); }}>
           <Plus className="mr-2 h-4 w-4" />添加供应商
-        </Button>
+        </PermissionButton>
       </div>
 
       <Card>
@@ -149,15 +150,15 @@ export default function ModelProviders() {
                   <TableCell>{getStatusBadge(provider.status)}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2">
-                      <Button variant="ghost" size="sm" onClick={() => handleTest(provider.id)} disabled={testingId === provider.id}>
+                      <PermissionButton code="provider:test" variant="ghost" size="sm" onClick={() => handleTest(provider.id)} disabled={testingId === provider.id}>
                         <Zap className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
+                      </PermissionButton>
+                      <PermissionButton code="provider:update" variant="ghost" size="sm" onClick={() => handleEdit(provider)}>
                         <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" onClick={() => { setProviderToDelete(provider.id); setDeleteDialogOpen(true); }}>
+                      </PermissionButton>
+                      <PermissionButton code="provider:delete" variant="ghost" size="sm" onClick={() => { setProviderToDelete(provider.id); setDeleteDialogOpen(true); }}>
                         <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      </PermissionButton>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -202,6 +203,7 @@ export default function ModelProviders() {
             </div>
             <div className="space-y-2">
               <Label>API端点</Label>
+              {editingProvider && form.endpoint !== editingProvider.endpoint && <p className="text-sm text-amber-600">修改地址后需要重新填写 API Key</p>}
               <Input value={form.endpoint} onChange={e => setForm({ ...form, endpoint: e.target.value })} placeholder="https://api.openai.com/v1" />
             </div>
             <div className="space-y-2">

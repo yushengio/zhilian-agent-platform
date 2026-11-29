@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.deps import get_current_user, require_permission
 from src.core.exceptions import BizException
+from src.infra.chat_limits import ChatLease, chat_quota
 from src.infra.database import get_db
 from src.infra.llm_client import chat_stream, resolve_target
 from src.infra.redis_cache import get_redis_client
@@ -27,6 +28,7 @@ def _sse(data: dict) -> str:
 async def stream_chat(
     body: ChatStreamRequest,
     request: Request,
+    lease: ChatLease = Depends(chat_quota),
     db: AsyncSession = Depends(get_db),
     redis: Redis = Depends(get_redis_client),
     user: User = Depends(get_current_user),
@@ -142,7 +144,7 @@ async def stream_chat(
                 await stream.aclose()
 
     return StreamingResponse(
-        generate(),
+        lease.wrap(generate()),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

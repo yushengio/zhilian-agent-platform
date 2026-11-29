@@ -1,23 +1,19 @@
-import asyncio
-import ipaddress
 import json
 import re
-import socket
 import time
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 import httpx
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
-from src.core.config import get_settings
+from src.core.url_utils import _resolve_public_ips, validate_http_url
 from src.utils.crypto_utils import decrypt
 
 _FUNCTION_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _PLACEHOLDER = re.compile(r"\{([A-Za-z0-9_-]+)\}")
-_METADATA_IPS = {"169.254.169.254", "100.100.100.200"}
 
 
 @dataclass
@@ -85,47 +81,8 @@ def validate_http_config(config: dict | None) -> dict:
     }
 
 
-async def _resolve_public_ips(
-    hostname: str,
-) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
-    try:
-        return await asyncio.to_thread(_resolve_public_ips_sync, hostname)
-    except OSError as exc:
-        raise ValueError("无法解析目标主机") from exc
-
-
-def _resolve_public_ips_sync(
-    hostname: str,
-) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
-    addresses = socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
-    return [ipaddress.ip_address(item[4][0].split("%", 1)[0]) for item in addresses]
-
-
 async def _validate_url(url: str) -> None:
-    parts = urlsplit(url)
-    if parts.scheme not in {"http", "https"} or not parts.hostname:
-        raise ValueError("只允许访问 http 或 https 地址")
-    if get_settings().TOOL_HTTP_ALLOW_PRIVATE:
-        return
-    host = parts.hostname.lower().rstrip(".")
-    if host == "localhost" or host.endswith(".localhost"):
-        raise ValueError("禁止访问内网地址")
-    try:
-        literal = ipaddress.ip_address(host)
-        ips = [literal]
-    except ValueError:
-        ips = await _resolve_public_ips(host)
-    for address in ips:
-        if (address.version == 4 and address in ipaddress.ip_network("100.64.0.0/10")) or str(address) in _METADATA_IPS or any(
-            (
-                address.is_private,
-                address.is_loopback,
-                address.is_link_local,
-                address.is_reserved,
-                address.is_multicast,
-            )
-        ):
-            raise ValueError("禁止访问内网地址")
+    await validate_http_url(url, resolver=_resolve_public_ips)
 
 
 def _prepare_url(config_url: str, arguments: dict) -> tuple[str, set[str]]:

@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react'
 import { Search, Plus, Edit, Trash2, ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -164,9 +165,9 @@ export default function SystemPermissions() {
           <h1 className="text-3xl font-bold">权限管理</h1>
           <p className="text-muted-foreground mt-1">管理系统权限项，分配给角色使用</p>
         </div>
-        <Button onClick={() => { setEditPerm(null); setFormOpen(true) }}>
+        <PermissionButton code="permission:create" onClick={() => { setEditPerm(null); setFormOpen(true) }}>
           <Plus className="h-4 w-4 mr-2" />创建权限
-        </Button>
+        </PermissionButton>
       </div>
 
       {/* 统计卡片 */}
@@ -221,14 +222,14 @@ export default function SystemPermissions() {
                   <TableCell className="text-muted-foreground text-sm">{p.description || '-'}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      <Button variant="ghost" size="sm" title="编辑"
+                      <PermissionButton code="permission:update" variant="ghost" size="sm" title="编辑"
                         onClick={() => { setEditPerm(p); setFormOpen(true) }}>
                         <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button variant="ghost" size="sm" title="删除"
+                      </PermissionButton>
+                      <PermissionButton code="permission:delete" variant="ghost" size="sm" title="删除"
                         onClick={() => { setDeleteTarget(p); setDeleteOpen(true) }}>
                         <Trash2 className="h-4 w-4 text-red-500" />
-                      </Button>
+                      </PermissionButton>
                     </div>
                   </TableCell>
                 </TableRow>

@@ -133,3 +133,13 @@ async def client():
         transport=ASGITransport(app=app), base_url="http://test"
     ) as test_client:
         yield test_client
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def mock_public_dns(request, monkeypatch):
+    """普通测试不依赖外部 DNS；IP 字面量仍执行真实内网拦截。"""
+    if request.node.get_closest_marker("live") is None:
+        from ipaddress import ip_address
+        from unittest.mock import AsyncMock
+
+        monkeypatch.setattr("src.core.url_utils._resolve_public_ips", AsyncMock(return_value=[ip_address("93.184.216.34")]))

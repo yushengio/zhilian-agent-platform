@@ -180,24 +180,36 @@ async def audit(
     status="success",
     error_message: str | None = None,
 ):
-    client = get_client_ip(request)
-    async with AsyncSessionLocal() as db:
-        db.add(
-            AuditLog(
+    # 审计是独立事务；失败不得改变业务事务及返回值，也不把不可信内容写进警告。
+    try:
+        import json
+
+        from loguru import logger
+
+        def bounded(value, size):
+            return str(value)[:size] if value is not None else None
+
+        if detail is not None:
+            encoded = json.dumps(detail, ensure_ascii=False, default=str)
+            if len(encoded.encode("utf-8")) > 4096:
+                preview = encoded.encode("utf-8")[:3000].decode("utf-8", errors="ignore")
+                detail = {"truncated": True, "preview": preview}
+                while len(json.dumps(detail, ensure_ascii=False).encode("utf-8")) > 4096:
+                    detail["preview"] = detail["preview"][:-100]
+        async with AsyncSessionLocal() as db:
+            db.add(AuditLog(
                 user_id=user.id if user else None,
-                username=user.username if user else None,
-                action=action,
-                module=module,
-                resource_id=str(resource_id) if resource_id is not None else None,
-                resource_name=resource_name,
-                detail=detail,
-                ip_address=client,
-                user_agent=request.headers.get("user-agent"),
-                status=status,
-                error_message=error_message,
-            )
-        )
-        await db.commit()
+                username=bounded(user.username if user else None, 100),
+                action=bounded(action, 30), module=bounded(module, 30),
+                resource_id=bounded(resource_id, 100), resource_name=bounded(resource_name, 200),
+                detail=detail, ip_address=bounded(get_client_ip(request), 45),
+                user_agent=bounded(request.headers.get("user-agent"), 500),
+                status=bounded(status, 20), error_message=bounded(error_message, 4000),
+            ))
+            await db.commit()
+    except Exception:
+        from loguru import logger
+        logger.warning("审计日志写入失败")
 
 
 async def purge_expired_audit_logs():

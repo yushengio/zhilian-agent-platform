@@ -158,6 +158,7 @@ async def resolve_target(db: AsyncSession, model_db_id: int) -> LLMTarget:
     provider = model.provider
     if provider.type not in SUPPORTED_PROVIDER_TYPES:
         raise BizException(code=41005, message="暂不支持该供应商类型")
+    await ProviderService(db).validate_endpoint(provider.endpoint, provider.type)
     api_key = await ProviderService(db).get_api_key(provider.id)
     return LLMTarget(
         provider_id=provider.id,

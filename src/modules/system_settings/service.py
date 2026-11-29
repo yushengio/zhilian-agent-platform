@@ -4,6 +4,10 @@ from src.core.config import get_settings
 from src.modules.system_settings.model import SystemSetting
 
 SETTING_DEFINITIONS = {
+    "chat_rate_limit_per_minute": {
+        "type": "integer", "default": 20, "minimum": 1, "maximum": 1000,
+        "description": "每用户每分钟内部对话请求上限",
+    },
     "site_name": {
         "type": "string",
         "default": "辰光Agent平台",
@@ -121,7 +125,7 @@ async def get_effective_values(db, redis=None):
     cache_key = "system:settings:values"
     cached = await redis.get(cache_key)
     if cached:
-        values = json.loads(cached)
+        values = {**get_default_values(), **json.loads(cached)}
     else:
         rows = (await db.scalars(select(SystemSetting))).all()
         values = get_default_values()

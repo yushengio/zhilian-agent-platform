@@ -7,6 +7,7 @@ from sqlalchemy import select
 from src.infra.llm_client import LLMTarget, calculate_cost
 from src.modules.usage.model import LLMUsageLog
 from src.modules.usage.service import UsageContext, record_usage
+from src.utils.crypto_utils import encrypt
 
 
 def make_target() -> LLMTarget:
@@ -602,7 +603,8 @@ async def test_provider_test_connection_uses_models_endpoint_and_updates_status(
 
     async with AsyncSessionLocal() as session:
         provider = ModelProvider(
-            name="probe-provider", type="custom", endpoint="https://provider.test/v1"
+            name="probe-provider", type="custom", endpoint="https://provider.test/v1",
+            api_key=encrypt("mock-key"),
         )
         session.add(provider)
         await session.commit()

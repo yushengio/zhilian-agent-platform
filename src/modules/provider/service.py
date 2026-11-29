@@ -1,11 +1,13 @@
 import time
 
 import httpx
+from cryptography.fernet import InvalidToken
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import PageResult
 from src.core.deps import PageParams
 from src.core.exceptions import BizException
+from src.core.url_utils import validate_http_url
 from src.modules.provider.model import ModelProvider
 from src.modules.provider.repository import ProviderRepository
 from src.modules.provider.schema import ProviderCreate, ProviderRead, ProviderUpdate
@@ -28,7 +30,14 @@ class ProviderService:
             has_api_key=bool(provider.api_key),
         )
 
+    async def validate_endpoint(self, endpoint: str, provider_type: str) -> None:
+        try:
+            await validate_http_url(endpoint, allow_private=provider_type == "local")
+        except ValueError as exc:
+            raise BizException(code=40004, message=str(exc)) from None
+
     async def create_provider(self, data: ProviderCreate) -> ProviderRead:
+        await self.validate_endpoint(data.endpoint, data.type)
         # 1. 检查名称是否已存在
         existing = await self.repo.get_by_name(data.name)
         if existing:
@@ -79,6 +88,13 @@ class ProviderService:
     ) -> ProviderRead:
         provider = await self._get_provider_entity(provider_id)
 
+        endpoint = data.endpoint if data.endpoint is not None else provider.endpoint
+        provider_type = data.type if data.type is not None else provider.type
+        await self.validate_endpoint(endpoint, provider_type)
+        # 换地址不能把只写密钥交给新主机；只有本次显式提供的新 Key 可继续使用。
+        if endpoint != provider.endpoint and data.api_key is None:
+            provider.api_key = None
+            provider.status = "disconnected"
         # 只更新非 None 的字段
         if data.name is not None:
             provider.name = data.name
@@ -98,7 +114,10 @@ class ProviderService:
         provider = await self.repo.get_by_id(provider_id)
         if provider is None or provider.api_key is None:
             return None
-        return decrypt(provider.api_key)
+        try:
+            return decrypt(provider.api_key)
+        except InvalidToken:
+            raise BizException(code=40005, message="供应商 API Key 无法解密，请在供应商页面重新填写") from None
 
     async def delete_provider(self, provider_id: int) -> None:
         # 先确认存在
@@ -110,16 +129,22 @@ class ProviderService:
         provider = await self._get_provider_entity(provider_id)
         started = time.perf_counter()
         headers = {}
-        api_key = await self.get_api_key(provider_id)
+        try:
+            await self.validate_endpoint(provider.endpoint, provider.type)
+            api_key = await self.get_api_key(provider_id)
+        except BizException as exc:
+            return {"success": False, "message": exc.message, "latency_ms": 0}
+        if not api_key and provider.type != "local":
+            return {"success": False, "message": "未配置 API Key，请在供应商页面重新填写", "latency_ms": 0}
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         try:
-            async with httpx.AsyncClient(timeout=10) as client:
+            async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
                 response = await client.get(
                     f"{provider.endpoint.rstrip('/')}/models", headers=headers
                 )
             latency_ms = int((time.perf_counter() - started) * 1000)
-            if response.status_code >= 400:
+            if response.status_code >= 300:
                 if response.status_code in (401, 403):
                     message = "供应商认证失败，请检查 API Key"
                 elif response.status_code == 429:

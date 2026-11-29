@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Edit, Play, Pause, MessageSquare } from 'lucide-react';
@@ -72,21 +73,21 @@ export default function AgentDetail() {
           <Badge variant={statusVariants[agent.status] ?? 'outline'}>
             {statusLabels[agent.status] ?? agent.status}
           </Badge>
-          <Button variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/edit`)}>
+          <PermissionButton code="agent:update" variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/edit`)}>
             <Edit className="h-4 w-4 mr-2" />编辑
-          </Button>
-          <Button variant="default" size="sm" onClick={() => navigate(`/agents/${id}/test`)}>
+          </PermissionButton>
+          <PermissionButton code="agent:debug" variant="default" size="sm" onClick={() => navigate(`/agents/${id}/test`)}>
             <MessageSquare className="h-4 w-4 mr-2" />测试对话
-          </Button>
+          </PermissionButton>
           <Button variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/monitor`)}>监控</Button>
           <Button variant="outline" size="sm" onClick={()=>void navigator.clipboard.writeText(`${window.location.origin}/api/v1/open/agents/${id}/chat`)}>复制 Open API 地址</Button>
-          <Button variant="outline" size="sm" onClick={handleToggleStatus}>
+          <PermissionButton code={agent.status === 'active' ? 'agent:stop' : 'agent:start'} variant="outline" size="sm" onClick={handleToggleStatus}>
             {agent.status === 'active' ? (
               <><Pause className="h-4 w-4 mr-2" />停止</>
             ) : (
               <><Play className="h-4 w-4 mr-2" />启动</>
             )}
-          </Button>
+          </PermissionButton>
         </div>
       </div>
       <p className="px-1 text-xs text-muted-foreground">运行状态“运行中”表示 Agent 可通过开放接口调用；测试对话不受此状态限制。</p>

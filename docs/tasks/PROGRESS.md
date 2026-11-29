@@ -22,14 +22,14 @@
 
 ## 需要用户处理
 
-- 本机开发库迁移标记仍为d858feccac09，需正常升级到当前head；服务已启动，但完整业务依赖迁移，自动化测试没有读写开发库。
+- 已完成（2026-11-29用户授权后续处理）：本机开发库已升级并校准至c7f78fe3a102(head)，后端重启后6项业务读接口与就绪检查均200。
 
-- 任务 09-D：手动将本机 `.env` 的 `DEEPSEEK_MODEL` 改为 `deepseek-flash`；已有 `deepseek-chat` / `deepseek-reasoner` 记录需在模型管理页删除或改名，seed_demo 不处理旧记录。
+- 已完成（2026-11-29）：用户确认已自行修改本机.env模型配置；开发库实查模型/供应商/用户为空，无旧名称记录，现已初始化Flash/Pro、正确单价、Flash默认及管理员。无需再手动处理这两项。
 - 任务 09-D：首轮 live 超出原500 token限额，历史消耗2767；用户随后明确授权追加最多3000。补验消耗391+729=1120，最终4项live全部通过；该授权已用于补验，无需用户再次确认。
 
 - 任务 01：在本机 `.env` 中确认 `JWT_SECRET_KEY` 至少 32 个字符；本次没有读取该文件，验收使用了固定测试密钥。
 - 任务 02：确认 `.env` 中的 `ENCRYPTION_KEY` 是有效 Fernet 密钥并妥善保管；本次未读取 `.env`，自动化测试使用独立测试密钥。
-- 任务 03：如果需要按实际费用统计，请在模型管理中为 DeepSeek 模型填写人民币单价；当前种子数据将单价设为 0，避免将旧别名的价格猜测写入数据库。
+- 任务 03旧单价事项已由任务09与本机初始化处理：Flash输入/输出每1K为0.002/0.008 CNY，Pro为0.009/0.027 CNY。
 - 任务 04：本机 `.env` 未读取或修改；如其中已显式配置 `MILVUS_URI`，需手动确认设为 `http://localhost:19531`，避免连接占用 19530 的其他项目 Milvus。
 
 ## 任务 09：审查问题修复
@@ -39,7 +39,7 @@
 | A 认证与安全 | 已完成 | `38b058b` | 最终 pytest：133 passed / 4 deselected；Ruff、diff check 通过；前端 tsc/lint、5 files / 11 tests 通过。新增安全回归 16 passed。 |
 | B 知识库与对话运行时 | 已完成 | `36f4930` | 全量 146 passed / 4 deselected；Ruff、diff check 通过；专项 13 passed；镜像构建及无网络/非 root 词表编码通过。 |
 | C 配置、统计与前端 | 已完成 | `2c715e9` | pytest 153 passed / 4 deselected；Ruff、diff check；前端 tsc/lint、6 files / 12 tests、build；Chromium 引用悬停；EXPLAIN range 索引通过。 |
-| D DeepSeek 模型名与单价 | 已完成 | 本分组提交 | 最终pytest 162 passed / 4 deselected；Ruff、diff check；前端tsc/lint/12 tests/build通过；live 4 passed，用量729，追加累计1120/3000；独立代码复核通过。 |
+| D DeepSeek 模型名与单价 | 已完成 | `927f5ce` | 最终pytest 162 passed / 4 deselected；Ruff、diff check；前端tsc/lint/12 tests/build通过；live 4 passed，用量729，追加累计1120/3000；独立代码复核通过。 |
 
 
 ### 09-D 初次阻塞记录（2026-11-29，后续已获授权并解决）
@@ -66,3 +66,25 @@
 
 - D最终复核发现并修复截断路径的终端/消息用量丢失：LLMOutputLimitError携带当轮用量，runtime将其计入结束事件并新建错误消息，保留此前成功工具轮。新增mock联调首轮/后续轮截断两组回归。独立只读复核确认原Important已解决，无新增Critical/Important。
 - 最终离线全量：162 passed,4 deselected in39.00s；Ruff All checks passed，diff check通过。前端最终tsc、lint、6files/12tests、build全部退出0（18:29复跑）。最后live成功运行发生于只影响截断错误分支的账单传递修复前；成功路径未再变动，错误路径由上述完整mock联调验证，不重复消耗真实额度。
+
+
+### 本机环境后续处理（2026-11-29，用户明确授权）
+
+- 用户确认根.env已手动修改，授权处理开发库升级及旧模型。本轮未直接读、输出、复制或修改根.env；应用仍通过正常Settings机制加载配置。
+- 实查开发库chenguang为旧schema（d858feccac09），用户、模型、供应商均0，故无需删除/重命名旧记录。
+- 停止项目后端进行维护，操作前备份：`.cache/chenguang-before-upgrade-20261129-184014.sql`，21672 bytes，Git忽略，不提交备份。
+- 运行alembic upgrade head完成DDL后发现marker仅停a9e4d9176b21；定位GET_LOCK触发SQLAlchemy autobegin，使最后版本标记在连接关闭时回滚。修复alembic/env.py获取锁后commit（MySQL命名锁属于连接，commit不释放），不修改任何历史revision。
+- 新test/test_migration_runner.py仅在chenguang_test执行stamp head持久化回归：旧代码失败，修复后通过。所有自动化测试仍只使用chenguang_test/Redis15。
+- 维护核对25个ORM表及全部列、c7新增索引、password_version非空默认0、会话API Key SET NULL外键均完整后，使用alembic stamp head校准已完成DDL的marker；再upgrade head无新增DDL，current=c7f78fe3a102(head)。
+- 初始化管理员62权限、2角色、新管理员1（密码来自已有ADMIN_PASSWORD，不输出）；DeepSeek供应商1、模型2。Flash默认：每1K输入0.002/输出0.008；Pro：输入0.009/输出0.027；均CNY、1M上下文。
+- 后端重启后待恢复文档0，不再出现之前缺表错误；ready四个依赖全部true。维护读核对models/settings/dashboard/stats/conversations/api-keys/audit-logs HTTP200、code200，前端5173 HTTP200。
+- 最终python -m pytest -q：163 passed,4 deselected in37.29s；Ruff All checks passed；diff check通过。本次没有新增真实大模型或向量API调用。迁移入口修复和说明作为本次后续工作留在工作区，不改写已完成的四组提交，不push。
+
+- 本机后续迁移修复经独立只读复核，无Critical/Important；回归补充动态读取head、超时终止并回收子进程，专项1 passed in6.92s，最终Ruff通过。开发库current再次确认c7f78fe3a102(head)，前后端8080/5173仍在监听。
+
+
+## 任务10：补充审查问题修复
+
+用户确认文档只有E/F，按E→F8格式化独立提交→F逻辑修复执行，A–D为已完成09。E安全进行中；F未开始。上一轮alembic/env.py与test/test_migration_runner.py待纳入F7，delivery/09.md现有补充保留。本次不读取根.env、不push、不调用真实模型，测试仅chenguang_test/Redis15。
+
+- 10-E安全已完成：pytest180 passed/4 deselected in43.35s；Ruff通过；前端tsc/lint/7files14tests/build通过。提交见Git历史；F8格式化待开始。

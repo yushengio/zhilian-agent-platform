@@ -225,12 +225,15 @@ class KnowledgeService:
         self,
         kb_id: int,
         file_name: str,
-        file_type: str,
+        content_type: str,
         file_bytes: bytes,
         current_user: str = None,
         background_tasks: BackgroundTasks = None,
     ) -> DocumentRead:
         """校验并上传文档，事务提交后由后台流水线处理。"""
+        from src.core.upload_utils import safe_filename
+
+        file_name = safe_filename(file_name)
         kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             raise BizException(code=43001, message="知识库不存在")
@@ -247,7 +250,7 @@ class KnowledgeService:
             "html": {"text/html", "application/octet-stream"},
             "csv": {"text/csv", "application/csv", "application/octet-stream"},
         }
-        if file_type and file_type not in allowed_mime[ext]:
+        if content_type and content_type not in allowed_mime[ext]:
             raise BizException(
                 code=43002, message=f"文件扩展名与 MIME 类型不匹配: {ext}"
             )
@@ -277,7 +280,7 @@ class KnowledgeService:
             upload_file,
             object_name,
             file_bytes,
-            content_type=file_type or "application/octet-stream",
+            content_type=content_type or "application/octet-stream",
         )
         if size_bytes >= 1024 * 1024:
             file_size_str = f"{size_bytes / 1024 / 1024:.1f}MB"

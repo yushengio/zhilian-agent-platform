@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react'
 import { Search, Plus, Edit, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -190,9 +191,9 @@ export default function SystemRoles() {
           <h1 className="text-3xl font-bold">角色管理</h1>
           <p className="text-muted-foreground mt-1">管理系统角色和权限分配</p>
         </div>
-        <Button onClick={() => { setEditRole(null); setFormOpen(true) }}>
+        <PermissionButton code="role:create" onClick={() => { setEditRole(null); setFormOpen(true) }}>
           <Plus className="h-4 w-4 mr-2" />创建角色
-        </Button>
+        </PermissionButton>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -242,20 +243,20 @@ export default function SystemRoles() {
                   <TableCell>{r.permissions.length}</TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      <Button variant="ghost" size="sm" title="编辑"
+                      <PermissionButton code="role:update" variant="ghost" size="sm" title="编辑"
                         onClick={() => { setEditRole(r); setFormOpen(true) }}>
                         <Edit className="h-4 w-4" />
-                      </Button>
+                      </PermissionButton>
                       {(
-                        <Button variant="ghost" size="sm" title="分配权限"
+                        <PermissionButton code="role:assign-permission" variant="ghost" size="sm" title="分配权限"
                           onClick={() => { setAssignRole(r); setAssignOpen(true) }}>
                           分配权限
-                        </Button>
+                        </PermissionButton>
                       )}
-                      <Button variant="ghost" size="sm" title="删除"
+                      <PermissionButton code="role:delete" variant="ghost" size="sm" title="删除"
                         onClick={() => { setDeleteTarget(r); setDeleteOpen(true) }}>
                         <Trash2 className="h-4 w-4 text-red-500" />
-                      </Button>
+                      </PermissionButton>
                     </div>
                   </TableCell>
                 </TableRow>

@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -182,10 +183,10 @@ export default function KnowledgeDetail() {
             <TestTube className="h-4 w-4 mr-1" />检索测试
           </Button>
           <input id="doc-upload" type="file" multiple accept=".pdf,.docx,.md,.txt,.html,.csv" onChange={handleUpload} className="hidden" />
-          <Button size="sm" disabled={uploading} onClick={() => document.getElementById('doc-upload')?.click()}>
+          <PermissionButton code="knowledge:update" size="sm" disabled={uploading} onClick={() => document.getElementById('doc-upload')?.click()}>
             {uploading ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Upload className="h-4 w-4 mr-1" />}
             {uploading ? '上传中...' : '上传文档'}
-          </Button>
+          </PermissionButton>
         </div>
       </div>
 
@@ -245,13 +246,13 @@ export default function KnowledgeDetail() {
                               <Eye className="h-4 w-4" />
                             </Button>
                             {doc.status === 'failed' && (
-                              <Button variant="ghost" size="sm" title="重试" onClick={() => handleRetry(doc.id)}>
+                              <PermissionButton code="knowledge:update" variant="ghost" size="sm" title="重试" onClick={() => handleRetry(doc.id)}>
                                 <RefreshCw className="h-4 w-4" />
-                              </Button>
+                              </PermissionButton>
                             )}
-                            <Button variant="ghost" size="sm" title="删除" onClick={() => { setDocToDelete(doc.id); setDeleteDialogOpen(true); }}>
+                            <PermissionButton code="knowledge:update" variant="ghost" size="sm" title="删除" onClick={() => { setDocToDelete(doc.id); setDeleteDialogOpen(true); }}>
                               <Trash2 className="h-4 w-4" />
-                            </Button>
+                            </PermissionButton>
                           </div>
                         </TableCell>
                       </TableRow>
@@ -376,11 +377,11 @@ export default function KnowledgeDetail() {
                     </div>
                   </CardContent>
                 </Card>
-                <Button onClick={handleSaveConfig} disabled={configSaving}>
+                <PermissionButton code="knowledge:update" onClick={handleSaveConfig} disabled={configSaving}>
                   {configSaving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
                   保存配置
-                </Button>
-                {reindexRequired && <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3"><p>&#x914d;&#x7f6e;&#x5df2;&#x4fee;&#x6539;&#xff0c;&#x9700;&#x8981;&#x91cd;&#x5efa;&#x7d22;&#x5f15;&#x540e;&#x751f;&#x6548;</p><Button onClick={handleReindex}>&#x7acb;&#x5373;&#x91cd;&#x5efa;</Button></div>}
+                </PermissionButton>
+                {reindexRequired && <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3"><p>&#x914d;&#x7f6e;&#x5df2;&#x4fee;&#x6539;&#xff0c;&#x9700;&#x8981;&#x91cd;&#x5efa;&#x7d22;&#x5f15;&#x540e;&#x751f;&#x6548;</p><PermissionButton code="knowledge:update" onClick={handleReindex}>&#x7acb;&#x5373;&#x91cd;&#x5efa;</PermissionButton></div>}
               </div>
             </div>
           </TabsContent>

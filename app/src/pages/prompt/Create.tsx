@@ -1,3 +1,4 @@
+import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -190,9 +191,9 @@ export default function PromptCreate() {
             {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
             保存草稿
           </Button>
-          <Button disabled={saving} onClick={() => setPublishDialogOpen(true)}>
+          <PermissionButton code="prompt:publish" disabled={saving} onClick={() => setPublishDialogOpen(true)}>
             发布
-          </Button>
+          </PermissionButton>
         </div>
       </div>
 
