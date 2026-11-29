@@ -22,6 +22,9 @@ class FakeRedis:
     async def delete(self, key):
         return self.values.pop(key, None) is not None
 
+    async def exists(self, key):
+        return key in self.values
+
     async def eval(self, _script, _num_keys, key, value):
         if self.values.get(key) == value:
             self.values.pop(key, None)
@@ -270,6 +273,7 @@ async def test_retrieval_strategies_filter_normalize_and_use_mysql_content(monke
                 position=0,
                 content="mysql authoritative text",
                 content_hash="a",
+                embedding_status="indexed",
             ),
             Segment(
                 knowledge_base_id=kbs[1].id,
@@ -277,6 +281,7 @@ async def test_retrieval_strategies_filter_normalize_and_use_mysql_content(monke
                 position=0,
                 content="second knowledge text",
                 content_hash="b",
+                embedding_status="indexed",
             ),
         ]
         db.add_all(segments)
@@ -414,10 +419,12 @@ async def test_reindex_drops_changed_vector_collection_and_schedules_documents(
     scheduled_drop = []
     scheduled_documents = []
 
-    async def drop_collection(kb_id):
+    async def drop_collection(kb_id, *, strict=False):
+        assert strict
         scheduled_drop.append(kb_id)
 
-    async def process_document(document_id):
+    async def process_document(document_id, *, only_pending=False):
+        assert only_pending
         scheduled_documents.append(document_id)
 
     monkeypatch.setattr(
@@ -444,7 +451,8 @@ async def test_reindex_drops_changed_vector_collection_and_schedules_documents(
         assert result == {"documents": 1}
         assert doc.status == "pending" and kb.index_version == 1
         assert segment.embedding_status == "pending"
-        assert len(background_tasks.tasks) == 2
+        assert scheduled_drop == [kb.id]
+        assert len(background_tasks.tasks) == 1
         await db.commit()
         for task in background_tasks.tasks:
             await task.func(*task.args, **task.kwargs)
@@ -469,7 +477,8 @@ async def test_upload_background_task_observes_committed_document(client, monkey
         lambda object_name, *_args, **_kwargs: object_name,
     )
 
-    async def inspect_committed_document(document_id):
+    async def inspect_committed_document(document_id, *, only_pending=False):
+        assert only_pending
         async with AsyncSessionLocal() as db:
             observed.append(await db.get(Document, document_id) is not None)
 
@@ -486,7 +495,7 @@ async def test_upload_background_task_observes_committed_document(client, monkey
 
 
 @pytest.mark.asyncio(loop_scope="session")
-async def test_startup_recovery_resets_processing_and_schedules_pending(monkeypatch):
+async def test_startup_recovery_schedules_abandoned_processing_without_reset(monkeypatch):
     from src.infra.database import AsyncSessionLocal
     from src.modules.knowledge.model import Document
     from src.modules.knowledge.processing import pipeline
@@ -494,7 +503,8 @@ async def test_startup_recovery_resets_processing_and_schedules_pending(monkeypa
     redis = FakeRedis()
     scheduled = []
 
-    async def process(document_id):
+    async def process(document_id, *, only_pending=False):
+        assert only_pending
         scheduled.append(document_id)
 
     monkeypatch.setattr(
@@ -511,7 +521,7 @@ async def test_startup_recovery_resets_processing_and_schedules_pending(monkeypa
     await asyncio.sleep(0)
     async with AsyncSessionLocal() as db:
         doc = await db.get(Document, document_id)
-        assert doc.status == "pending" and doc.progress == 0
+        assert doc.status == "processing" and doc.progress == 55
     assert scheduled == [document_id]
 
 

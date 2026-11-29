@@ -373,5 +373,5 @@ async def test_c4_lifespan_cancels_all_background_tasks(monkeypatch):
     monkeypatch.setattr(main.asyncio, "create_task", capture)
     async with main.lifespan(main.app):
         pass
-    assert len(tasks) == 4
+    assert len(tasks) == 5
     assert all(task.done() for task in tasks)

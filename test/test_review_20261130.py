@@ -265,7 +265,6 @@ async def test_tool_address_change_does_not_retarget_write_only_credentials(
     assert not any(sent_old_key), "合成旧密钥被发送给了新主机；未输出密钥值"
 
 
-@pytest.mark.xfail(strict=True, reason="R05: 向量化失败分段仍通过旧索引返回新正文")
 async def test_failed_segment_edit_is_not_retrieved_through_stale_index(monkeypatch):
     from src.modules.knowledge.retrieval import retrieve
     from src.modules.knowledge.schema import SegmentUpdate
@@ -331,7 +330,6 @@ async def test_failed_segment_edit_is_not_retrieved_through_stale_index(monkeypa
         assert chunks == [], [(chunk.content, chunk.score) for chunk in chunks]
 
 
-@pytest.mark.xfail(strict=True, reason="R06: 启动恢复删除仍被其他处理任务持有的锁")
 async def test_startup_recovery_does_not_steal_active_document_lock(monkeypatch):
     from src.infra.redis_cache import _redis_client
     from src.modules.knowledge.processing import pipeline

@@ -136,14 +136,31 @@ async def lifespan(app: FastAPI):
 
     api_key_task = asyncio.create_task(flush_api_key_usage())
 
+    async def recover_documents_periodically():
+        while True:
+            await asyncio.sleep(60)
+            try:
+                from src.modules.knowledge.processing.pipeline import (
+                    recover_pending_documents,
+                )
+
+                await recover_pending_documents()
+            except Exception as exc:
+                logger.warning(f"周期文档恢复失败，异常类型: {type(exc).__name__}")
+
+    recovery_task = asyncio.create_task(recover_documents_periodically())
+
     yield
-    for task in (stats_task, alert_task, audit_task, api_key_task):
+    for task in (stats_task, alert_task, audit_task, api_key_task, recovery_task):
         task.cancel()
-    for task in (stats_task, alert_task, audit_task, api_key_task):
+    for task in (stats_task, alert_task, audit_task, api_key_task, recovery_task):
         try:
             await task
         except asyncio.CancelledError:
             pass
+    from src.modules.knowledge.processing.pipeline import stop_recovery_tasks
+
+    await stop_recovery_tasks()
     # 应用关闭时执行
     # 关闭数据库连接池
     await engine.dispose()

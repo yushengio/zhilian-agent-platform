@@ -3,6 +3,7 @@ import hashlib
 import secrets
 from datetime import datetime, timezone
 
+import anyio
 from loguru import logger
 from sqlalchemy import func, select, update
 
@@ -20,6 +21,7 @@ from src.modules.usage.service import UsageContext
 
 _settings = get_settings()
 _index_semaphore = asyncio.Semaphore(max(1, _settings.KB_INDEX_CONCURRENCY))
+_recovery_tasks: dict[int, asyncio.Task] = {}
 
 
 async def _release_lock(redis, key: str, value: str) -> None:
@@ -31,16 +33,33 @@ async def _release_lock(redis, key: str, value: str) -> None:
     )
 
 
-async def _renew_lock(redis, key: str, value: str):
+async def _renew_lock(
+    redis,
+    key: str,
+    value: str,
+    *,
+    holder: asyncio.Task | None = None,
+    interval: float = 60,
+):
     while True:
-        await asyncio.sleep(60)
-        await redis.eval(
-            "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], 300) else return 0 end",
-            1, key, value,
-        )
+        await asyncio.sleep(interval)
+        try:
+            renewed = await redis.eval(
+                "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('expire', KEYS[1], 300) else return 0 end",
+                1,
+                key,
+                value,
+            )
+            if renewed:
+                continue
+        except Exception as exc:
+            logger.warning(f"文档租约续期失败，异常类型: {type(exc).__name__}")
+        if holder is not None:
+            holder.cancel()
+        return
 
 
-async def process_document(document_id: int) -> None:
+async def process_document(document_id: int, *, only_pending: bool = False) -> None:
     async with _index_semaphore:
         redis = await get_redis_client()
         lock_key = f"kb:doc:{document_id}:lock"
@@ -48,8 +67,15 @@ async def process_document(document_id: int) -> None:
         locked = await redis.set(lock_key, lock_value, nx=True, ex=300)
         if not locked:
             return
-        renewal = asyncio.create_task(_renew_lock(redis, lock_key, lock_value))
+        renewal = asyncio.create_task(
+            _renew_lock(redis, lock_key, lock_value, holder=asyncio.current_task())
+        )
         try:
+            if only_pending:
+                async with AsyncSessionLocal() as db:
+                    doc = await db.get(Document, document_id)
+                    if doc is None or doc.status not in {"pending", "processing"}:
+                        return
             await _process_document(document_id)
         except Exception as exc:
             logger.exception(f"文档处理失败: document_id={document_id}")
@@ -67,6 +93,12 @@ async def process_document(document_id: int) -> None:
             async with AsyncSessionLocal() as db:
                 doc = await db.get(Document, document_id)
                 if doc:
+                    # 所有最终状态写入统一先父后子，不能持文档写锁再争抢父锁。
+                    await db.execute(
+                        select(KnowledgeBase.id)
+                        .where(KnowledgeBase.id == doc.knowledge_base_id)
+                        .with_for_update()
+                    )
                     doc.status = "failed"
                     doc.progress = 0
                     doc.error_message = message[:500]
@@ -233,8 +265,15 @@ async def _process_document(document_id: int) -> None:
             await db.commit()
 
     async with AsyncSessionLocal() as db:
-        doc = await db.get(Document, document_id)
-        if not doc:
+        kb = await db.scalar(
+            select(KnowledgeBase)
+            .where(KnowledgeBase.id == document_info["knowledge_base_id"])
+            .with_for_update()
+        )
+        doc = await db.scalar(
+            select(Document).where(Document.id == document_id).with_for_update()
+        )
+        if not doc or not kb:
             return
         all_segments = list(
             (
@@ -263,16 +302,25 @@ async def _process_document(document_id: int) -> None:
             )
             await _refresh_knowledge_status(db, kb.id)
             kb.last_indexed_at = now
-            kb.indexed_embedding_model = kb.embedding_model
-            kb.indexed_embedding_dim = kb.embedding_dim
+            kb.indexed_embedding_model = document_info["embedding_model"]
+            kb.indexed_embedding_dim = document_info["embedding_dim"]
         await db.commit()
 
 
 async def _refresh_knowledge_status(db, kb_id: int) -> str:
+    with db.no_autoflush:
+        await db.execute(
+            select(KnowledgeBase.id).where(KnowledgeBase.id == kb_id).with_for_update()
+        )
+    await db.flush()
     docs = list(
         (
             await db.scalars(
-                select(Document).where(Document.knowledge_base_id == kb_id)
+                select(Document)
+                .where(Document.knowledge_base_id == kb_id)
+                .order_by(Document.id)
+                .with_for_update(read=True)
+                .execution_options(populate_existing=True)
             )
         ).all()
     )
@@ -284,9 +332,23 @@ async def _refresh_knowledge_status(db, kb_id: int) -> str:
         status = "error"
     else:
         status = "ready"
-    kb = await db.get(KnowledgeBase, kb_id)
+    kb = await db.scalar(
+        select(KnowledgeBase)
+        .where(KnowledgeBase.id == kb_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if kb:
         kb.status = status
+        kb.document_count = len(docs)
+        kb.segment_count = (
+            await db.scalar(
+                select(func.count(Segment.id))
+                .where(Segment.knowledge_base_id == kb_id)
+                .with_for_update()
+            )
+            or 0
+        )
     return status
 
 
@@ -296,35 +358,38 @@ async def recover_pending_documents() -> int:
     lock_value = secrets.token_urlsafe(16)
     if not await redis.set(recovery_key, lock_value, nx=True, ex=120):
         return 0
-    async with AsyncSessionLocal() as db:
-        recovering_kb_ids = list(
-            (
-                await db.scalars(
-                    select(Document.knowledge_base_id)
-                    .where(Document.status == "processing")
-                    .distinct()
-                )
-            ).all()
-        )
-        await db.execute(
-            update(Document)
-            .where(Document.status == "processing")
-            .values(status="pending", progress=0)
-        )
-        for kb_id in recovering_kb_ids:
-            await _refresh_knowledge_status(db, kb_id)
-        await db.commit()
-        ids = list(
-            (
-                await db.scalars(
-                    select(Document.id)
-                    .where(Document.status == "pending")
-                    .order_by(Document.id)
-                )
-            ).all()
-        )
-    for document_id in ids:
-        await redis.delete(f"kb:doc:{document_id}:lock")
-        asyncio.create_task(process_document(document_id))
-    await _release_lock(redis, recovery_key, lock_value)
-    return len(ids)
+    scheduled = 0
+    try:
+        async with AsyncSessionLocal() as db:
+            ids = list(
+                (
+                    await db.scalars(
+                        select(Document.id)
+                        .where(Document.status.in_(["pending", "processing"]))
+                        .order_by(Document.id)
+                    )
+                ).all()
+            )
+        for document_id in ids:
+            # 有效租约属于活跃处理者；失主租约到期后由周期恢复重试，不能强删活锁。
+            if document_id in _recovery_tasks or await redis.exists(
+                f"kb:doc:{document_id}:lock"
+            ):
+                continue
+            task = asyncio.create_task(process_document(document_id, only_pending=True))
+            _recovery_tasks[document_id] = task
+            task.add_done_callback(
+                lambda _task, did=document_id: _recovery_tasks.pop(did, None)
+            )
+            scheduled += 1
+    finally:
+        with anyio.CancelScope(shield=True):
+            await _release_lock(redis, recovery_key, lock_value)
+    return scheduled
+
+
+async def stop_recovery_tasks():
+    tasks = list(_recovery_tasks.values())
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)

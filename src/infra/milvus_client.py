@@ -121,6 +121,7 @@ def _search_dense(kb_id: int, vector: list[float], limit: int) -> list[dict[str,
         limit=limit,
         search_params={"metric_type": "COSINE", "params": {"ef": max(64, limit * 4)}},
         output_fields=["segment_id", "document_id", "content"],
+        consistency_level="Strong",
     )
     return result[0] if result else []
 
@@ -143,6 +144,7 @@ def _search_sparse(kb_id: int, query: str, limit: int) -> list[dict[str, Any]]:
         limit=limit,
         search_params={"metric_type": "BM25", "params": {"drop_ratio_search": 0.0}},
         output_fields=["segment_id", "document_id", "content"],
+        consistency_level="Strong",
     )
     return result[0] if result else []
 
@@ -180,6 +182,7 @@ def _search_hybrid(
         ranker=RRFRanker(k=60),
         limit=limit,
         output_fields=["segment_id", "document_id", "content"],
+        consistency_level="Strong",
     )[0]
 
 

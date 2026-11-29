@@ -55,12 +55,30 @@ async def retrieve(
         return []
     if strategy not in {"vector", "fulltext", "hybrid"}:
         raise ValueError("strategy must be vector, fulltext, or hybrid")
+    # 共享当前读锁覆盖外部检索与正文读取；编辑/处理先锁文档，因此不能跨索引版本配对。
+    # 共享锁允许多个检索并发，由调用者提交/关闭事务时释放。
+    documents = list(
+        (
+            await db.scalars(
+                select(Document)
+                .where(
+                    Document.knowledge_base_id.in_(kb_ids),
+                    Document.status == "completed",
+                )
+                .order_by(Document.id)
+        .with_for_update(read=True, skip_locked=True)
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    )
+    document_names = {doc.id: doc.file_name for doc in documents}
+    eligible_kbs = {doc.knowledge_base_id for doc in documents}
     kbs = list(
         (
             await db.scalars(select(KnowledgeBase).where(KnowledgeBase.id.in_(kb_ids)))
         ).all()
     )
-    kbs = [kb for kb in kbs if await _has_completed_document(db, kb.id)]
+    kbs = [kb for kb in kbs if kb.id in eligible_kbs]
     if not kbs:
         return []
 
@@ -99,7 +117,7 @@ async def retrieve(
     rrf_scores: dict[int, float] = {}
     dense_hits_by_kb: dict[int, list[dict[str, Any]]] = {}
     sparse_hits_by_kb: dict[int, list[dict[str, Any]]] = {}
-    fetch_limit = top_k * 3 if strategy == "hybrid" else top_k
+    fetch_limit = top_k * 3
     for kb in kbs:
         if strategy in {"vector", "hybrid"}:
             dense_hits = await milvus_client.search_dense(
@@ -127,11 +145,14 @@ async def retrieve(
                 )
                 candidates[sid]["bm25_score"] = _raw_score(hit)
 
-
     if strategy == "hybrid":
         # 合并同一检索通道的所有知识库结果后统一排名，避免每库第一名并列。
         for channel in (dense_hits_by_kb, sparse_hits_by_kb):
-            merged = sorted((hit for hits in channel.values() for hit in hits), key=_raw_score, reverse=True)
+            merged = sorted(
+                (hit for hits in channel.values() for hit in hits),
+                key=_raw_score,
+                reverse=True,
+            )
             for rank, hit in enumerate(merged, 1):
                 sid = _segment_id(hit)
                 rrf_scores[sid] = rrf_scores.get(sid, 0.0) + 1 / (60 + rank)
@@ -142,23 +163,33 @@ async def retrieve(
         for hits in sparse_hits_by_kb.values():
             maximum = max((_raw_score(hit) for hit in hits), default=0.0)
             for hit in hits:
-                candidates[_segment_id(hit)]["score"] = _raw_score(hit) / maximum if maximum > 0 else 0.0
+                candidates[_segment_id(hit)]["score"] = (
+                    _raw_score(hit) / maximum if maximum > 0 else 0.0
+                )
     else:
         for candidate in candidates.values():
             candidate["score"] = max(candidate["scores"], default=0.0)
 
-    ranked = sorted(
-        candidates.items(), key=lambda item: item[1]["score"], reverse=True
-    )[:top_k]
+    ranked = sorted(candidates.items(), key=lambda item: item[1]["score"], reverse=True)
     segment_ids = [sid for sid, _ in ranked]
     if not segment_ids:
         return []
     result = await db.execute(
-        select(Segment, Document.file_name)
-        .join(Document, Document.id == Segment.document_id)
-        .where(Segment.id.in_(segment_ids), Document.status == "completed")
+        select(Segment)
+        .where(
+            Segment.id.in_(segment_ids),
+            Segment.document_id.in_(document_names),
+            Segment.embedding_status == "indexed",
+        )
+        .order_by(Segment.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    rows = {segment.id: (segment, file_name) for segment, file_name in result.all()}
+    # 只锁分段表，不把文档共享锁升级为排他锁，避免并行检索的锁升级死锁。
+    rows = {
+        segment.id: (segment, document_names[segment.document_id])
+        for segment in result.scalars().all()
+    }
     chunks: list[RetrievedChunk] = []
     missing = []
     for sid, candidate in ranked:
@@ -179,6 +210,8 @@ async def retrieve(
                 bm25_score=candidate["bm25_score"],
             )
         )
+        if len(chunks) >= top_k:
+            break
     if missing:
         logger.warning(f"Milvus 返回但 MySQL 不存在的分段已跳过: {missing[:20]}")
     if count_hits and chunks:

@@ -39,10 +39,10 @@ async def test_b1_retry_reindex_read_committed_pending_and_complete(client, monk
         kb_id, doc_id = kb.id, doc.id
     observed = []
     original = pipeline.process_document
-    async def process(did):
+    async def process(did, *, only_pending=False):
         async with AsyncSessionLocal() as db:
             observed.append((await db.get(Document, did)).status)
-        await original(did)
+        await original(did, only_pending=only_pending)
     monkeypatch.setattr("src.modules.knowledge.service.process_document", process)
     headers = {"Authorization": f"Bearer {token_for(user)}"}
     for path in (f"/api/v1/knowledge-bases/{kb_id}/documents/{doc_id}/retry", f"/api/v1/knowledge-bases/{kb_id}/reindex"):
@@ -82,7 +82,12 @@ async def test_b2_recovers_abandoned_lock(monkeypatch):
         doc.status = "processing"
         await db.commit()
         did = doc.id
-    await redis.set(f"kb:doc:{did}:lock", "dead-owner", ex=3600)
+    await redis.set(f"kb:doc:{did}:lock", "dead-owner", px=1)
+    for _ in range(100):
+        if not await redis.exists(f"kb:doc:{did}:lock"):
+            break
+        await asyncio.sleep(0.01)
+    assert not await redis.exists(f"kb:doc:{did}:lock")
     assert await pipeline.recover_pending_documents() == 1
     for _ in range(100):
         await asyncio.sleep(0.03)
