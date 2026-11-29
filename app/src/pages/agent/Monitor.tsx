@@ -1,14 +1,67 @@
-import { useEffect,useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { Card,CardContent,CardHeader,CardTitle } from '@/components/ui/card'
-import { analyticsService } from '@/services/analytics'
-import type { UsageStats,EvaluationStats } from '@/services/types/analytics'
-import TrendChart from '@/components/charts/TrendChart'
-import StatCard from '@/components/charts/StatCard'
-import { formatMoney } from '@/services/types/analytics'
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { analyticsService } from '@/services/analytics';
+import type { UsageStats, EvaluationStats } from '@/services/types/analytics';
+import TrendChart from '@/components/charts/TrendChart';
+import StatCard from '@/components/charts/StatCard';
+import { formatMoney } from '@/services/types/analytics';
 
-export default function AgentMonitor(){const {id}=useParams<{id:string}>();const [usage,setUsage]=useState<UsageStats|null>(null);const [evaluation,setEvaluation]=useState<EvaluationStats|null>(null)
-  useEffect(()=>{if(!id)return;Promise.all([analyticsService.getUsageStats({period:'30d',agent_id:Number(id)}),analyticsService.getEvaluationStats({period:'30d',agent_id:Number(id)})]).then(([u,e])=>{setUsage(u);setEvaluation(e)}).catch(error=>console.error('Agent 监控加载失败:',error))},[id])
-  if(!usage||!evaluation)return <div className="p-6">加载中...</div>
-  return <div className="space-y-6 p-6"><div><h1 className="text-2xl font-bold">{usage.by_agent[0]?.agent_name||`Agent #${id}`} 监控</h1><p className="text-muted-foreground">最近 30 天运行情况</p></div><div className="grid gap-4 md:grid-cols-4"><StatCard title="调用次数" value={usage.overview.total_calls}/><StatCard title="成功率" value={`${(usage.overview.success_rate*100).toFixed(1)}%`}/><StatCard title="平均延迟" value={usage.overview.avg_latency_ms} unit="ms"/><StatCard title="总费用" value={formatMoney(usage.overview.total_cost)}/></div><Card><CardHeader><CardTitle>调用趋势与响应时间</CardTitle></CardHeader><CardContent><TrendChart data={usage.daily.map(item=>({...item}))} series={[{name:'调用次数',key:'calls',type:'bar'},{name:'延迟 (ms)',key:'avg_latency_ms',yAxisIndex:1}]}/></CardContent></Card><Card><CardHeader><CardTitle>反馈概览</CardTitle></CardHeader><CardContent>点赞率 {(evaluation.overview.like_rate*100).toFixed(1)}% · 反馈 {evaluation.overview.feedback_count} 条 · 错误率 {(evaluation.overview.error_rate*100).toFixed(1)}%</CardContent></Card></div>
+export default function AgentMonitor() {
+  const { id } = useParams<{ id: string }>();
+  const [usage, setUsage] = useState<UsageStats | null>(null);
+  const [evaluation, setEvaluation] = useState<EvaluationStats | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    Promise.all([
+      analyticsService.getUsageStats({ period: '30d', agent_id: Number(id) }),
+      analyticsService.getEvaluationStats({ period: '30d', agent_id: Number(id) }),
+    ])
+      .then(([u, e]) => {
+        setUsage(u);
+        setEvaluation(e);
+      })
+      .catch((error) => console.error('Agent 监控加载失败:', error));
+  }, [id]);
+  if (!usage || !evaluation) return <div className="p-6">加载中...</div>;
+  return (
+    <div className="space-y-6 p-6">
+      <div>
+        <h1 className="text-2xl font-bold">
+          {usage.by_agent[0]?.agent_name || `Agent #${id}`} 监控
+        </h1>
+        <p className="text-muted-foreground">最近 30 天运行情况</p>
+      </div>
+      <div className="grid gap-4 md:grid-cols-4">
+        <StatCard title="调用次数" value={usage.overview.total_calls} />
+        <StatCard title="成功率" value={`${(usage.overview.success_rate * 100).toFixed(1)}%`} />
+        <StatCard title="平均延迟" value={usage.overview.avg_latency_ms} unit="ms" />
+        <StatCard title="总费用" value={formatMoney(usage.overview.total_cost)} />
+      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>调用趋势与响应时间</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <TrendChart
+            data={usage.daily.map((item) => ({ ...item }))}
+            series={[
+              { name: '调用次数', key: 'calls', type: 'bar' },
+              { name: '延迟 (ms)', key: 'avg_latency_ms', yAxisIndex: 1 },
+            ]}
+          />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>反馈概览</CardTitle>
+        </CardHeader>
+        <CardContent>
+          点赞率 {(evaluation.overview.like_rate * 100).toFixed(1)}% · 反馈{' '}
+          {evaluation.overview.feedback_count} 条 · 错误率{' '}
+          {(evaluation.overview.error_rate * 100).toFixed(1)}%
+        </CardContent>
+      </Card>
+    </div>
+  );
 }

@@ -43,7 +43,11 @@ export interface PageResult<T> {
 
 export const apiModelService = {
   // 供应商
-  async getProviders(params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<ProviderRead>> {
+  async getProviders(params?: {
+    page?: number;
+    page_size?: number;
+    keyword?: string;
+  }): Promise<PageResult<ProviderRead>> {
     return apiClient.get('/providers', { params });
   },
 
@@ -51,11 +55,26 @@ export const apiModelService = {
     return apiClient.get(`/providers/${id}`);
   },
 
-  async createProvider(data: { name: string; type: string; endpoint: string; api_key?: string; description?: string }): Promise<ProviderRead> {
+  async createProvider(data: {
+    name: string;
+    type: string;
+    endpoint: string;
+    api_key?: string;
+    description?: string;
+  }): Promise<ProviderRead> {
     return apiClient.post('/providers', data);
   },
 
-  async updateProvider(id: number, data: Partial<{ name: string; type: string; endpoint: string; api_key: string; description: string }>): Promise<ProviderRead> {
+  async updateProvider(
+    id: number,
+    data: Partial<{
+      name: string;
+      type: string;
+      endpoint: string;
+      api_key: string;
+      description: string;
+    }>,
+  ): Promise<ProviderRead> {
     return apiClient.put(`/providers/${id}`, data);
   },
 
@@ -68,7 +87,12 @@ export const apiModelService = {
   },
 
   // 模型
-  async getModels(params?: { provider_id?: number; page?: number; page_size?: number; keyword?: string }): Promise<PageResult<ModelRead>> {
+  async getModels(params?: {
+    provider_id?: number;
+    page?: number;
+    page_size?: number;
+    keyword?: string;
+  }): Promise<PageResult<ModelRead>> {
     return apiClient.get('/models', { params });
   },
 
@@ -76,11 +100,35 @@ export const apiModelService = {
     return apiClient.get(`/models/${id}`);
   },
 
-  async createModel(data: { name: string; model_id: string; provider_id: number; capabilities?: string[]; context_length?: number; input_price?: number; output_price?: number; currency?: string; is_default?: boolean; description?: string }): Promise<ModelRead> {
+  async createModel(data: {
+    name: string;
+    model_id: string;
+    provider_id: number;
+    capabilities?: string[];
+    context_length?: number;
+    input_price?: number;
+    output_price?: number;
+    currency?: string;
+    is_default?: boolean;
+    description?: string;
+  }): Promise<ModelRead> {
     return apiClient.post('/models', data);
   },
 
-  async updateModel(id: number, data: Partial<{ name: string; capabilities: string[]; context_length: number; status: string; input_price: number; output_price: number; currency: string; is_default: boolean; description: string }>): Promise<ModelRead> {
+  async updateModel(
+    id: number,
+    data: Partial<{
+      name: string;
+      capabilities: string[];
+      context_length: number;
+      status: string;
+      input_price: number;
+      output_price: number;
+      currency: string;
+      is_default: boolean;
+      description: string;
+    }>,
+  ): Promise<ModelRead> {
     return apiClient.put(`/models/${id}`, data);
   },
 

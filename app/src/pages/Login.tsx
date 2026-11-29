@@ -1,75 +1,86 @@
-import { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Bot, User, Lock, RefreshCw } from 'lucide-react'
-import { apiAuthService } from '@/services/api/auth'
-import { apiSystemService } from '@/services/api/system'
-import { loginSchema } from '@/lib/schemas'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { useForm } from 'react-hook-form'
-import type { z } from 'zod'
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Bot, User, Lock, RefreshCw } from 'lucide-react';
+import { apiAuthService } from '@/services/api/auth';
+import { apiSystemService } from '@/services/api/system';
+import { loginSchema } from '@/lib/schemas';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useForm } from 'react-hook-form';
+import type { z } from 'zod';
 
-type LoginFormValues = z.infer<typeof loginSchema>
+type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function Login() {
-  const navigate = useNavigate()
-  const [captchaKey, setCaptchaKey] = useState('')
-  const [captchaImage, setCaptchaImage] = useState('')
-  const [loading, setLoading] = useState(false)
-  const [captchaLoading, setCaptchaLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [siteName,setSiteName]=useState('辰光 Agent')
-  const { register, handleSubmit: submitForm, setValue, formState: { errors } } = useForm<LoginFormValues>({
+  const navigate = useNavigate();
+  const [captchaKey, setCaptchaKey] = useState('');
+  const [captchaImage, setCaptchaImage] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [captchaLoading, setCaptchaLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [siteName, setSiteName] = useState('辰光 Agent');
+  const {
+    register,
+    handleSubmit: submitForm,
+    setValue,
+    formState: { errors },
+  } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { username: '', password: '', captcha_code: '' },
-  })
+  });
 
   const loadCaptcha = useCallback(async () => {
-    setCaptchaLoading(true)
-    setValue('captcha_code', '')
+    setCaptchaLoading(true);
+    setValue('captcha_code', '');
     try {
-      const data = await apiAuthService.getCaptcha()
-      setCaptchaKey(data.key)
-      setCaptchaImage(data.image)
+      const data = await apiAuthService.getCaptcha();
+      setCaptchaKey(data.key);
+      setCaptchaImage(data.image);
     } catch {
       // ignore
     } finally {
-      setCaptchaLoading(false)
+      setCaptchaLoading(false);
     }
-  }, [setValue])
+  }, [setValue]);
 
   useEffect(() => {
     // 已登录则直接跳转
     if (apiAuthService.isLoggedIn()) {
-      navigate('/', { replace: true })
-      return
+      navigate('/', { replace: true });
+      return;
     }
-    loadCaptcha()
-    void apiSystemService.getPublicSettings().then(value=>{setSiteName(value.site_name);document.documentElement.dataset.siteName=value.site_name}).catch(()=>undefined)
-  }, [loadCaptcha, navigate])
+    loadCaptcha();
+    void apiSystemService
+      .getPublicSettings()
+      .then((value) => {
+        setSiteName(value.site_name);
+        document.documentElement.dataset.siteName = value.site_name;
+      })
+      .catch(() => undefined);
+  }, [loadCaptcha, navigate]);
 
   const handleSubmit = async (values: LoginFormValues) => {
-    setError('')
-    setLoading(true)
+    setError('');
+    setLoading(true);
     try {
       await apiAuthService.login({
         username: values.username,
         password: values.password,
         captcha_key: captchaKey,
         captcha_code: values.captcha_code,
-      })
-      navigate('/', { replace: true })
+      });
+      navigate('/', { replace: true });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : '登录失败'
-      setError(msg)
-      loadCaptcha()
+      const msg = err instanceof Error ? err.message : '登录失败';
+      setError(msg);
+      loadCaptcha();
     } finally {
-      setLoading(false)
+      setLoading(false);
     }
-  }
+  };
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-purple-50 p-4">
@@ -103,7 +114,11 @@ export default function Login() {
                     autoComplete="username"
                   />
                 </div>
-                {errors.username?.message && <p role="alert" className="text-sm text-destructive">{errors.username.message}</p>}
+                {errors.username?.message && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {errors.username.message}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -120,7 +135,11 @@ export default function Login() {
                     autoComplete="current-password"
                   />
                 </div>
-                {errors.password?.message && <p role="alert" className="text-sm text-destructive">{errors.password.message}</p>}
+                {errors.password?.message && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {errors.password.message}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -144,7 +163,11 @@ export default function Login() {
                     {captchaLoading ? (
                       <RefreshCw className="h-4 w-4 animate-spin text-gray-400" />
                     ) : captchaImage ? (
-                      <img src={captchaImage} alt="验证码" className="h-full w-full object-contain" />
+                      <img
+                        src={captchaImage}
+                        alt="验证码"
+                        className="h-full w-full object-contain"
+                      />
                     ) : (
                       <RefreshCw className="h-4 w-4 text-gray-400" />
                     )}
@@ -161,7 +184,11 @@ export default function Login() {
                   </Button>
                 </div>
                 <p className="text-xs text-gray-500">点击验证码图片可刷新</p>
-                {errors.captcha_code?.message && <p role="alert" className="text-sm text-destructive">{errors.captcha_code.message}</p>}
+                {errors.captcha_code?.message && (
+                  <p role="alert" className="text-sm text-destructive">
+                    {errors.captcha_code.message}
+                  </p>
+                )}
               </div>
 
               {error && (
@@ -182,5 +209,5 @@ export default function Login() {
         </p>
       </div>
     </div>
-  )
+  );
 }

@@ -30,7 +30,9 @@ export default function AgentDetail() {
       setLoading(false);
     }
   }, [id]);
-  useEffect(() => { void loadAgent(); }, [loadAgent]);
+  useEffect(() => {
+    void loadAgent();
+  }, [loadAgent]);
 
   const handleToggleStatus = async () => {
     if (!agent) return;
@@ -51,10 +53,16 @@ export default function AgentDetail() {
   }
 
   const statusVariants: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
-    active: 'default', inactive: 'secondary', error: 'destructive', draft: 'outline',
+    active: 'default',
+    inactive: 'secondary',
+    error: 'destructive',
+    draft: 'outline',
   };
   const statusLabels: Record<string, string> = {
-    active: '运行中', inactive: '已停止', error: '异常', draft: '草稿',
+    active: '运行中',
+    inactive: '已停止',
+    error: '异常',
+    draft: '草稿',
   };
 
   return (
@@ -62,7 +70,8 @@ export default function AgentDetail() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/agents')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />返回
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            返回
           </Button>
           <div>
             <h1 className="text-2xl font-bold">{agent.name}</h1>
@@ -73,26 +82,73 @@ export default function AgentDetail() {
           <Badge variant={statusVariants[agent.status] ?? 'outline'}>
             {statusLabels[agent.status] ?? agent.status}
           </Badge>
-          <PermissionButton code="agent:update" variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/edit`)}>
-            <Edit className="h-4 w-4 mr-2" />编辑
+          <PermissionButton
+            code="agent:update"
+            variant="outline"
+            size="sm"
+            onClick={() => navigate(`/agents/${id}/edit`)}
+          >
+            <Edit className="h-4 w-4 mr-2" />
+            编辑
           </PermissionButton>
-          <PermissionButton code="agent:debug" variant="default" size="sm" onClick={() => navigate(`/agents/${id}/test`)}>
-            <MessageSquare className="h-4 w-4 mr-2" />测试对话
+          <PermissionButton
+            code="agent:debug"
+            variant="default"
+            size="sm"
+            onClick={() => navigate(`/agents/${id}/test`)}
+          >
+            <MessageSquare className="h-4 w-4 mr-2" />
+            测试对话
           </PermissionButton>
-          <Button variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/monitor`)}>监控</Button>
-          <Button variant="outline" size="sm" onClick={()=>void navigator.clipboard.writeText(`${window.location.origin}/api/v1/open/agents/${id}/chat`)}>复制 Open API 地址</Button>
-          <PermissionButton code={agent.status === 'active' ? 'agent:stop' : 'agent:start'} variant="outline" size="sm" onClick={handleToggleStatus}>
+          <Button variant="outline" size="sm" onClick={() => navigate(`/agents/${id}/monitor`)}>
+            监控
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void navigator.clipboard.writeText(
+                `${window.location.origin}/api/v1/open/agents/${id}/chat`,
+              )
+            }
+          >
+            复制 Open API 地址
+          </Button>
+          <PermissionButton
+            code={agent.status === 'active' ? 'agent:stop' : 'agent:start'}
+            variant="outline"
+            size="sm"
+            onClick={handleToggleStatus}
+          >
             {agent.status === 'active' ? (
-              <><Pause className="h-4 w-4 mr-2" />停止</>
+              <>
+                <Pause className="h-4 w-4 mr-2" />
+                停止
+              </>
             ) : (
-              <><Play className="h-4 w-4 mr-2" />启动</>
+              <>
+                <Play className="h-4 w-4 mr-2" />
+                启动
+              </>
             )}
           </PermissionButton>
         </div>
       </div>
-      <p className="px-1 text-xs text-muted-foreground">运行状态“运行中”表示 Agent 可通过开放接口调用；测试对话不受此状态限制。</p>
+      <p className="px-1 text-xs text-muted-foreground">
+        运行状态“运行中”表示 Agent 可通过开放接口调用；测试对话不受此状态限制。
+      </p>
 
-      <Card><CardHeader><CardTitle>Open API 调用</CardTitle></CardHeader><CardContent className="space-y-2"><p className="font-mono text-xs">POST {window.location.origin}/api/v1/open/agents/{id}/chat</p><pre className="overflow-auto rounded bg-muted p-3 text-xs">{`curl -N ${window.location.origin}/api/v1/open/agents/${id}/chat -H "Authorization: Bearer cg_live_..." -H "Content-Type: application/json" -d '{"message":"你好","stream":true}'`}</pre></CardContent></Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Open API 调用</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <p className="font-mono text-xs">
+            POST {window.location.origin}/api/v1/open/agents/{id}/chat
+          </p>
+          <pre className="overflow-auto rounded bg-muted p-3 text-xs">{`curl -N ${window.location.origin}/api/v1/open/agents/${id}/chat -H "Authorization: Bearer cg_live_..." -H "Content-Type: application/json" -d '{"message":"你好","stream":true}'`}</pre>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
@@ -129,7 +185,9 @@ export default function AgentDetail() {
 
         <TabsContent value="config" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>基本信息</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle>基本信息</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-4">
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
@@ -146,11 +204,15 @@ export default function AgentDetail() {
                 </div>
                 <div>
                   <div className="text-muted-foreground">创建时间</div>
-                  <div className="font-medium">{new Date(agent.created_at).toLocaleString('zh-CN')}</div>
+                  <div className="font-medium">
+                    {new Date(agent.created_at).toLocaleString('zh-CN')}
+                  </div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">更新时间</div>
-                  <div className="font-medium">{new Date(agent.updated_at).toLocaleString('zh-CN')}</div>
+                  <div className="font-medium">
+                    {new Date(agent.updated_at).toLocaleString('zh-CN')}
+                  </div>
                 </div>
               </div>
             </CardContent>
@@ -158,7 +220,9 @@ export default function AgentDetail() {
 
           {agent.config && (
             <Card>
-              <CardHeader><CardTitle>模型配置</CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle>模型配置</CardTitle>
+              </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   {Object.entries(agent.config).map(([k, v]) => (
@@ -189,14 +253,19 @@ export default function AgentDetail() {
               ) : (
                 <div className="space-y-2">
                   {versions.slice(0, 5).map((v) => (
-                    <div key={v.id} className="flex items-center justify-between p-3 border rounded-lg text-sm">
+                    <div
+                      key={v.id}
+                      className="flex items-center justify-between p-3 border rounded-lg text-sm"
+                    >
                       <div className="flex items-center gap-3">
                         <span className="font-medium">{v.version}</span>
                         {v.is_current && <Badge>当前</Badge>}
                         <span className="text-muted-foreground">{v.changelog ?? '无变更说明'}</span>
                       </div>
                       <span className="text-muted-foreground">
-                        {v.published_at ? new Date(v.published_at).toLocaleDateString('zh-CN') : '-'}
+                        {v.published_at
+                          ? new Date(v.published_at).toLocaleDateString('zh-CN')
+                          : '-'}
                       </span>
                     </div>
                   ))}

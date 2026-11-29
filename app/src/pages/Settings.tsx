@@ -5,24 +5,24 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Separator } from '@/components/ui/separator';
-import { 
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { 
-  Lock, 
-  Bell, 
-  Globe, 
-  Palette, 
-  Shield, 
+import {
+  Lock,
+  Bell,
+  Globe,
+  Palette,
+  Shield,
   Key,
   Smartphone,
   Mail,
   Save,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
 
 export default function Settings() {
@@ -30,7 +30,7 @@ export default function Settings() {
   const [passwordForm, setPasswordForm] = useState({
     current: '',
     new: '',
-    confirm: ''
+    confirm: '',
   });
 
   const [settings, setSettings] = useState({
@@ -40,11 +40,11 @@ export default function Settings() {
     agentAlerts: true,
     systemUpdates: true,
     weeklyReport: true,
-    
+
     // 安全设置
     twoFactorAuth: false,
     sessionTimeout: '30',
-    
+
     // 偏好设置
     language: 'zh-CN',
     theme: 'light',
@@ -54,7 +54,7 @@ export default function Settings() {
   const handleSaveSettings = async () => {
     setSaving(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       // await settingsService.updateSettings(settings);
       alert('设置已保存');
     } catch {
@@ -82,7 +82,7 @@ export default function Settings() {
 
     setSaving(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
       // await apiAuthService.changePassword(passwordForm);
       alert('密码修改成功');
       setPasswordForm({ current: '', new: '', confirm: '' });
@@ -179,15 +179,11 @@ export default function Settings() {
                   <Smartphone className="h-4 w-4 text-muted-foreground" />
                   <Label>双因素认证</Label>
                 </div>
-                <p className="text-sm text-muted-foreground">
-                  使用手机验证码增强登录安全
-                </p>
+                <p className="text-sm text-muted-foreground">使用手机验证码增强登录安全</p>
               </div>
               <Switch
                 checked={settings.twoFactorAuth}
-                onCheckedChange={(checked) => 
-                  setSettings({ ...settings, twoFactorAuth: checked })
-                }
+                onCheckedChange={(checked) => setSettings({ ...settings, twoFactorAuth: checked })}
               />
             </div>
 
@@ -197,9 +193,7 @@ export default function Settings() {
               <Label>会话超时时间</Label>
               <Select
                 value={settings.sessionTimeout}
-                onValueChange={(value) => 
-                  setSettings({ ...settings, sessionTimeout: value })
-                }
+                onValueChange={(value) => setSettings({ ...settings, sessionTimeout: value })}
               >
                 <SelectTrigger>
                   <SelectValue />
@@ -212,9 +206,7 @@ export default function Settings() {
                   <SelectItem value="0">永不超时</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-sm text-muted-foreground">
-                长时间无操作后自动退出登录
-              </p>
+              <p className="text-sm text-muted-foreground">长时间无操作后自动退出登录</p>
             </div>
 
             <Separator />
@@ -224,9 +216,7 @@ export default function Settings() {
                 <Key className="h-4 w-4 mr-2" />
                 管理API密钥
               </Button>
-              <p className="text-sm text-muted-foreground mt-2">
-                查看和管理您的API访问密钥
-              </p>
+              <p className="text-sm text-muted-foreground mt-2">查看和管理您的API访问密钥</p>
             </div>
           </CardContent>
         </Card>
@@ -247,13 +237,11 @@ export default function Settings() {
                   <Mail className="h-4 w-4 text-muted-foreground" />
                   <Label>邮件通知</Label>
                 </div>
-                <p className="text-sm text-muted-foreground">
-                  接收重要事件的邮件通知
-                </p>
+                <p className="text-sm text-muted-foreground">接收重要事件的邮件通知</p>
               </div>
               <Switch
                 checked={settings.emailNotifications}
-                onCheckedChange={(checked) => 
+                onCheckedChange={(checked) =>
                   setSettings({ ...settings, emailNotifications: checked })
                 }
               />
@@ -264,13 +252,11 @@ export default function Settings() {
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <Label>浏览器推送通知</Label>
-                <p className="text-sm text-muted-foreground">
-                  在浏览器中接收实时通知
-                </p>
+                <p className="text-sm text-muted-foreground">在浏览器中接收实时通知</p>
               </div>
               <Switch
                 checked={settings.pushNotifications}
-                onCheckedChange={(checked) => 
+                onCheckedChange={(checked) =>
                   setSettings({ ...settings, pushNotifications: checked })
                 }
               />
@@ -281,15 +267,11 @@ export default function Settings() {
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <Label>Agent告警通知</Label>
-                <p className="text-sm text-muted-foreground">
-                  Agent异常或错误时通知
-                </p>
+                <p className="text-sm text-muted-foreground">Agent异常或错误时通知</p>
               </div>
               <Switch
                 checked={settings.agentAlerts}
-                onCheckedChange={(checked) => 
-                  setSettings({ ...settings, agentAlerts: checked })
-                }
+                onCheckedChange={(checked) => setSettings({ ...settings, agentAlerts: checked })}
               />
             </div>
 
@@ -298,15 +280,11 @@ export default function Settings() {
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <Label>系统更新通知</Label>
-                <p className="text-sm text-muted-foreground">
-                  平台功能更新和维护通知
-                </p>
+                <p className="text-sm text-muted-foreground">平台功能更新和维护通知</p>
               </div>
               <Switch
                 checked={settings.systemUpdates}
-                onCheckedChange={(checked) => 
-                  setSettings({ ...settings, systemUpdates: checked })
-                }
+                onCheckedChange={(checked) => setSettings({ ...settings, systemUpdates: checked })}
               />
             </div>
 
@@ -315,15 +293,11 @@ export default function Settings() {
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <Label>每周报告</Label>
-                <p className="text-sm text-muted-foreground">
-                  每周发送使用情况汇总报告
-                </p>
+                <p className="text-sm text-muted-foreground">每周发送使用情况汇总报告</p>
               </div>
               <Switch
                 checked={settings.weeklyReport}
-                onCheckedChange={(checked) => 
-                  setSettings({ ...settings, weeklyReport: checked })
-                }
+                onCheckedChange={(checked) => setSettings({ ...settings, weeklyReport: checked })}
               />
             </div>
           </CardContent>
@@ -347,9 +321,7 @@ export default function Settings() {
                 </Label>
                 <Select
                   value={settings.language}
-                  onValueChange={(value) => 
-                    setSettings({ ...settings, language: value })
-                  }
+                  onValueChange={(value) => setSettings({ ...settings, language: value })}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -370,9 +342,7 @@ export default function Settings() {
                 </Label>
                 <Select
                   value={settings.theme}
-                  onValueChange={(value) => 
-                    setSettings({ ...settings, theme: value })
-                  }
+                  onValueChange={(value) => setSettings({ ...settings, theme: value })}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -389,9 +359,7 @@ export default function Settings() {
                 <Label>时区</Label>
                 <Select
                   value={settings.timezone}
-                  onValueChange={(value) => 
-                    setSettings({ ...settings, timezone: value })
-                  }
+                  onValueChange={(value) => setSettings({ ...settings, timezone: value })}
                 >
                   <SelectTrigger>
                     <SelectValue />

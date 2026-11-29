@@ -6,13 +6,24 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel,
-  AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
-  AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Plus, Trash2, Loader2, ArrowLeft, History } from 'lucide-react';
 import { apiPromptService } from '@/services/api/prompt';
@@ -53,7 +64,10 @@ export default function PromptCreate() {
 
   const [newTag, setNewTag] = useState('');
   const [newVar, setNewVar] = useState<PromptVariableSchema>({
-    name: '', type: 'string', description: '', required: true,
+    name: '',
+    type: 'string',
+    description: '',
+    required: true,
   });
 
   // 发布确认弹窗
@@ -83,11 +97,16 @@ export default function PromptCreate() {
       setPageLoading(false);
     }
   }, [id, isEdit]);
-  useEffect(() => { void loadPrompt(); }, [loadPrompt]);
+  useEffect(() => {
+    void loadPrompt();
+  }, [loadPrompt]);
 
   const handleSaveDraft = async () => {
     const validation = promptSchema.safeParse(formData);
-    if (!validation.success) { setError(validation.error.issues[0]?.message || '请检查 Prompt 配置'); return; }
+    if (!validation.success) {
+      setError(validation.error.issues[0]?.message || '请检查 Prompt 配置');
+      return;
+    }
     try {
       setSaving(true);
       setError(null);
@@ -106,7 +125,10 @@ export default function PromptCreate() {
 
   const handlePublish = async () => {
     const validation = promptSchema.safeParse(formData);
-    if (!validation.success) { setError(validation.error.issues[0]?.message || '请检查 Prompt 配置'); return; }
+    if (!validation.success) {
+      setError(validation.error.issues[0]?.message || '请检查 Prompt 配置');
+      return;
+    }
     try {
       setSaving(true);
       setError(null);
@@ -131,30 +153,30 @@ export default function PromptCreate() {
   const addTag = () => {
     const tag = newTag.trim();
     if (tag && !formData.tags.includes(tag)) {
-      setFormData(f => ({ ...f, tags: [...f.tags, tag] }));
+      setFormData((f) => ({ ...f, tags: [...f.tags, tag] }));
       setNewTag('');
     }
   };
   const removeTag = (tag: string) =>
-    setFormData(f => ({ ...f, tags: f.tags.filter(t => t !== tag) }));
+    setFormData((f) => ({ ...f, tags: f.tags.filter((t) => t !== tag) }));
 
   // 变量
   const addVariable = () => {
     if (!newVar.name.trim() || !newVar.description.trim()) return;
-    if (formData.variables.some(v => v.name === newVar.name)) {
+    if (formData.variables.some((v) => v.name === newVar.name)) {
       setError(`变量名 "${newVar.name}" 已存在`);
       return;
     }
-    setFormData(f => ({ ...f, variables: [...f.variables, { ...newVar }] }));
+    setFormData((f) => ({ ...f, variables: [...f.variables, { ...newVar }] }));
     setNewVar({ name: '', type: 'string', description: '', required: true });
   };
   const removeVariable = (name: string) =>
-    setFormData(f => ({ ...f, variables: f.variables.filter(v => v.name !== name) }));
+    setFormData((f) => ({ ...f, variables: f.variables.filter((v) => v.name !== name) }));
 
   // 预览：用测试值替换，没有则用占位符
   const previewContent = formData.content.replace(/\{\{(\w+)\}\}/g, (_, key) => {
     if (testValues[key]) return testValues[key];
-    const v = formData.variables.find(v => v.name === key);
+    const v = formData.variables.find((v) => v.name === key);
     return v?.default_value ?? `[${key}]`;
   });
 
@@ -184,14 +206,19 @@ export default function PromptCreate() {
         <div className="flex items-center gap-2">
           {isEdit && (
             <Button variant="ghost" size="sm" onClick={() => navigate(`/prompts/${id}/versions`)}>
-              <History className="h-4 w-4 mr-1" />版本历史
+              <History className="h-4 w-4 mr-1" />
+              版本历史
             </Button>
           )}
           <Button variant="outline" disabled={saving} onClick={handleSaveDraft}>
             {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
             保存草稿
           </Button>
-          <PermissionButton code="prompt:publish" disabled={saving} onClick={() => setPublishDialogOpen(true)}>
+          <PermissionButton
+            code="prompt:publish"
+            disabled={saving}
+            onClick={() => setPublishDialogOpen(true)}
+          >
             发布
           </PermissionButton>
         </div>
@@ -210,13 +237,17 @@ export default function PromptCreate() {
         <div className="overflow-y-auto p-6 space-y-4 border-r">
           {/* 基本信息 */}
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">基本信息</CardTitle></CardHeader>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">基本信息</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
-                <Label>名称 <span className="text-destructive">*</span></Label>
+                <Label>
+                  名称 <span className="text-destructive">*</span>
+                </Label>
                 <Input
                   value={formData.name}
-                  onChange={e => setFormData(f => ({ ...f, name: e.target.value }))}
+                  onChange={(e) => setFormData((f) => ({ ...f, name: e.target.value }))}
                   placeholder="客服对话模板"
                 />
               </div>
@@ -224,17 +255,24 @@ export default function PromptCreate() {
                 <Label>描述</Label>
                 <Input
                   value={formData.description}
-                  onChange={e => setFormData(f => ({ ...f, description: e.target.value }))}
+                  onChange={(e) => setFormData((f) => ({ ...f, description: e.target.value }))}
                   placeholder="简要描述此 Prompt 的用途"
                 />
               </div>
               <div className="space-y-1.5">
                 <Label>分类</Label>
-                <Select value={formData.category} onValueChange={v => setFormData(f => ({ ...f, category: v }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                <Select
+                  value={formData.category}
+                  onValueChange={(v) => setFormData((f) => ({ ...f, category: v }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    {CATEGORIES.map(c => (
-                      <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+                    {CATEGORIES.map((c) => (
+                      <SelectItem key={c.value} value={c.value}>
+                        {c.label}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -242,7 +280,7 @@ export default function PromptCreate() {
               <div className="space-y-1.5">
                 <Label>标签</Label>
                 <div className="flex flex-wrap gap-1.5 mb-1.5">
-                  {formData.tags.map(tag => (
+                  {formData.tags.map((tag) => (
                     <Badge
                       key={tag}
                       variant="secondary"
@@ -256,9 +294,9 @@ export default function PromptCreate() {
                 <div className="flex gap-2">
                   <Input
                     value={newTag}
-                    onChange={e => setNewTag(e.target.value)}
+                    onChange={(e) => setNewTag(e.target.value)}
                     placeholder="输入标签后回车"
-                    onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addTag())}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addTag())}
                   />
                   <Button type="button" variant="outline" size="sm" onClick={addTag}>
                     <Plus className="h-4 w-4" />
@@ -277,7 +315,7 @@ export default function PromptCreate() {
             <CardContent>
               <Textarea
                 value={formData.content}
-                onChange={e => setFormData(f => ({ ...f, content: e.target.value }))}
+                onChange={(e) => setFormData((f) => ({ ...f, content: e.target.value }))}
                 className="min-h-[200px] font-mono text-sm resize-y"
                 placeholder="在此输入 Prompt 内容..."
               />
@@ -295,11 +333,23 @@ export default function PromptCreate() {
                 <p className="text-sm text-muted-foreground text-center py-2">暂无变量</p>
               ) : (
                 <div className="space-y-2">
-                  {formData.variables.map(v => (
-                    <div key={v.name} className="flex items-center gap-2 p-2.5 border rounded-md text-sm bg-muted/30">
+                  {formData.variables.map((v) => (
+                    <div
+                      key={v.name}
+                      className="flex items-center gap-2 p-2.5 border rounded-md text-sm bg-muted/30"
+                    >
                       <code className="font-mono font-medium text-primary">{`{{${v.name}}}`}</code>
-                      <Badge variant="outline" className="text-xs">{v.type}</Badge>
-                      {v.required && <Badge variant="outline" className="text-xs text-orange-600 border-orange-300">必填</Badge>}
+                      <Badge variant="outline" className="text-xs">
+                        {v.type}
+                      </Badge>
+                      {v.required && (
+                        <Badge
+                          variant="outline"
+                          className="text-xs text-orange-600 border-orange-300"
+                        >
+                          必填
+                        </Badge>
+                      )}
                       <span className="text-muted-foreground flex-1 truncate">{v.description}</span>
                       <Button variant="ghost" size="sm" onClick={() => removeVariable(v.name)}>
                         <Trash2 className="h-3.5 w-3.5" />
@@ -314,10 +364,15 @@ export default function PromptCreate() {
                   className="col-span-3"
                   placeholder="变量名"
                   value={newVar.name}
-                  onChange={e => setNewVar(v => ({ ...v, name: e.target.value }))}
+                  onChange={(e) => setNewVar((v) => ({ ...v, name: e.target.value }))}
                 />
-                <Select value={newVar.type} onValueChange={v => setNewVar(nv => ({ ...nv, type: v }))}>
-                  <SelectTrigger className="col-span-3"><SelectValue /></SelectTrigger>
+                <Select
+                  value={newVar.type}
+                  onValueChange={(v) => setNewVar((nv) => ({ ...nv, type: v }))}
+                >
+                  <SelectTrigger className="col-span-3">
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="string">string</SelectItem>
                     <SelectItem value="number">number</SelectItem>
@@ -329,10 +384,15 @@ export default function PromptCreate() {
                   className="col-span-5"
                   placeholder="描述（必填）"
                   value={newVar.description}
-                  onChange={e => setNewVar(v => ({ ...v, description: e.target.value }))}
-                  onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), addVariable())}
+                  onChange={(e) => setNewVar((v) => ({ ...v, description: e.target.value }))}
+                  onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addVariable())}
                 />
-                <Button type="button" variant="outline" className="col-span-1" onClick={addVariable}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="col-span-1"
+                  onClick={addVariable}
+                >
                   <Plus className="h-4 w-4" />
                 </Button>
               </div>
@@ -355,7 +415,9 @@ export default function PromptCreate() {
 
                 <TabsContent value="preview" className="flex-1 overflow-y-auto mt-3">
                   <div className="p-4 border rounded-lg bg-muted/50 min-h-[200px]">
-                    <pre className="text-sm whitespace-pre-wrap leading-relaxed">{previewContent || '（内容为空）'}</pre>
+                    <pre className="text-sm whitespace-pre-wrap leading-relaxed">
+                      {previewContent || '（内容为空）'}
+                    </pre>
                   </div>
                   {formData.variables.length > 0 && (
                     <p className="text-xs text-muted-foreground mt-2">
@@ -370,7 +432,7 @@ export default function PromptCreate() {
                       在左侧「变量定义」中添加变量后，可在此填写测试值
                     </p>
                   ) : (
-                    formData.variables.map(v => (
+                    formData.variables.map((v) => (
                       <div key={v.name} className="space-y-1.5">
                         <Label className="flex items-center gap-1.5">
                           <code className="text-xs font-mono text-primary">{`{{${v.name}}}`}</code>
@@ -381,7 +443,9 @@ export default function PromptCreate() {
                           <Textarea
                             placeholder={v.default_value ?? `输入 ${v.name}`}
                             value={testValues[v.name] ?? ''}
-                            onChange={e => setTestValues(tv => ({ ...tv, [v.name]: e.target.value }))}
+                            onChange={(e) =>
+                              setTestValues((tv) => ({ ...tv, [v.name]: e.target.value }))
+                            }
                             className="text-sm"
                             rows={3}
                           />
@@ -389,7 +453,9 @@ export default function PromptCreate() {
                           <Input
                             placeholder={v.default_value ?? `输入 ${v.name}`}
                             value={testValues[v.name] ?? ''}
-                            onChange={e => setTestValues(tv => ({ ...tv, [v.name]: e.target.value }))}
+                            onChange={(e) =>
+                              setTestValues((tv) => ({ ...tv, [v.name]: e.target.value }))
+                            }
                           />
                         )}
                       </div>
@@ -416,7 +482,7 @@ export default function PromptCreate() {
             <Input
               placeholder="描述本次修改内容，如：优化回复语气"
               value={changelog}
-              onChange={e => setChangelog(e.target.value)}
+              onChange={(e) => setChangelog(e.target.value)}
             />
           </div>
           <AlertDialogFooter>

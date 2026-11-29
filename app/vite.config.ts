@@ -1,6 +1,6 @@
-import { defineConfig } from 'vitest/config'
-import react from '@vitejs/plugin-react'
-import path from 'path'
+import { defineConfig } from 'vitest/config';
+import react from '@vitejs/plugin-react';
+import path from 'path';
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -14,8 +14,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('/node_modules/echarts/')) return 'echarts-vendor'
-          if (id.includes('/node_modules/zrender/')) return 'zrender-vendor'
+          if (id.includes('/node_modules/echarts/')) return 'echarts-vendor';
+          if (id.includes('/node_modules/zrender/')) return 'zrender-vendor';
         },
       },
     },
@@ -26,4 +26,4 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
   },
-})
+});

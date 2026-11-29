@@ -6,14 +6,28 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
 import { apiModelService } from '@/services/api/model';
 import type { ProviderRead } from '@/services/api/model';
 import { modelSchema } from '@/lib/schemas';
 
-const CAPABILITY_OPTIONS = ['chat', 'completion', 'embedding', 'image', 'audio', 'vision', 'function_calling'];
+const CAPABILITY_OPTIONS = [
+  'chat',
+  'completion',
+  'embedding',
+  'image',
+  'audio',
+  'vision',
+  'function_calling',
+];
 
 export default function ModelCreate() {
   const { id } = useParams<{ id: string }>();
@@ -63,7 +77,10 @@ export default function ModelCreate() {
       console.error('加载模型失败:', error);
     }
   }, [id]);
-  useEffect(() => { void loadProviders(); void loadModel(); }, [loadProviders, loadModel]);
+  useEffect(() => {
+    void loadProviders();
+    void loadModel();
+  }, [loadProviders, loadModel]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -98,12 +115,20 @@ export default function ModelCreate() {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col h-full">
-      {validationError && <p role="alert" className="absolute right-6 top-20 z-10 rounded bg-background p-2 text-sm text-destructive">{validationError}</p>}
+      {validationError && (
+        <p
+          role="alert"
+          className="absolute right-6 top-20 z-10 rounded bg-background p-2 text-sm text-destructive"
+        >
+          {validationError}
+        </p>
+      )}
       {/* 顶部 header */}
       <div className="flex items-center justify-between px-6 py-4 border-b bg-white shrink-0">
         <div className="flex items-center gap-3">
           <Button type="button" variant="ghost" size="sm" onClick={() => navigate('/models')}>
-            <ArrowLeft className="h-4 w-4 mr-1" />返回
+            <ArrowLeft className="h-4 w-4 mr-1" />
+            返回
           </Button>
           <div>
             <h1 className="text-xl font-bold">{id ? '编辑模型' : '添加模型'}</h1>
@@ -111,7 +136,9 @@ export default function ModelCreate() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={() => navigate('/models')}>取消</Button>
+          <Button type="button" variant="outline" onClick={() => navigate('/models')}>
+            取消
+          </Button>
           <Button type="submit" disabled={loading}>
             {loading ? '保存中...' : id ? '保存修改' : '添加模型'}
           </Button>
@@ -123,7 +150,9 @@ export default function ModelCreate() {
         {/* 左栏：基本信息 */}
         <div className="overflow-y-auto p-6 space-y-4 border-r">
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">基本信息</CardTitle></CardHeader>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">基本信息</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
                 <Label>供应商 *</Label>
@@ -131,18 +160,26 @@ export default function ModelCreate() {
                   value={formData.provider_id ? String(formData.provider_id) : ''}
                   onValueChange={(v) => setFormData({ ...formData, provider_id: Number(v) })}
                 >
-                  <SelectTrigger><SelectValue placeholder="选择供应商" /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue placeholder="选择供应商" />
+                  </SelectTrigger>
                   <SelectContent>
                     {providers.map((p) => (
-                      <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                      <SelectItem key={p.id} value={String(p.id)}>
+                        {p.name}
+                      </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 {providers.length === 0 && (
                   <p className="text-xs text-muted-foreground">
                     暂无供应商，请先
-                    <Button type="button" variant="link" className="px-1 h-auto text-xs"
-                      onClick={() => navigate('/models/providers')}>
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="px-1 h-auto text-xs"
+                      onClick={() => navigate('/models/providers')}
+                    >
                       添加供应商
                     </Button>
                   </p>
@@ -183,7 +220,9 @@ export default function ModelCreate() {
               <div className="flex items-center justify-between pt-1">
                 <div>
                   <Label>设为默认模型</Label>
-                  <p className="text-xs text-muted-foreground mt-0.5">新建 Agent 时默认选择此模型</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    新建 Agent 时默认选择此模型
+                  </p>
                 </div>
                 <Switch
                   checked={formData.is_default}
@@ -194,7 +233,9 @@ export default function ModelCreate() {
           </Card>
 
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">能力标签</CardTitle></CardHeader>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">能力标签</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-2">
               <div className="flex flex-wrap gap-2">
                 {CAPABILITY_OPTIONS.map((cap) => (
@@ -204,9 +245,11 @@ export default function ModelCreate() {
                     className="cursor-pointer select-none"
                     onClick={() => toggleCapability(cap)}
                   >
-                    {formData.capabilities.includes(cap)
-                      ? <X className="h-3 w-3 mr-1" />
-                      : <Plus className="h-3 w-3 mr-1" />}
+                    {formData.capabilities.includes(cap) ? (
+                      <X className="h-3 w-3 mr-1" />
+                    ) : (
+                      <Plus className="h-3 w-3 mr-1" />
+                    )}
                     {cap}
                   </Badge>
                 ))}
@@ -219,14 +262,18 @@ export default function ModelCreate() {
         {/* 右栏：参数 + 定价 */}
         <div className="overflow-y-auto p-6 space-y-4">
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">参数配置</CardTitle></CardHeader>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">参数配置</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
                 <Label>上下文长度 (tokens)</Label>
                 <Input
                   type="number"
                   value={formData.context_length}
-                  onChange={(e) => setFormData({ ...formData, context_length: parseInt(e.target.value) || 0 })}
+                  onChange={(e) =>
+                    setFormData({ ...formData, context_length: parseInt(e.target.value) || 0 })
+                  }
                   placeholder="4096"
                 />
               </div>
@@ -234,7 +281,9 @@ export default function ModelCreate() {
           </Card>
 
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">定价信息</CardTitle></CardHeader>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">定价信息</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-1.5">
                 <Label>计价单位</Label>
@@ -242,7 +291,9 @@ export default function ModelCreate() {
                   value={formData.currency}
                   onValueChange={(v) => setFormData({ ...formData, currency: v })}
                 >
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="K tokens">K tokens</SelectItem>
                     <SelectItem value="M tokens">M tokens</SelectItem>
@@ -254,25 +305,31 @@ export default function ModelCreate() {
                 <div className="space-y-1.5">
                   <Label>输入价格 ($)</Label>
                   <Input
-                    type="number" step="0.0001" min="0"
+                    type="number"
+                    step="0.0001"
+                    min="0"
                     value={formData.input_price}
-                    onChange={(e) => setFormData({ ...formData, input_price: parseFloat(e.target.value) || 0 })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, input_price: parseFloat(e.target.value) || 0 })
+                    }
                     placeholder="0.0000"
                   />
                 </div>
                 <div className="space-y-1.5">
                   <Label>输出价格 ($)</Label>
                   <Input
-                    type="number" step="0.0001" min="0"
+                    type="number"
+                    step="0.0001"
+                    min="0"
                     value={formData.output_price}
-                    onChange={(e) => setFormData({ ...formData, output_price: parseFloat(e.target.value) || 0 })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, output_price: parseFloat(e.target.value) || 0 })
+                    }
                     placeholder="0.0000"
                   />
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">
-                价格单位：$ / {formData.currency}
-              </p>
+              <p className="text-xs text-muted-foreground">价格单位：$ / {formData.currency}</p>
             </CardContent>
           </Card>
         </div>

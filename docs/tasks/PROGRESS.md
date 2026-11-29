@@ -88,3 +88,5 @@
 用户确认文档只有E/F，按E→F8格式化独立提交→F逻辑修复执行，A–D为已完成09。E安全进行中；F未开始。上一轮alembic/env.py与test/test_migration_runner.py待纳入F7，delivery/09.md现有补充保留。本次不读取根.env、不push、不调用真实模型，测试仅chenguang_test/Redis15。
 
 - 10-E安全已完成：pytest180 passed/4 deselected in43.35s；Ruff通过；前端tsc/lint/7files14tests/build通过。提交见Git历史；F8格式化待开始。
+
+F8格式化阶段已完成：Prettier与eslint-config-prettier、单引号/分号/100列/trailingComma all、format/format:check脚本和CI检查。纯格式化覆盖app/src和前端配置/e2e，不含行为拆分；format:check、tsc、lint、7files14tests、build退出0；后端代码未在此阶段改动（E组180passed）。先独立提交再进行F逻辑。

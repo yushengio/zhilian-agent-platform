@@ -3,7 +3,9 @@ import { tokenStorage } from './client';
 
 export interface StreamEvent {
   conversation_id?: number;
-  choices?: Array<{ delta?: { content?: string; reasoning_content?: string; tool_calls?: unknown[] } }>;
+  choices?: Array<{
+    delta?: { content?: string; reasoning_content?: string; tool_calls?: unknown[] };
+  }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
   latency_ms?: number;
   first_token_ms?: number | null;
@@ -44,7 +46,7 @@ export async function streamSSE<T extends StreamEvent>(
   }
 
   if (!response.headers.get('content-type')?.includes('text/event-stream')) {
-    const payload = await response.json() as { message?: string; data?: { message?: string } };
+    const payload = (await response.json()) as { message?: string; data?: { message?: string } };
     throw new Error(payload.message ?? payload.data?.message ?? '模型请求失败');
   }
 
@@ -56,9 +58,15 @@ export async function streamSSE<T extends StreamEvent>(
 
   const dispatch = (event: string): boolean => {
     const lines = event.split('\n');
-    const eventName = lines.find(line => line.startsWith('event:'))?.slice(6).trim() || 'message';
-    const data = lines.filter((line) => line.startsWith('data:'))
-      .map((line) => line.slice(5).trimStart()).join('\n');
+    const eventName =
+      lines
+        .find((line) => line.startsWith('event:'))
+        ?.slice(6)
+        .trim() || 'message';
+    const data = lines
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart())
+      .join('\n');
     if (!data) return false;
     if (data.trim() === '[DONE]') return true;
     const parsed = JSON.parse(data) as T;

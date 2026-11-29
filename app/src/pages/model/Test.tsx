@@ -59,17 +59,19 @@ export default function ModelTest() {
       setLoading(false);
     }
   }, [id]);
-  useEffect(() => { void loadModel(); }, [loadModel]);
+  useEffect(() => {
+    void loadModel();
+  }, [loadModel]);
 
   const handleSend = async () => {
     if (!input.trim() || sending || !model) return;
-    
+
     const userMessage = {
       role: 'user' as const,
       content: input,
-      type: 'text' as const
+      type: 'text' as const,
     };
-    setMessages(prev => [...prev, userMessage]);
+    setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setSending(true);
     setStreaming(true);
@@ -88,11 +90,13 @@ export default function ModelTest() {
       const requestBody = {
         message: input,
         model_id: Number(id),
-        conversation_id: conversationId || undefined
+        conversation_id: conversationId || undefined,
       };
       await streamSSE<StreamEvent>('/chat/stream', requestBody, {
         signal: controllerRef.current.signal,
-        onError: (error) => { streamErrorRef.current = error.message; },
+        onError: (error) => {
+          streamErrorRef.current = error.message;
+        },
         onData: (data) => {
           if (data.conversation_id) setConversationId(data.conversation_id);
           const delta = data.choices?.[0]?.delta;
@@ -117,19 +121,30 @@ export default function ModelTest() {
         streamErrorRef.current = error.message;
       }
     } finally {
-      if (assistantRef.current || reasoningRef.current || toolCallsRef.current.length || usageRef.current) {
-        setMessages((previous) => [...previous, {
-          role: 'assistant',
-          content: assistantRef.current,
-          type: toolCallsRef.current.length ? 'tool_call' : 'text',
-          reasoningContent: reasoningRef.current || undefined,
-          toolCalls: toolCallsRef.current.length ? toolCallsRef.current : undefined,
-          usage: usageRef.current,
-          latencyMs: latencyRef.current,
-        }]);
+      if (
+        assistantRef.current ||
+        reasoningRef.current ||
+        toolCallsRef.current.length ||
+        usageRef.current
+      ) {
+        setMessages((previous) => [
+          ...previous,
+          {
+            role: 'assistant',
+            content: assistantRef.current,
+            type: toolCallsRef.current.length ? 'tool_call' : 'text',
+            reasoningContent: reasoningRef.current || undefined,
+            toolCalls: toolCallsRef.current.length ? toolCallsRef.current : undefined,
+            usage: usageRef.current,
+            latencyMs: latencyRef.current,
+          },
+        ]);
       }
       if (streamErrorRef.current) {
-        setMessages((previous) => [...previous, { role: 'assistant', content: streamErrorRef.current ?? '模型调用失败', type: 'text' }]);
+        setMessages((previous) => [
+          ...previous,
+          { role: 'assistant', content: streamErrorRef.current ?? '模型调用失败', type: 'text' },
+        ]);
       }
       controllerRef.current = null;
       setSending(false);
@@ -168,7 +183,8 @@ export default function ModelTest() {
         <div className="text-center">
           <h2 className="text-xl font-semibold">模型不存在</h2>
           <Button onClick={() => navigate('/models')} className="mt-4">
-            <ArrowLeft className="mr-2 h-4 w-4" />返回模型列表
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            返回模型列表
           </Button>
         </div>
       </div>
@@ -179,7 +195,8 @@ export default function ModelTest() {
     <div className="p-6 space-y-6">
       <div className="flex items-center gap-2">
         <Button variant="ghost" onClick={() => navigate('/models')}>
-          <ArrowLeft className="mr-2 h-4 w-4" />返回模型列表
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          返回模型列表
         </Button>
         <h1 className="text-3xl font-bold">模型测试 - {model.name}</h1>
       </div>
@@ -188,7 +205,8 @@ export default function ModelTest() {
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle>与模型对话</CardTitle>
           <Button variant="outline" size="sm" onClick={startNewConversation} disabled={sending}>
-            <Plus className="mr-2 h-4 w-4" />新对话
+            <Plus className="mr-2 h-4 w-4" />
+            新对话
           </Button>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -205,7 +223,8 @@ export default function ModelTest() {
                 <span className="text-muted-foreground">状态:</span> {model.status}
               </div>
               <div>
-                <span className="text-muted-foreground">上下文长度:</span> {model.context_length.toLocaleString()}
+                <span className="text-muted-foreground">上下文长度:</span>{' '}
+                {model.context_length.toLocaleString()}
               </div>
             </div>
           </div>
@@ -213,12 +232,13 @@ export default function ModelTest() {
           <div className="h-96 border rounded-lg overflow-hidden">
             <ScrollArea className="h-full p-4">
               {messages.length === 0 && !streaming ? (
-                <div className="text-center text-muted-foreground py-12">
-                  开始与模型对话吧
-                </div>
+                <div className="text-center text-muted-foreground py-12">开始与模型对话吧</div>
               ) : (
                 messages.map((message, index) => (
-                  <div key={index} className={`mb-4 ${message.role === 'user' ? 'text-right' : 'text-left'}`}>
+                  <div
+                    key={index}
+                    className={`mb-4 ${message.role === 'user' ? 'text-right' : 'text-left'}`}
+                  >
                     {message.role === 'user' ? (
                       <div className="inline-block max-w-[80%] p-3 rounded-lg bg-primary text-primary-foreground">
                         {message.content}
@@ -236,8 +256,13 @@ export default function ModelTest() {
                         )}
                         {message.reasoningContent && (
                           <details className="mt-2 text-sm text-muted-foreground">
-                            <summary className="flex cursor-pointer items-center gap-2"><Brain className="h-4 w-4" />思考过程</summary>
-                            <div className="mt-2 whitespace-pre-wrap">{message.reasoningContent}</div>
+                            <summary className="flex cursor-pointer items-center gap-2">
+                              <Brain className="h-4 w-4" />
+                              思考过程
+                            </summary>
+                            <div className="mt-2 whitespace-pre-wrap">
+                              {message.reasoningContent}
+                            </div>
                           </details>
                         )}
                         {message.type === 'tool_call' && message.toolCalls && (
@@ -272,7 +297,9 @@ export default function ModelTest() {
                         )}
                         {message.usage && (
                           <div className="mt-2 text-xs text-muted-foreground">
-                            Token：输入 {message.usage.prompt_tokens ?? 0} / 输出 {message.usage.completion_tokens ?? 0} / 总计 {message.usage.total_tokens ?? 0}
+                            Token：输入 {message.usage.prompt_tokens ?? 0} / 输出{' '}
+                            {message.usage.completion_tokens ?? 0} / 总计{' '}
+                            {message.usage.total_tokens ?? 0}
                             {message.latencyMs !== undefined && ` · 耗时 ${message.latencyMs} ms`}
                           </div>
                         )}
@@ -289,7 +316,10 @@ export default function ModelTest() {
                     )}
                     {currentReasoning && (
                       <details className="mb-2 text-sm text-muted-foreground" open>
-                        <summary className="flex cursor-pointer items-center gap-2"><Brain className="h-4 w-4" />思考过程</summary>
+                        <summary className="flex cursor-pointer items-center gap-2">
+                          <Brain className="h-4 w-4" />
+                          思考过程
+                        </summary>
                         <div className="mt-2 whitespace-pre-wrap">{currentReasoning}</div>
                       </details>
                     )}
@@ -334,7 +364,8 @@ export default function ModelTest() {
             </Button>
             {sending && (
               <Button variant="destructive" onClick={() => controllerRef.current?.abort()}>
-                <Square className="mr-2 h-4 w-4" />停止
+                <Square className="mr-2 h-4 w-4" />
+                停止
               </Button>
             )}
           </div>

@@ -59,7 +59,13 @@ export interface AgentChatEvent extends StreamEvent {
   message_id?: number;
   message?: string;
   delta?: string;
-  chunks?: Array<{ segment_id: number; document_name: string; position: number; score: number; content: string }>;
+  chunks?: Array<{
+    segment_id: number;
+    document_name: string;
+    position: number;
+    score: number;
+    content: string;
+  }>;
   id?: string;
   name?: string;
   arguments?: Record<string, unknown>;
@@ -77,7 +83,11 @@ export interface AgentChatEvent extends StreamEvent {
 }
 
 export const apiAgentService = {
-  async getAgents(params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<AgentRead>> {
+  async getAgents(params?: {
+    page?: number;
+    page_size?: number;
+    keyword?: string;
+  }): Promise<PageResult<AgentRead>> {
     return apiClient.get('/agents', { params });
   },
 
@@ -85,11 +95,26 @@ export const apiAgentService = {
     return apiClient.get(`/agents/${id}`);
   },
 
-  async createAgent(data: { name: string; type: string; description?: string; model_id?: number; config?: AgentConfig }): Promise<AgentRead> {
+  async createAgent(data: {
+    name: string;
+    type: string;
+    description?: string;
+    model_id?: number;
+    config?: AgentConfig;
+  }): Promise<AgentRead> {
     return apiClient.post('/agents', data);
   },
 
-  async updateAgent(id: number, data: Partial<{ name: string; description: string; type: string; model_id: number; config: AgentConfig }>): Promise<AgentRead> {
+  async updateAgent(
+    id: number,
+    data: Partial<{
+      name: string;
+      description: string;
+      type: string;
+      model_id: number;
+      config: AgentConfig;
+    }>,
+  ): Promise<AgentRead> {
     return apiClient.put(`/agents/${id}`, data);
   },
 
@@ -117,7 +142,16 @@ export const apiAgentService = {
     return apiClient.post(`/agents/${id}/rollback`, { version });
   },
 
-  async chat(id: number, body: { message: string; conversation_id: number | null; use_draft: boolean }, onEvent: (event: string, data: AgentChatEvent) => void, signal?: AbortSignal): Promise<void> {
-    return streamSSE<AgentChatEvent>(`/agents/${id}/chat`, body, { onData: data => onEvent('message', data), onEvent, signal });
+  async chat(
+    id: number,
+    body: { message: string; conversation_id: number | null; use_draft: boolean },
+    onEvent: (event: string, data: AgentChatEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return streamSSE<AgentChatEvent>(`/agents/${id}/chat`, body, {
+      onData: (data) => onEvent('message', data),
+      onEvent,
+      signal,
+    });
   },
 };

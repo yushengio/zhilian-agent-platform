@@ -95,7 +95,11 @@ export interface RetrievalTestResponse {
 }
 
 export const apiKnowledgeService = {
-  async getKnowledgeBases(params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<KnowledgeBaseRead>> {
+  async getKnowledgeBases(params?: {
+    page?: number;
+    page_size?: number;
+    keyword?: string;
+  }): Promise<PageResult<KnowledgeBaseRead>> {
     return apiClient.get('/knowledge-bases', { params });
   },
 
@@ -117,11 +121,17 @@ export const apiKnowledgeService = {
     return apiClient.post('/knowledge-bases', data);
   },
 
-  async updateKnowledgeBase(id: number, data: Partial<{ name: string; description: string; embedding_model: string }>): Promise<KnowledgeBaseRead> {
+  async updateKnowledgeBase(
+    id: number,
+    data: Partial<{ name: string; description: string; embedding_model: string }>,
+  ): Promise<KnowledgeBaseRead> {
     return apiClient.put(`/knowledge-bases/${id}`, data);
   },
 
-  async updateKnowledgeBaseConfig(id: number, config: KnowledgeBaseConfig): Promise<KnowledgeBaseRead> {
+  async updateKnowledgeBaseConfig(
+    id: number,
+    config: KnowledgeBaseConfig,
+  ): Promise<KnowledgeBaseRead> {
     return apiClient.put(`/knowledge-bases/${id}/config`, config);
   },
 
@@ -129,7 +139,10 @@ export const apiKnowledgeService = {
     return apiClient.delete(`/knowledge-bases/${id}`);
   },
 
-  async getDocuments(kbId: number, params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<DocumentRead>> {
+  async getDocuments(
+    kbId: number,
+    params?: { page?: number; page_size?: number; keyword?: string },
+  ): Promise<PageResult<DocumentRead>> {
     return apiClient.get(`/knowledge-bases/${kbId}/documents`, { params });
   },
 
@@ -147,19 +160,33 @@ export const apiKnowledgeService = {
     return apiClient.post(`/knowledge-bases/${kbId}/documents/${docId}/retry`);
   },
 
-  async getSegments(kbId: number, params?: { page?: number; page_size?: number; document_id?: number }): Promise<PageResult<SegmentRead>> {
+  async getSegments(
+    kbId: number,
+    params?: { page?: number; page_size?: number; document_id?: number },
+  ): Promise<PageResult<SegmentRead>> {
     return apiClient.get(`/knowledge-bases/${kbId}/segments`, { params });
   },
 
-  async getDocumentSegments(kbId: number, docId: number, params?: { page?: number; page_size?: number }): Promise<PageResult<SegmentRead>> {
+  async getDocumentSegments(
+    kbId: number,
+    docId: number,
+    params?: { page?: number; page_size?: number },
+  ): Promise<PageResult<SegmentRead>> {
     return apiClient.get(`/knowledge-bases/${kbId}/documents/${docId}/segments`, { params });
   },
 
-  async updateSegment(kbId: number, segId: number, data: Partial<{ content: string }>): Promise<SegmentRead> {
+  async updateSegment(
+    kbId: number,
+    segId: number,
+    data: Partial<{ content: string }>,
+  ): Promise<SegmentRead> {
     return apiClient.put(`/knowledge-bases/${kbId}/segments/${segId}`, data);
   },
 
-  async testRetrieval(kbId: number, params: { query: string; strategy?: string; top_k?: number; similarity_threshold?: number }): Promise<RetrievalTestResponse> {
+  async testRetrieval(
+    kbId: number,
+    params: { query: string; strategy?: string; top_k?: number; similarity_threshold?: number },
+  ): Promise<RetrievalTestResponse> {
     return apiClient.post(`/knowledge-bases/${kbId}/retrieval-test`, params);
   },
 

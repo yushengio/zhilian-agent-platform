@@ -15,8 +15,9 @@ import { User, Mail, Phone, MapPin, Calendar, Upload, Save } from 'lucide-react'
 export default function Profile() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [oldPassword,setOldPassword]=useState('');const [newPassword,setNewPassword]=useState('')
-  
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
   const [profile, setProfile] = useState({
     name: '管理员',
     email: 'admin@example.com',
@@ -30,13 +31,20 @@ export default function Profile() {
     lastLogin: '2024-02-08 10:30:00',
   });
 
-  useEffect(()=>{void apiSystemService.getCurrentUser().then(user=>setProfile(current=>({...current,name:user.username,email:user.email}))).catch(()=>undefined)},[])
+  useEffect(() => {
+    void apiSystemService
+      .getCurrentUser()
+      .then((user) =>
+        setProfile((current) => ({ ...current, name: user.username, email: user.email })),
+      )
+      .catch(() => undefined);
+  }, []);
 
   const handleSave = async () => {
     setSaving(true);
     try {
-      await apiSystemService.updateMyProfile({email:profile.email});
-      
+      await apiSystemService.updateMyProfile({ email: profile.email });
+
       setEditing(false);
       alert('保存成功');
     } catch {
@@ -64,7 +72,27 @@ export default function Profile() {
     input.click();
   };
 
-  const changePassword=async()=>{const validation=passwordSchema.safeParse({old_password:oldPassword,new_password:newPassword});if(!validation.success){alert(validation.error.issues[0]?.message||'请检查密码');return}try{await apiSystemService.updateMyPassword({old_password:oldPassword,new_password:newPassword});alert('密码已修改，请重新登录');localStorage.removeItem('access_token');window.location.href='/login'}catch(error){alert(error instanceof Error?error.message:'修改密码失败')}}
+  const changePassword = async () => {
+    const validation = passwordSchema.safeParse({
+      old_password: oldPassword,
+      new_password: newPassword,
+    });
+    if (!validation.success) {
+      alert(validation.error.issues[0]?.message || '请检查密码');
+      return;
+    }
+    try {
+      await apiSystemService.updateMyPassword({
+        old_password: oldPassword,
+        new_password: newPassword,
+      });
+      alert('密码已修改，请重新登录');
+      localStorage.removeItem('access_token');
+      window.location.href = '/login';
+    } catch (error) {
+      alert(error instanceof Error ? error.message : '修改密码失败');
+    }
+  };
 
   return (
     <div className="p-6 space-y-6 max-w-4xl">
@@ -74,7 +102,29 @@ export default function Profile() {
       </div>
 
       <div className="grid gap-6">
-        <Card><CardHeader><CardTitle>修改密码</CardTitle><CardDescription>新密码至少 8 位，且同时包含字母和数字。</CardDescription></CardHeader><CardContent className="grid gap-3 md:grid-cols-3"><Input type="password" placeholder="当前密码" value={oldPassword} onChange={e=>setOldPassword(e.target.value)}/><Input type="password" placeholder="新密码" value={newPassword} onChange={e=>setNewPassword(e.target.value)}/><Button onClick={()=>void changePassword()} disabled={!oldPassword||!newPassword}>修改密码</Button></CardContent></Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>修改密码</CardTitle>
+            <CardDescription>新密码至少 8 位，且同时包含字母和数字。</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-3">
+            <Input
+              type="password"
+              placeholder="当前密码"
+              value={oldPassword}
+              onChange={(e) => setOldPassword(e.target.value)}
+            />
+            <Input
+              type="password"
+              placeholder="新密码"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+            />
+            <Button onClick={() => void changePassword()} disabled={!oldPassword || !newPassword}>
+              修改密码
+            </Button>
+          </CardContent>
+        </Card>
         {/* Profile Header */}
         <Card>
           <CardContent className="pt-6">

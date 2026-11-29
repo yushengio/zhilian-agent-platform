@@ -40,7 +40,11 @@ export interface PageResult<T> {
 }
 
 export const apiPromptService = {
-  async getPrompts(params?: { page?: number; page_size?: number; keyword?: string }): Promise<PageResult<PromptRead>> {
+  async getPrompts(params?: {
+    page?: number;
+    page_size?: number;
+    keyword?: string;
+  }): Promise<PageResult<PromptRead>> {
     return apiClient.get('/prompts', { params });
   },
 
@@ -48,11 +52,28 @@ export const apiPromptService = {
     return apiClient.get(`/prompts/${id}`);
   },
 
-  async createPrompt(data: { name: string; description?: string; category?: string; tags?: string[]; content: string; variables?: PromptVariableSchema[] }): Promise<PromptRead> {
+  async createPrompt(data: {
+    name: string;
+    description?: string;
+    category?: string;
+    tags?: string[];
+    content: string;
+    variables?: PromptVariableSchema[];
+  }): Promise<PromptRead> {
     return apiClient.post('/prompts', data);
   },
 
-  async updatePrompt(id: number, data: Partial<{ name: string; description: string; category: string; tags: string[]; content: string; variables: PromptVariableSchema[] }>): Promise<PromptRead> {
+  async updatePrompt(
+    id: number,
+    data: Partial<{
+      name: string;
+      description: string;
+      category: string;
+      tags: string[];
+      content: string;
+      variables: PromptVariableSchema[];
+    }>,
+  ): Promise<PromptRead> {
     return apiClient.put(`/prompts/${id}`, data);
   },
 

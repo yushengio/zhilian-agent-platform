@@ -6,7 +6,13 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Loader2 } from 'lucide-react';
 import { apiKnowledgeService } from '@/services/api/knowledge';
 import type { SegmentRead, DocumentRead } from '@/services/api/knowledge';
@@ -31,21 +37,32 @@ export default function KnowledgeSegments() {
   const [docFilter, setDocFilter] = useState<string>(searchParams.get('document_id') || 'all');
 
   useEffect(() => {
-    apiKnowledgeService.getDocuments(kbId, { page_size: 100 }).then(res => setDocuments(res.items)).catch(console.error);
+    apiKnowledgeService
+      .getDocuments(kbId, { page_size: 100 })
+      .then((res) => setDocuments(res.items))
+      .catch(console.error);
   }, [kbId]);
 
   const loadSegments = useCallback(async () => {
     try {
       setLoading(true);
-      const params: { page: number; page_size: number; document_id?: number } = { page, page_size: PAGE_SIZE };
+      const params: { page: number; page_size: number; document_id?: number } = {
+        page,
+        page_size: PAGE_SIZE,
+      };
       if (docFilter !== 'all') params.document_id = Number(docFilter);
       const res = await apiKnowledgeService.getSegments(kbId, params);
       setSegments(res.items);
       setTotal(res.total);
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
   }, [docFilter, kbId, page]);
-  useEffect(() => { void loadSegments(); }, [loadSegments]);
+  useEffect(() => {
+    void loadSegments();
+  }, [loadSegments]);
 
   const handleDocFilterChange = (val: string) => {
     setDocFilter(val);
@@ -64,7 +81,9 @@ export default function KnowledgeSegments() {
       await apiKnowledgeService.updateSegment(kbId, seg.id, { content: editContent });
       setEditingId(null);
       loadSegments();
-    } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   return (
@@ -78,23 +97,29 @@ export default function KnowledgeSegments() {
         <div className="flex gap-4">
           <Input placeholder="搜索分段内容..." className="flex-1" />
           <Select value={docFilter} onValueChange={handleDocFilterChange}>
-            <SelectTrigger className="w-[220px]"><SelectValue placeholder="按文档过滤" /></SelectTrigger>
+            <SelectTrigger className="w-[220px]">
+              <SelectValue placeholder="按文档过滤" />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">全部文档</SelectItem>
-              {documents.map(doc => (
-                <SelectItem key={doc.id} value={String(doc.id)}>{doc.file_name}</SelectItem>
+              {documents.map((doc) => (
+                <SelectItem key={doc.id} value={String(doc.id)}>
+                  {doc.file_name}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-12"><Loader2 className="h-6 w-6 animate-spin" /></div>
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
         ) : segments.length === 0 ? (
           <p className="text-center text-muted-foreground py-12">暂无分段数据</p>
         ) : (
           <div className="space-y-4">
-            {segments.map(seg => (
+            {segments.map((seg) => (
               <Card key={seg.id}>
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between">
@@ -108,18 +133,37 @@ export default function KnowledgeSegments() {
                     <div className="flex gap-2">
                       {editingId === seg.id ? (
                         <>
-                          <PermissionButton code="knowledge:update" size="sm" onClick={() => handleSave(seg)}>保存</PermissionButton>
-                          <Button variant="outline" size="sm" onClick={() => setEditingId(null)}>取消</Button>
+                          <PermissionButton
+                            code="knowledge:update"
+                            size="sm"
+                            onClick={() => handleSave(seg)}
+                          >
+                            保存
+                          </PermissionButton>
+                          <Button variant="outline" size="sm" onClick={() => setEditingId(null)}>
+                            取消
+                          </Button>
                         </>
                       ) : (
-                        <PermissionButton code="knowledge:update" variant="ghost" size="sm" onClick={() => handleEdit(seg)}>编辑</PermissionButton>
+                        <PermissionButton
+                          code="knowledge:update"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleEdit(seg)}
+                        >
+                          编辑
+                        </PermissionButton>
                       )}
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent>
                   {editingId === seg.id ? (
-                    <Textarea value={editContent} onChange={e => setEditContent(e.target.value)} className="min-h-[100px] font-mono text-sm" />
+                    <Textarea
+                      value={editContent}
+                      onChange={(e) => setEditContent(e.target.value)}
+                      className="min-h-[100px] font-mono text-sm"
+                    />
                   ) : (
                     <p className="text-sm leading-relaxed">{seg.content}</p>
                   )}
