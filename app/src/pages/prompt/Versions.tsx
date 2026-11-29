@@ -1,7 +1,5 @@
 import PermissionButton from '@/components/PermissionButton';
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, RotateCcw } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -12,11 +10,17 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { apiPromptService } from '@/services/api/prompt';
+import { useLoadError } from '@/hooks/loadError';
+import { useConfirm } from '@/hooks/useConfirm';
 import type { PromptVersionRead } from '@/services/api/prompt';
+import { apiPromptService } from '@/services/api/prompt';
+import { ArrowLeft, RotateCcw } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 
 export default function PromptVersions() {
+  const reportLoadError = useLoadError();
+  const { confirm } = useConfirm();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [versions, setVersions] = useState<PromptVersionRead[]>([]);
@@ -30,24 +34,24 @@ export default function PromptVersions() {
       setLoading(true);
       const data = await apiPromptService.getPromptVersions(Number(id));
       setVersions(data);
-    } catch (error) {
-      console.error('加载版本失败:', error);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, reportLoadError]);
   useEffect(() => {
     void loadVersions();
   }, [loadVersions]);
 
   const handleRollback = async (version: string, versionId: number) => {
-    if (!confirm(`确认回滚到版本 ${version}？`)) return;
+    if (!(await confirm(`确认回滚到版本 ${version}？`))) return;
     try {
       setRolling(versionId);
       await apiPromptService.rollbackPrompt(Number(id), version);
       await loadVersions();
-    } catch (error) {
-      console.error('回滚失败:', error);
+    } catch {
+      void 0;
     } finally {
       setRolling(null);
     }

@@ -156,7 +156,10 @@ export default function Login() {
                     autoComplete="off"
                   />
                   <div
-                    className="w-28 h-10 bg-gradient-to-r from-blue-100 to-purple-100 rounded-md flex items-center justify-center cursor-pointer select-none border-2 border-gray-200 hover:border-gray-300 transition-colors overflow-hidden"
+                    className={[
+                      'w-28 h-10 bg-gradient-to-r from-blue-100 to-purple-100 rounded-md flex items-center',
+                      'justify-center cursor-pointer select-none border-2 border-gray-200 hover:border-gray-300 transition-colors overflow-hidden',
+                    ].join(' ')}
                     onClick={loadCaptcha}
                     title="点击刷新验证码"
                   >

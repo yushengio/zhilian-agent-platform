@@ -202,6 +202,9 @@ class ToolService:
         return (await self._to_read_many([tool]))[0]
 
     async def delete_tool(self, tool_id: int) -> None:
+        from src.modules.agent.references import reject_referenced_resource
+
+        await reject_referenced_resource(self.repo.db, "tool", tool_id)
         tool = await self.repo.get_by_id(tool_id)
         if not tool:
             raise BizException(code=44002, message="工具不存在")

@@ -7,7 +7,6 @@ import AuthGuard from './components/AuthGuard';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Login = lazy(() => import('./pages/Login'));
 const Profile = lazy(() => import('./pages/Profile'));
-const Settings = lazy(() => import('./pages/Settings'));
 const AgentList = lazy(() => import('./pages/agent/List'));
 const AgentCreate = lazy(() => import('./pages/agent/Create'));
 const AgentDetail = lazy(() => import('./pages/agent/Detail'));
@@ -46,7 +45,6 @@ const SystemSettings = lazy(() => import('./pages/system/Settings'));
 const pageTitles: Record<string, string> = {
   '/': '工作台',
   '/profile': '个人中心',
-  '/settings': '个人设置',
   '/agents': 'Agent 管理',
   '/models': '模型管理',
   '/prompts': 'Prompt 管理',
@@ -112,7 +110,6 @@ function App() {
           >
             <Route index element={<Dashboard />} />
             <Route path="profile" element={<Profile />} />
-            <Route path="settings" element={<Settings />} />
             <Route
               path="agents"
               element={

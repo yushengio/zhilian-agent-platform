@@ -1,15 +1,17 @@
 import PermissionButton from '@/components/PermissionButton';
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Edit, Play, Pause, MessageSquare } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { apiAgentService } from '@/services/api/agent';
+import { useLoadError } from '@/hooks/loadError';
 import type { AgentRead, AgentVersionRead } from '@/services/api/agent';
+import { apiAgentService } from '@/services/api/agent';
+import { ArrowLeft, Edit, MessageSquare, Pause, Play } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 
 export default function AgentDetail() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [agent, setAgent] = useState<AgentRead | null>(null);
@@ -24,12 +26,12 @@ export default function AgentDetail() {
       setAgent(agentData);
       const versionData = await apiAgentService.getAgentVersions(Number(id));
       setVersions(versionData);
-    } catch (error) {
-      console.error('加载Agent失败:', error);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, reportLoadError]);
   useEffect(() => {
     void loadAgent();
   }, [loadAgent]);
@@ -43,8 +45,8 @@ export default function AgentDetail() {
         await apiAgentService.startAgent(agent.id);
       }
       loadAgent();
-    } catch (error) {
-      console.error('操作失败:', error);
+    } catch {
+      void 0;
     }
   };
 
@@ -146,7 +148,10 @@ export default function AgentDetail() {
           <p className="font-mono text-xs">
             POST {window.location.origin}/api/v1/open/agents/{id}/chat
           </p>
-          <pre className="overflow-auto rounded bg-muted p-3 text-xs">{`curl -N ${window.location.origin}/api/v1/open/agents/${id}/chat -H "Authorization: Bearer cg_live_..." -H "Content-Type: application/json" -d '{"message":"你好","stream":true}'`}</pre>
+          <pre className="overflow-auto rounded bg-muted p-3 text-xs">
+            {`curl -N ${window.location.origin}/api/v1/open/agents/${id}/chat` +
+              ` -H "Authorization: Bearer cg_live_..." -H "Content-Type: application/json" -d '{"message":"你好","stream":true}'`}
+          </pre>
         </CardContent>
       </Card>
 

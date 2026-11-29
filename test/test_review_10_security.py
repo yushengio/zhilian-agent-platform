@@ -338,3 +338,60 @@ async def test_e5_expired_slot_and_stream_exception_release():
     with pytest.raises(RuntimeError):
         await anext(wrapper)
     assert await redis.zcard("chat:active:90") == 0
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_e1_model_client_never_follows_redirect(monkeypatch):
+    import httpx2
+
+    from src.infra import llm_client
+    from test.test_llm_clients import make_target
+
+    captured = []
+
+    def handler(request):
+        captured.append(str(request.url))
+        return httpx2.Response(
+            307,
+            headers={"location": "http://169.254.169.254/latest/meta-data"},
+            json={"error": {"message": "redirect"}},
+        )
+
+    original = llm_client.AsyncOpenAI
+
+    def factory(**kwargs):
+        existing = kwargs.pop("http_client", None)
+        return original(
+            **kwargs,
+            http_client=httpx2.AsyncClient(
+                transport=httpx2.MockTransport(handler),
+                follow_redirects=existing.follow_redirects if existing else True,
+            ),
+        )
+
+    monkeypatch.setattr(llm_client, "AsyncOpenAI", factory)
+    with pytest.raises(BizException):
+        await llm_client.chat(make_target(), [{"role": "user", "content": "x"}])
+    assert len(captured) == 1 and "169.254" not in captured[0]
+
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_e5_anyio_disconnect_releases_before_scope_exit():
+    import anyio
+
+    from src.infra.chat_limits import acquire_chat_slot
+    from src.infra.redis_cache import _redis_client as redis
+
+    async with AsyncSessionLocal() as db:
+        lease = await acquire_chat_slot(91, db, redis)
+
+    async def stream():
+        yield "first"
+        await anyio.sleep(10)
+
+    with anyio.CancelScope() as scope:
+        wrapper = lease.wrap(stream())
+        await anext(wrapper)
+        scope.cancel()
+        await wrapper.aclose()
+    assert await redis.zcard("chat:active:91") == 0

@@ -157,10 +157,19 @@ class AgentService:
         agent = await self.repo.update(agent)
         return await self._to_read(agent)
 
-    async def delete_agent(self, agent_id: int) -> None:
+    async def delete_agent(self, agent_id: int, force: bool = False) -> None:
         agent = await self.repo.get_by_id(agent_id)
         if not agent:
             raise BizException(code=45001, message="Agent 不存在")
+        from sqlalchemy import select
+
+        from src.modules.alert.model import AlertRule
+
+        rules = (await self.repo.db.scalars(select(AlertRule).where(AlertRule.scope_agent_id == agent_id))).all()
+        if rules and not force:
+            raise BizException(code=409, message="该Agent有关联告警规则：" + "、".join(rule.name for rule in rules[:5]) + "；确认后可强制一并删除")
+        for rule in rules:
+            await self.repo.db.delete(rule)
         await self.repo.delete(agent)
 
     # ===== 生命周期管理 =====

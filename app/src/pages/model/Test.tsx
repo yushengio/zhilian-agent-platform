@@ -1,3 +1,4 @@
+import { useLoadError } from '@/hooks/loadError';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Send, ArrowLeft, Loader2, Brain, Wrench, Plus, Square } from 'lucide-react';
@@ -27,6 +28,7 @@ type ChatMessage = {
 };
 
 export default function ModelTest() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [model, setModel] = useState<ModelRead | null>(null);
@@ -53,12 +55,12 @@ export default function ModelTest() {
       setLoading(true);
       const data = await apiModelService.getModel(Number(id));
       setModel(data);
-    } catch (error) {
-      console.error('加载模型失败:', error);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, reportLoadError]);
   useEffect(() => {
     void loadModel();
   }, [loadModel]);

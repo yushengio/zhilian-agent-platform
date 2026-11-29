@@ -1,3 +1,4 @@
+import { useLoadError } from '@/hooks/loadError';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,6 +15,7 @@ import TrendChart from '@/components/charts/TrendChart';
 import StatCard from '@/components/charts/StatCard';
 
 export default function AnalyticsEvaluation() {
+  const reportLoadError = useLoadError();
   const [stats, setStats] = useState<EvaluationStats | null>(null);
   const [period, setPeriod] = useState('30d');
   const [loading, setLoading] = useState(true);
@@ -22,12 +24,12 @@ export default function AnalyticsEvaluation() {
     analyticsService
       .getEvaluationStats({ period })
       .then((data) => active && setStats(data))
-      .catch((error) => console.error('效果评估加载失败:', error))
+      .catch(() => reportLoadError())
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [period]);
+  }, [period, reportLoadError]);
   return (
     <div className="space-y-6 p-6">
       <div className="flex items-center justify-between">

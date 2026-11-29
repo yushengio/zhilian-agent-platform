@@ -1,3 +1,4 @@
+import { useLoadError } from '@/hooks/loadError';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +19,7 @@ import PieChart from '@/components/charts/PieChart';
 import StatCard from '@/components/charts/StatCard';
 
 export default function AnalyticsCosts() {
+  const reportLoadError = useLoadError();
   const [stats, setStats] = useState<CostStats | null>(null);
   const [period, setPeriod] = useState('30d');
   const [agent, setAgent] = useState('');
@@ -33,12 +35,12 @@ export default function AnalyticsCosts() {
     analyticsService
       .getCostStats(filters)
       .then((data) => active && setStats(data))
-      .catch((error) => console.error('费用统计加载失败:', error))
+      .catch(() => reportLoadError())
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [period, agent, model]);
+  }, [period, agent, model, reportLoadError]);
   const exportCsv = async () => {
     try {
       const file = await analyticsService.exportReport('cost', 'csv', { period });
@@ -48,8 +50,8 @@ export default function AnalyticsCosts() {
       link.download = file.filename;
       link.click();
       URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error('费用导出失败:', error);
+    } catch {
+      void 0;
     }
   };
   return (

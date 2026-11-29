@@ -1,17 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import ListState from '@/components/ListState';
+import Pagination from '@/components/Pagination';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,16 +10,32 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { Plus, Search, Play, Pause, Settings, Trash2, Bot, Activity } from 'lucide-react';
-import { apiAgentService } from '@/services/api/agent';
-import type { AgentRead } from '@/services/api/agent';
-import Pagination from '@/components/Pagination';
-import ListState from '@/components/ListState';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useLoadError } from '@/hooks/loadError';
 import { usePermission } from '@/hooks/usePermission';
+import type { AgentRead } from '@/services/api/agent';
+import { apiAgentService } from '@/services/api/agent';
+import { Activity, Bot, Pause, Play, Plus, Search, Settings, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 const PAGE_SIZE = 5;
 
 export default function AgentList() {
+  const reportLoadError = useLoadError();
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const canCreate = usePermission('agent:create');
   const canUpdate = usePermission('agent:update');
   const canDelete = usePermission('agent:delete');
@@ -61,13 +65,13 @@ export default function AgentList() {
       setLoadError(false);
       setAgents(res.items);
       setTotal(res.total);
-    } catch (error) {
+    } catch {
       setLoadError(true);
-      console.error('Failed to load agents:', error);
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [page, searchQuery]);
+  }, [page, reportLoadError, searchQuery]);
   useEffect(() => {
     void loadAgents();
   }, [loadAgents]);
@@ -80,21 +84,23 @@ export default function AgentList() {
         await apiAgentService.startAgent(agent.id);
       }
       loadAgents();
-    } catch (error) {
-      console.error('Failed to toggle agent status:', error);
+    } catch {
+      void 0;
     }
   };
 
   const handleDelete = async () => {
-    if (!agentToDelete) return;
+    if (!agentToDelete || deleting) return;
+    setDeleting(true);
     try {
-      await apiAgentService.deleteAgent(agentToDelete);
+      await apiAgentService.deleteAgent(agentToDelete, deleteError.includes('关联告警规则'));
+      setDeleteDialogOpen(false);
+      setDeleteError('');
       loadAgents();
     } catch (error) {
-      console.error('Failed to delete agent:', error);
+      setDeleteError(error instanceof Error ? error.message : '删除失败');
     } finally {
-      setDeleteDialogOpen(false);
-      setAgentToDelete(null);
+      setDeleting(false);
     }
   };
 
@@ -262,6 +268,7 @@ export default function AgentList() {
                             variant="ghost"
                             size="icon"
                             onClick={() => {
+                              setDeleteError('');
                               setAgentToDelete(agent.id);
                               setDeleteDialogOpen(true);
                             }}
@@ -280,19 +287,30 @@ export default function AgentList() {
         </CardContent>
       </Card>
 
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialog
+        open={deleteDialogOpen}
+        onOpenChange={(open) => {
+          if (!deleting) setDeleteDialogOpen(open);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
-            <AlertDialogDescription>确定要删除这个Agent吗？此操作无法撤销。</AlertDialogDescription>
+            <AlertDialogDescription>
+              {deleteError || <>确定要删除这个Agent吗？此操作无法撤销。</>}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleting}>取消</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              disabled={deleting}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
               className="bg-red-600 text-white hover:bg-red-700"
             >
-              删除
+              {deleteError.includes('关联告警规则') ? '确认一并删除' : '删除'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

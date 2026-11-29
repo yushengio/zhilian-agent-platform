@@ -42,7 +42,12 @@ export async function streamSSE<T extends StreamEvent>(
   }
 
   if (!response.ok) {
-    throw new Error(`请求失败（HTTP ${response.status}）`);
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(
+      payload.message ||
+        (typeof payload.detail === 'string' ? payload.detail : null) ||
+        `请求失败（HTTP ${response.status}）`,
+    );
   }
 
   if (!response.headers.get('content-type')?.includes('text/event-stream')) {
@@ -55,6 +60,7 @@ export async function streamSSE<T extends StreamEvent>(
   const decoder = new TextDecoder();
   let buffer = '';
   let finished = false;
+  let warned = false;
 
   const dispatch = (event: string): boolean => {
     const lines = event.split('\n');
@@ -69,28 +75,45 @@ export async function streamSSE<T extends StreamEvent>(
       .join('\n');
     if (!data) return false;
     if (data.trim() === '[DONE]') return true;
-    const parsed = JSON.parse(data) as T;
+    let parsed: T;
+    try {
+      parsed = JSON.parse(data) as T;
+    } catch {
+      if (!warned) {
+        console.warn('忽略格式错误的流式事件');
+        warned = true;
+      }
+      return false;
+    }
     if (parsed.error) options.onError?.(new Error(parsed.error.message ?? '模型调用失败'));
     else if (options.onEvent) options.onEvent(eventName, parsed);
     else options.onData(parsed);
     return false;
   };
 
-  while (!finished) {
-    const { done, value } = await reader.read();
-    buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, '\n');
-    const events = buffer.split('\n\n');
-    buffer = events.pop() ?? '';
-    for (const event of events) {
-      if (dispatch(event)) {
-        finished = true;
+  try {
+    while (!finished) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, '\n');
+      const events = buffer.split('\n\n');
+      buffer = events.pop() ?? '';
+      for (const event of events) {
+        if (dispatch(event)) {
+          finished = true;
+          break;
+        }
+      }
+      if (done) {
+        if (buffer && dispatch(buffer)) finished = true;
         break;
       }
     }
-    if (done) {
-      if (buffer && dispatch(buffer)) finished = true;
-      break;
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      /* 连接已关闭时取消可能失败，仍需释放锁。 */
     }
+    reader.releaseLock();
   }
-  await reader.cancel();
 }

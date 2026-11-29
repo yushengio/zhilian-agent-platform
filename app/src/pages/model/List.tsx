@@ -1,3 +1,4 @@
+import { useLoadError } from '@/hooks/loadError';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Plus, Settings, Trash2, MessageSquare } from 'lucide-react';
@@ -32,6 +33,8 @@ import { usePermission } from '@/hooks/usePermission';
 const PAGE_SIZE = 5;
 
 export default function ModelList() {
+  const reportLoadError = useLoadError();
+  const [deleteError, setDeleteError] = useState('');
   const canCreate = usePermission('model:create');
   const canUpdate = usePermission('model:update');
   const canDelete = usePermission('model:delete');
@@ -59,13 +62,13 @@ export default function ModelList() {
       setLoadError(false);
       setModels(res.items);
       setTotal(res.total);
-    } catch (error) {
+    } catch {
       setLoadError(true);
-      console.error('加载模型列表失败:', error);
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, reportLoadError, search]);
   useEffect(() => {
     void loadModels();
   }, [loadModels]);
@@ -74,12 +77,11 @@ export default function ModelList() {
     if (!modelToDelete) return;
     try {
       await apiModelService.deleteModel(modelToDelete);
+      setDeleteDialogOpen(false);
+      setDeleteError('');
       loadModels();
     } catch (error) {
-      console.error('删除失败:', error);
-    } finally {
-      setDeleteDialogOpen(false);
-      setModelToDelete(null);
+      setDeleteError(error instanceof Error ? error.message : '删除失败');
     }
   };
 
@@ -267,12 +269,17 @@ export default function ModelList() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
-            <AlertDialogDescription>确定要删除这个模型吗？此操作无法撤销。</AlertDialogDescription>
+            <AlertDialogDescription>
+              {deleteError || <>确定要删除这个模型吗？此操作无法撤销。</>}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
               className="bg-red-600 text-white hover:bg-red-700"
             >
               删除

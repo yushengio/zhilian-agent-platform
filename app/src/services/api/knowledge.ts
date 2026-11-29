@@ -132,7 +132,7 @@ export const apiKnowledgeService = {
     id: number,
     config: KnowledgeBaseConfig,
   ): Promise<KnowledgeBaseRead> {
-    return apiClient.put(`/knowledge-bases/${id}/config`, config);
+    return apiClient.put(`/knowledge-bases/${id}/config`, config, { successMessage: false });
   },
 
   async deleteKnowledgeBase(id: number): Promise<void> {

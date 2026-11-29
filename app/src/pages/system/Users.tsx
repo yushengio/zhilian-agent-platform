@@ -1,19 +1,5 @@
+import Pagination from '@/components/Pagination';
 import PermissionButton from '@/components/PermissionButton';
-import { useState, useEffect, useCallback } from 'react';
-import { Search, Plus, Trash2, ShieldCheck, KeyRound, UserRoundPen } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,10 +10,26 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import Pagination from '@/components/Pagination';
-import { apiSystemService } from '@/services/api/system';
-import type { BackendUser, BackendRole } from '@/services/api/system';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useLoadError } from '@/hooks/loadError';
+import { useConfirm } from '@/hooks/useConfirm';
 import { userSchema } from '@/lib/schemas';
+import type { BackendRole, BackendUser } from '@/services/api/system';
+import { apiSystemService } from '@/services/api/system';
+import { KeyRound, Plus, Search, ShieldCheck, Trash2, UserRoundPen } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 
 const PAGE_SIZE = 5;
 
@@ -190,6 +192,8 @@ function AssignRolesDialog({
 
 // ---- 主页面 ----
 export default function SystemUsers() {
+  const reportLoadError = useLoadError();
+  const { confirm, ask } = useConfirm();
   const [users, setUsers] = useState<UserRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -212,12 +216,12 @@ export default function SystemUsers() {
       });
       setUsers(res.items.map(toRow));
       setTotal(res.total);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, reportLoadError, search]);
 
   useEffect(() => {
     load();
@@ -234,8 +238,8 @@ export default function SystemUsers() {
     try {
       await apiSystemService.deleteUser(Number(deleteTarget.id));
       load();
-    } catch (err) {
-      console.error(err);
+    } catch {
+      void 0;
     } finally {
       setDeleteOpen(false);
       setDeleteTarget(null);
@@ -252,27 +256,27 @@ export default function SystemUsers() {
           item.id === user.id ? { ...item, isActive: updated.is_active } : item,
         ),
       );
-    } catch (error) {
-      alert(error instanceof Error ? error.message : '更新用户状态失败');
+    } catch {
+      void 0;
     }
   };
   const editEmail = async (user: UserRow) => {
-    const email = window.prompt('修改邮箱', user.email);
+    const email = await ask('修改邮箱', user.email);
     if (!email || email === user.email) return;
     try {
       await apiSystemService.updateUser(user.id as number, { email });
       await load();
-    } catch (error) {
-      alert(error instanceof Error ? error.message : '更新邮箱失败');
+    } catch {
+      void 0;
     }
   };
   const resetPassword = async (user: UserRow) => {
-    if (!window.confirm(`为 ${user.username} 生成一次性临时密码？`)) return;
+    if (!(await confirm(`为 ${user.username} 生成一次性临时密码？`))) return;
     try {
       const result = await apiSystemService.resetUserPassword(user.id as number);
-      window.alert(`临时密码（仅显示一次）：${result.temporary_password}`);
-    } catch (error) {
-      alert(error instanceof Error ? error.message : '重置密码失败');
+      await confirm(`临时密码（仅显示一次）：${result.temporary_password}`);
+    } catch {
+      void 0;
     }
   };
 

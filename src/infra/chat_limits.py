@@ -2,6 +2,7 @@ import asyncio
 import secrets
 import time
 
+import anyio
 from fastapi import Depends, HTTPException
 
 from src.core.deps import get_current_user
@@ -40,12 +41,14 @@ class ChatLease:
             async for event in stream:
                 yield event
         finally:
-            task.cancel()
-            await asyncio.gather(task, return_exceptions=True)
-            try:
-                await stream.aclose()
-            finally:
-                await asyncio.shield(self.release())
+            # Starlette断开连接采用AnyIO取消域，清理过程整体屏蔽重复取消。
+            with anyio.CancelScope(shield=True):
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                try:
+                    await stream.aclose()
+                finally:
+                    await self.release()
 
 
 async def acquire_chat_slot(user_id, db, redis):
@@ -68,4 +71,5 @@ async def chat_quota(user=Depends(get_current_user), db=Depends(get_db), redis=D
         yield lease
     finally:
         # 准备阶段失败或响应未开始时也能释放；ZREM 可重复调用。
-        await asyncio.shield(lease.release())
+        with anyio.CancelScope(shield=True):
+            await lease.release()

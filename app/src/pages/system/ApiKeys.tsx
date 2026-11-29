@@ -1,143 +1,155 @@
+import ListState from '@/components/ListState';
+import Pagination from '@/components/Pagination';
 import PermissionButton from '@/components/PermissionButton';
-import { useEffect, useState } from 'react';
-import { Copy, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { Input } from '@/components/ui/input';
+import { Table, TableBody, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { apiKeySchema } from '@/lib/schemas';
+import { apiAgentService, type AgentRead } from '@/services/api/agent';
 import { apiSystemService } from '@/services/api/system';
 import type { ApiKey, CreatedApiKey } from '@/services/types/system';
-import { apiKeySchema } from '@/lib/schemas';
+import { useCallback, useEffect, useState } from 'react';
+import ApiKeyRow from './ApiKeyRow';
 
-export default function SystemApiKeys() {
+export default function ApiKeys() {
   const [items, setItems] = useState<ApiKey[]>([]);
+  const [agentFailed, setAgentFailed] = useState(false);
+  const [agents, setAgents] = useState<AgentRead[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [name, setName] = useState('');
-  const [agentIds, setAgentIds] = useState('');
+  const [ids, setIds] = useState<string[]>([]);
   const [rate, setRate] = useState(60);
   const [expires, setExpires] = useState('');
   const [created, setCreated] = useState<CreatedApiKey | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [validationError, setValidationError] = useState('');
-  const load = async () => {
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    setLoading(true);
+    setFailed(false);
     try {
-      const result = await apiSystemService.getApiKeys({ page: 1, page_size: 100 });
+      const result = await apiSystemService.getApiKeys({ page, page_size: 20 });
       setItems(result.items);
-    } catch (e) {
-      console.error('加载 API Key 失败', e);
+      setTotal(result.total);
+    } catch {
+      setFailed(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, [page]);
   useEffect(() => {
     void load();
+  }, [load]);
+  const loadAgents = useCallback(async () => {
+    setAgentFailed(false);
+    try {
+      const all: AgentRead[] = [];
+      let p = 1;
+      while (true) {
+        const result = await apiAgentService.getAgents({ page: p, page_size: 100 });
+        all.push(...result.items);
+        if (all.length >= result.total || !result.items.length) break;
+        p++;
+      }
+      setAgents(all);
+    } catch {
+      setAgentFailed(true);
+    }
   }, []);
+  useEffect(() => {
+    void loadAgents();
+  }, [loadAgents]);
   const create = async () => {
     const payload = {
       name,
-      agent_ids: agentIds
-        .split(',')
-        .map((x) => Number(x.trim()))
-        .filter(Boolean),
+      agent_ids: ids.map(Number),
       rate_limit_per_minute: rate,
       expires_in_days: expires ? Number(expires) : null,
     };
     const validation = apiKeySchema.safeParse(payload);
     if (!validation.success) {
-      setValidationError(validation.error.issues[0]?.message || '请检查 API Key 配置');
+      setError(validation.error.issues[0]?.message || '配置无效');
       return;
     }
-    setValidationError('');
+    setError('');
     try {
-      const result = await apiSystemService.createApiKey(payload);
-      setCreated(result);
+      setCreated(await apiSystemService.createApiKey(payload));
       setName('');
-      setAgentIds('');
+      setIds([]);
       await load();
-    } catch (e) {
-      alert(e instanceof Error ? e.message : '创建失败');
+    } catch {
+      /* 接口已提示。 */
     }
   };
-  const remove = async (id: number) => {
-    if (!window.confirm('删除后使用此 Key 的调用将立即失效。确认删除？')) return;
-    try {
-      await apiSystemService.deleteApiKey(id);
-      await load();
-    } catch (e) {
-      alert(e instanceof Error ? e.message : '删除失败');
-    }
-  };
+  const names = new Map(agents.map((agent) => [agent.id, agent.name]));
   return (
     <div className="space-y-6 p-6">
-      <div>
-        <h1 className="text-3xl font-bold">API Key 管理</h1>
-        <p className="text-muted-foreground">为外部系统配置 Agent 调用凭证</p>
-      </div>
+      <h1 className="text-3xl font-bold">API Key 管理</h1>
+      {agentFailed && (
+        <p role="status">
+          Agent名称加载失败，现有Key仍可管理。
+          <Button variant="link" onClick={() => void loadAgents()}>
+            重试名称加载
+          </Button>
+        </p>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>创建 API Key</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-4">
-          {validationError && (
-            <p role="alert" className="text-sm text-destructive md:col-span-4">
-              {validationError}
-            </p>
-          )}
+          {error && <p role="alert">{error}</p>}
           <Input placeholder="用途说明" value={name} onChange={(e) => setName(e.target.value)} />
+          <label>
+            Agent 范围（留空表示全部）
+            <select
+              aria-label="Agent范围"
+              multiple
+              value={ids}
+              onChange={(e) => setIds(Array.from(e.target.selectedOptions, (o) => o.value))}
+            >
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <Input
-            placeholder="Agent ID（逗号分隔，留空表示全部）"
-            value={agentIds}
-            onChange={(e) => setAgentIds(e.target.value)}
-          />
-          <Input
+            aria-label="新Key每分钟限额"
             type="number"
             min={1}
             max={10000}
             value={rate}
             onChange={(e) => setRate(Number(e.target.value))}
           />
-          <div className="flex gap-2">
-            <Input
-              type="number"
-              min={1}
-              placeholder="有效天数（可选）"
-              value={expires}
-              onChange={(e) => setExpires(e.target.value)}
-            />
-            <PermissionButton code="apikey:create" onClick={create} disabled={!name.trim()}>
-              <Plus className="mr-1 h-4 w-4" />
-              创建
-            </PermissionButton>
-          </div>
+          <Input
+            placeholder="有效天数（可选）"
+            type="number"
+            min={1}
+            value={expires}
+            onChange={(e) => setExpires(e.target.value)}
+          />
+          <PermissionButton
+            code="apikey:create"
+            onClick={() => void create()}
+            disabled={!name.trim()}
+          >
+            创建
+          </PermissionButton>
         </CardContent>
       </Card>
       {created && (
-        <Card className="border-primary">
+        <Card>
           <CardHeader>
             <CardTitle>请立即复制完整 Key</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-sm text-muted-foreground">关闭或离开页面后无法再次查看完整 Key。</p>
-            <div className="flex gap-2">
-              <Input readOnly value={created.key} />
-              <Button
-                variant="outline"
-                onClick={() => void navigator.clipboard.writeText(created.key)}
-              >
-                <Copy className="mr-2 h-4 w-4" />
-                复制
-              </Button>
-              <Button variant="ghost" onClick={() => setCreated(null)}>
-                关闭
-              </Button>
-            </div>
+          <CardContent>
+            <Input readOnly value={created.key} />
+            <Button onClick={() => void navigator.clipboard.writeText(created.key)}>复制</Button>
+            <Button onClick={() => setCreated(null)}>关闭</Button>
           </CardContent>
         </Card>
       )}
@@ -146,53 +158,33 @@ export default function SystemApiKeys() {
           <CardTitle>已创建的 Key</CardTitle>
         </CardHeader>
         <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>前缀</TableHead>
-                <TableHead>Agent 范围</TableHead>
-                <TableHead>限流</TableHead>
-                <TableHead>状态</TableHead>
-                <TableHead>调用数</TableHead>
-                <TableHead>操作</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
+          {loading || failed || !items.length ? (
+            <ListState
+              state={loading ? 'loading' : failed ? 'error' : 'empty'}
+              onRetry={() => {
+                void load();
+                void loadAgents();
+              }}
+            />
+          ) : (
+            <Table>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={7}>加载中...</TableCell>
+                  {['名称', '前缀', 'Agent范围', '限流', '状态', '过期时间', '调用数', '操作'].map(
+                    (label) => (
+                      <TableHead key={label}>{label}</TableHead>
+                    ),
+                  )}
                 </TableRow>
-              ) : (
-                items.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>{item.name}</TableCell>
-                    <TableCell className="font-mono">{item.key_prefix}…</TableCell>
-                    <TableCell>
-                      {item.agent_ids.length ? item.agent_ids.join(', ') : '全部已启动 Agent'}
-                    </TableCell>
-                    <TableCell>{item.rate_limit_per_minute}/分钟</TableCell>
-                    <TableCell>
-                      <Badge variant={item.status === 'active' ? 'default' : 'secondary'}>
-                        {item.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{item.usage_count}</TableCell>
-                    <TableCell>
-                      <PermissionButton
-                        code="apikey:delete"
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => void remove(item.id)}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </PermissionButton>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => (
+                  <ApiKeyRow key={item.id} item={item} names={names} onSaved={load} />
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <Pagination page={page} total={total} pageSize={20} onChange={setPage} />
         </CardContent>
       </Card>
     </div>

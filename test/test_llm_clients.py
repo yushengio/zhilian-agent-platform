@@ -49,13 +49,24 @@ def install_openai_mock(monkeypatch, module, handler):
     import httpx2
     from openai import AsyncOpenAI
 
-    def factory(**kwargs):
-        transport = httpx2.MockTransport(handler)
-        return AsyncOpenAI(
-            **kwargs, http_client=httpx2.AsyncClient(transport=transport)
+    if hasattr(module, "DefaultAsyncHttpxClient"):
+        monkeypatch.setattr(
+            module,
+            "DefaultAsyncHttpxClient",
+            lambda **kwargs: httpx2.AsyncClient(
+                transport=httpx2.MockTransport(handler), **kwargs
+            ),
         )
-
-    monkeypatch.setattr(module, "AsyncOpenAI", factory)
+        monkeypatch.setattr(module, "AsyncOpenAI", AsyncOpenAI)
+    else:
+        monkeypatch.setattr(
+            module,
+            "AsyncOpenAI",
+            lambda **kwargs: AsyncOpenAI(
+                **kwargs,
+                http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)),
+            ),
+        )
 
 
 def test_llm_target_and_decimal_cost_calculation():
@@ -603,7 +614,9 @@ async def test_provider_test_connection_uses_models_endpoint_and_updates_status(
 
     async with AsyncSessionLocal() as session:
         provider = ModelProvider(
-            name="probe-provider", type="custom", endpoint="https://provider.test/v1",
+            name="probe-provider",
+            type="custom",
+            endpoint="https://provider.test/v1",
             api_key=encrypt("mock-key"),
         )
         session.add(provider)

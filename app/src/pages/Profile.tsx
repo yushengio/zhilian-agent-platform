@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { useState } from 'react';
 import { apiSystemService } from '@/services/api/system';
 import { passwordSchema } from '@/lib/schemas';
@@ -46,9 +47,9 @@ export default function Profile() {
       await apiSystemService.updateMyProfile({ email: profile.email });
 
       setEditing(false);
-      alert('保存成功');
+      toast.success('保存成功');
     } catch {
-      alert('保存失败');
+      void 0;
     } finally {
       setSaving(false);
     }
@@ -78,7 +79,7 @@ export default function Profile() {
       new_password: newPassword,
     });
     if (!validation.success) {
-      alert(validation.error.issues[0]?.message || '请检查密码');
+      toast.error(validation.error.issues[0]?.message || '请检查密码');
       return;
     }
     try {
@@ -86,11 +87,11 @@ export default function Profile() {
         old_password: oldPassword,
         new_password: newPassword,
       });
-      alert('密码已修改，请重新登录');
+      toast.success('密码已修改，请重新登录');
       localStorage.removeItem('access_token');
       window.location.href = '/login';
-    } catch (error) {
-      alert(error instanceof Error ? error.message : '修改密码失败');
+    } catch {
+      void 0;
     }
   };
 

@@ -99,8 +99,8 @@ export default function ToolCreate() {
         function_definition,
       });
       navigate('/tools');
-    } catch (error) {
-      console.error('创建工具失败:', error);
+    } catch {
+      void 0;
     } finally {
       setLoading(false);
     }

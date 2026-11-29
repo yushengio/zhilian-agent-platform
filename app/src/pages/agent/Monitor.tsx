@@ -1,13 +1,15 @@
+import StatCard from '@/components/charts/StatCard';
+import TrendChart from '@/components/charts/TrendChart';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useLoadError } from '@/hooks/loadError';
+import { analyticsService } from '@/services/analytics';
+import type { EvaluationStats, UsageStats } from '@/services/types/analytics';
+import { formatMoney } from '@/services/types/analytics';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { analyticsService } from '@/services/analytics';
-import type { UsageStats, EvaluationStats } from '@/services/types/analytics';
-import TrendChart from '@/components/charts/TrendChart';
-import StatCard from '@/components/charts/StatCard';
-import { formatMoney } from '@/services/types/analytics';
 
 export default function AgentMonitor() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const [usage, setUsage] = useState<UsageStats | null>(null);
   const [evaluation, setEvaluation] = useState<EvaluationStats | null>(null);
@@ -21,8 +23,8 @@ export default function AgentMonitor() {
         setUsage(u);
         setEvaluation(e);
       })
-      .catch((error) => console.error('Agent 监控加载失败:', error));
-  }, [id]);
+      .catch(() => reportLoadError());
+  }, [id, reportLoadError]);
   if (!usage || !evaluation) return <div className="p-6">加载中...</div>;
   return (
     <div className="space-y-6 p-6">

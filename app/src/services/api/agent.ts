@@ -118,8 +118,8 @@ export const apiAgentService = {
     return apiClient.put(`/agents/${id}`, data);
   },
 
-  async deleteAgent(id: number): Promise<void> {
-    return apiClient.delete(`/agents/${id}`);
+  async deleteAgent(id: number, force = false): Promise<void> {
+    return apiClient.delete(`/agents/${id}${force ? '?force=true' : ''}`);
   },
 
   async startAgent(id: number): Promise<AgentRead> {

@@ -103,7 +103,7 @@ export class ApiClient {
       window.location.href = '/login';
       throw new Error('Unauthorized');
     }
-    if (!res.ok) throw new Error(`API Error: ${res.status}`);
+    if (!res.ok) await this.handleResponse(res);
     const disposition = res.headers.get('Content-Disposition') || '';
     const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
     const plain = disposition.match(/filename="?([^";]+)"?/i)?.[1];
@@ -116,6 +116,18 @@ export class ApiClient {
     return { blob: await res.blob(), filename };
   }
 
+  private notifySuccess(result: unknown, message: string | false = '操作成功') {
+    if (message === false) return;
+    if (
+      typeof result === 'object' &&
+      result !== null &&
+      'success' in result &&
+      result.success === false
+    )
+      return;
+    toast.success(message);
+  }
+
   async post<T>(path: string, body?: unknown): Promise<T> {
     const isFormData = body instanceof FormData;
     const headers = this.getHeaders();
@@ -126,18 +138,22 @@ export class ApiClient {
       body: isFormData ? body : body ? JSON.stringify(body) : undefined,
     });
     const result = await this.handleResponse<T>(res);
-    toast.success('操作成功');
+    this.notifySuccess(result);
     return result;
   }
 
-  async put<T>(path: string, body?: unknown): Promise<T> {
+  async put<T>(
+    path: string,
+    body?: unknown,
+    options?: { successMessage?: string | false },
+  ): Promise<T> {
     const res = await this.request(`${this.baseUrl}${path}`, {
       method: 'PUT',
       headers: this.getHeaders(),
       body: body ? JSON.stringify(body) : undefined,
     });
     const result = await this.handleResponse<T>(res);
-    toast.success('操作成功');
+    this.notifySuccess(result, options?.successMessage);
     return result;
   }
 
@@ -147,7 +163,7 @@ export class ApiClient {
       headers: this.getHeaders(),
     });
     const result = await this.handleResponse<T>(res);
-    toast.success('操作成功');
+    this.notifySuccess(result);
     return result;
   }
 
@@ -158,7 +174,7 @@ export class ApiClient {
       body: body ? JSON.stringify(body) : undefined,
     });
     const result = await this.handleResponse<T>(res);
-    toast.success('操作成功');
+    this.notifySuccess(result);
     return result;
   }
 }

@@ -1,19 +1,5 @@
+import Pagination from '@/components/Pagination';
 import PermissionButton from '@/components/PermissionButton';
-import { useState, useEffect, useCallback } from 'react';
-import { Search, Plus, Edit, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,10 +10,25 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import Pagination from '@/components/Pagination';
-import { apiSystemService } from '@/services/api/system';
-import type { BackendRole, BackendPermission } from '@/services/api/system';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useLoadError } from '@/hooks/loadError';
 import { roleSchema } from '@/lib/schemas';
+import type { BackendPermission, BackendRole } from '@/services/api/system';
+import { apiSystemService } from '@/services/api/system';
+import { Edit, Plus, Search, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 
 const PAGE_SIZE = 5;
 
@@ -234,6 +235,7 @@ function AssignPermissionsDialog({
 
 // ---- 主页面 ----
 export default function SystemRoles() {
+  const reportLoadError = useLoadError();
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -257,12 +259,12 @@ export default function SystemRoles() {
       });
       setRoles(res.items.map(toRow));
       setTotal(res.total);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, reportLoadError, search]);
 
   useEffect(() => {
     load();
@@ -278,8 +280,8 @@ export default function SystemRoles() {
     try {
       await apiSystemService.deleteRole(Number(deleteTarget.id));
       load();
-    } catch (err) {
-      console.error(err);
+    } catch {
+      void 0;
     } finally {
       setDeleteOpen(false);
       setDeleteTarget(null);

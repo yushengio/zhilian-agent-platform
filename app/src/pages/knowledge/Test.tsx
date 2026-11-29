@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
+import { useLoadError } from '@/hooks/loadError';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -12,11 +11,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2, Search } from 'lucide-react';
-import { apiKnowledgeService } from '@/services/api/knowledge';
 import type { KnowledgeBaseRead, RetrievalTestResult } from '@/services/api/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import { Loader2, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
 
 export default function KnowledgeTest() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const kbId = Number(id);
 
@@ -39,8 +41,8 @@ export default function KnowledgeTest() {
         setTopK(data.top_k);
         setThreshold(data.similarity_threshold);
       })
-      .catch(console.error);
-  }, [kbId]);
+      .catch(reportLoadError);
+  }, [kbId, reportLoadError]);
 
   const handleSearch = async () => {
     if (!query.trim()) return;
@@ -57,8 +59,8 @@ export default function KnowledgeTest() {
       setResults(res.results);
       setStrategy(res.strategy);
       setSearched(true);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      void 0;
     } finally {
       setLoading(false);
     }

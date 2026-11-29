@@ -1,11 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Select,
   SelectContent,
@@ -14,17 +10,22 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { apiAgentService } from '@/services/api/agent';
-import type { AgentRead, AgentConfig } from '@/services/api/agent';
-import { apiKnowledgeService } from '@/services/api/knowledge';
-import type { KnowledgeBaseRead } from '@/services/api/knowledge';
-import { apiToolService } from '@/services/api/tool';
-import type { ToolRead } from '@/services/api/tool';
-import { apiPromptService } from '@/services/api/prompt';
-import type { PromptRead } from '@/services/api/prompt';
-import { apiModelService } from '@/services/api/model';
-import type { ModelRead } from '@/services/api/model';
+import { Textarea } from '@/components/ui/textarea';
+import { useLoadError } from '@/hooks/loadError';
 import { agentSchema, getFieldValidationMessage } from '@/lib/schemas';
+import type { AgentConfig, AgentRead } from '@/services/api/agent';
+import { apiAgentService } from '@/services/api/agent';
+import type { KnowledgeBaseRead } from '@/services/api/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import type { ModelRead } from '@/services/api/model';
+import { apiModelService } from '@/services/api/model';
+import type { PromptRead } from '@/services/api/prompt';
+import { apiPromptService } from '@/services/api/prompt';
+import type { ToolRead } from '@/services/api/tool';
+import { apiToolService } from '@/services/api/tool';
+import { ArrowLeft } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 
 const DEFAULT_CONFIG: AgentConfig = {
   system_prompt: '',
@@ -46,6 +47,7 @@ const DEFAULT_CONFIG: AgentConfig = {
 };
 
 export default function AgentCreate() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -78,10 +80,10 @@ export default function AgentCreate() {
       setTools(toolResult.items.filter((tool) => tool.status === 'enabled'));
       setPrompts(promptResult.items);
       setModels(modelResult.items);
-    } catch (error) {
-      console.error('加载Agent选项失败:', error);
+    } catch {
+      reportLoadError();
     }
-  }, []);
+  }, [reportLoadError]);
 
   const loadAgent = useCallback(async () => {
     if (!id) return;
@@ -94,10 +96,10 @@ export default function AgentCreate() {
         model_id: agent.model_id ?? undefined,
         config: { ...DEFAULT_CONFIG, ...agent.config },
       });
-    } catch (error) {
-      console.error('加载Agent失败:', error);
+    } catch {
+      reportLoadError();
     }
-  }, [id]);
+  }, [id, reportLoadError]);
   useEffect(() => {
     void loadOptions();
     void loadAgent();
@@ -130,7 +132,7 @@ export default function AgentCreate() {
     } catch (error) {
       const fieldError = getFieldValidationMessage(error);
       if (fieldError) setServerFieldError(fieldError);
-      else console.error('保存Agent失败:', error);
+      else void 0;
     } finally {
       setLoading(false);
     }

@@ -72,10 +72,10 @@ export const apiSystemService = {
     return apiClient.post(`/users/${id}/reset-password`, {});
   },
   async updateMyProfile(data: { email: string }): Promise<BackendUser> {
-    return apiClient.put('/users/me', data);
+    return apiClient.put('/users/me', data, { successMessage: false });
   },
   async updateMyPassword(data: { old_password: string; new_password: string }): Promise<void> {
-    return apiClient.put('/users/me/password', data);
+    return apiClient.put('/users/me/password', data, { successMessage: false });
   },
 
   async assignUserRoles(userId: number, roleIds: number[]): Promise<BackendUserWithRoles> {
@@ -240,7 +240,7 @@ export const apiSystemService = {
     return apiClient.get<Record<string, import('../types/system').SettingValue>>('/settings');
   },
   async updateSettings(data: Record<string, unknown>) {
-    return apiClient.put('/settings', data);
+    return apiClient.put('/settings', data, { successMessage: false });
   },
   async getPublicSettings() {
     return apiClient.get<{ site_name: string }>('/settings/public');

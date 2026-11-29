@@ -124,6 +124,9 @@ class ModelService:
         return self._to_read(model)
 
     async def delete_model(self, model_id: int) -> None:
+        from src.modules.agent.references import reject_referenced_resource
+
+        await reject_referenced_resource(self.repo.db, "model", model_id)
         model = await self.repo.get_by_id(model_id)
         if not model:
             raise BizException(code=41003, message="模型不存在")

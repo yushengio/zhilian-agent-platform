@@ -179,12 +179,12 @@ export default function Dashboard() {
               <p className="text-sm text-muted-foreground">{item.name}</p>
               <p className="mt-1 font-semibold">
                 {item.unit === 'CNY'
-                  ? `¥${item.used.toFixed(4)} / ¥${item.total.toFixed(2)}`
+                  ? `¥${item.used.toFixed(4)} / ¥${(item.total ?? 0).toFixed(2)}`
                   : `${item.used.toLocaleString()} ${item.unit}`}
               </p>
               {item.unit === 'CNY' && (
                 <p className="text-xs text-muted-foreground">
-                  预算使用 {item.percentage.toFixed(1)}%
+                  预算使用 {(item.percentage ?? 0).toFixed(1)}%
                 </p>
               )}
             </div>

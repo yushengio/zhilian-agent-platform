@@ -1,3 +1,4 @@
+import { useLoadError } from '@/hooks/loadError';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, Plus, Edit, Trash2, ToggleLeft, ToggleRight } from 'lucide-react';
@@ -32,6 +33,8 @@ import { usePermission } from '@/hooks/usePermission';
 const PAGE_SIZE = 5;
 
 export default function ToolList() {
+  const reportLoadError = useLoadError();
+  const [deleteError, setDeleteError] = useState('');
   const canCreate = usePermission('tool:create');
   const canUpdate = usePermission('tool:update');
   const canDelete = usePermission('tool:delete');
@@ -60,13 +63,13 @@ export default function ToolList() {
       setLoadError(false);
       setTools(res.items);
       setTotal(res.total);
-    } catch (error) {
+    } catch {
       setLoadError(true);
-      console.error('加载工具列表失败:', error);
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, reportLoadError, search]);
   useEffect(() => {
     void loadTools();
   }, [loadTools]);
@@ -79,8 +82,8 @@ export default function ToolList() {
         await apiToolService.enableTool(tool.id);
       }
       loadTools();
-    } catch (error) {
-      console.error('切换状态失败:', error);
+    } catch {
+      void 0;
     }
   };
 
@@ -88,12 +91,11 @@ export default function ToolList() {
     if (!toolToDelete) return;
     try {
       await apiToolService.deleteTool(toolToDelete);
+      setDeleteDialogOpen(false);
+      setDeleteError('');
       loadTools();
     } catch (error) {
-      console.error('删除失败:', error);
-    } finally {
-      setDeleteDialogOpen(false);
-      setToolToDelete(null);
+      setDeleteError(error instanceof Error ? error.message : '删除失败');
     }
   };
 
@@ -276,12 +278,17 @@ export default function ToolList() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
-            <AlertDialogDescription>确定要删除这个工具吗？此操作无法撤销。</AlertDialogDescription>
+            <AlertDialogDescription>
+              {deleteError || <>确定要删除这个工具吗？此操作无法撤销。</>}
+            </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
               className="bg-red-600 text-white hover:bg-red-700"
             >
               删除

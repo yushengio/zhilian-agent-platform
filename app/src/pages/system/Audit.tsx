@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import Pagination from '@/components/Pagination';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -18,11 +17,14 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import Pagination from '@/components/Pagination';
+import { useLoadError } from '@/hooks/loadError';
 import { apiSystemService } from '@/services/api/system';
 import type { AuditLog } from '@/services/types/system';
+import { Download } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 export default function SystemAudit() {
+  const reportLoadError = useLoadError();
   const [rows, setRows] = useState<AuditLog[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -43,11 +45,11 @@ export default function SystemAudit() {
           setTotal(result.total);
         }
       })
-      .catch((e) => console.error('审计日志加载失败', e));
+      .catch(() => reportLoadError());
     return () => {
       active = false;
     };
-  }, [page, module, keyword]);
+  }, [page, module, keyword, reportLoadError]);
   const exportCsv = async () => {
     try {
       const result = await apiSystemService.exportAuditLogs({
@@ -60,8 +62,8 @@ export default function SystemAudit() {
       a.download = result.filename;
       a.click();
       URL.revokeObjectURL(url);
-    } catch (e) {
-      console.error('导出失败', e);
+    } catch {
+      void 0;
     }
   };
   return (

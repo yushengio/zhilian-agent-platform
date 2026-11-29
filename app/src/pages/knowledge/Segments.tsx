@@ -1,11 +1,9 @@
+import Pagination from '@/components/Pagination';
 import PermissionButton from '@/components/PermissionButton';
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -13,14 +11,18 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Loader2 } from 'lucide-react';
+import { Textarea } from '@/components/ui/textarea';
+import { useLoadError } from '@/hooks/loadError';
+import type { DocumentRead, SegmentRead } from '@/services/api/knowledge';
 import { apiKnowledgeService } from '@/services/api/knowledge';
-import type { SegmentRead, DocumentRead } from '@/services/api/knowledge';
-import Pagination from '@/components/Pagination';
+import { Loader2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 const PAGE_SIZE = 5;
 
 export default function KnowledgeSegments() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const kbId = Number(id);
@@ -40,8 +42,8 @@ export default function KnowledgeSegments() {
     apiKnowledgeService
       .getDocuments(kbId, { page_size: 100 })
       .then((res) => setDocuments(res.items))
-      .catch(console.error);
-  }, [kbId]);
+      .catch(reportLoadError);
+  }, [kbId, reportLoadError]);
 
   const loadSegments = useCallback(async () => {
     try {
@@ -54,12 +56,12 @@ export default function KnowledgeSegments() {
       const res = await apiKnowledgeService.getSegments(kbId, params);
       setSegments(res.items);
       setTotal(res.total);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [docFilter, kbId, page]);
+  }, [docFilter, kbId, page, reportLoadError]);
   useEffect(() => {
     void loadSegments();
   }, [loadSegments]);
@@ -81,8 +83,8 @@ export default function KnowledgeSegments() {
       await apiKnowledgeService.updateSegment(kbId, seg.id, { content: editContent });
       setEditingId(null);
       loadSegments();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      void 0;
     }
   };
 

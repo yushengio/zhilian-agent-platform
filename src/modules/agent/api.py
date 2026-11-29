@@ -92,9 +92,10 @@ async def update_agent(
 )
 async def delete_agent(
     agent_id: int,
+    force: bool = False,
     svc: AgentService = Depends(get_agent_service),
 ):
-    await svc.delete_agent(agent_id)
+    await svc.delete_agent(agent_id, force=force)
     return ResponseSchema(message="删除成功")
 
 

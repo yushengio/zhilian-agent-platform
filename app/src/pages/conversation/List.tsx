@@ -1,10 +1,15 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Download, Eye, Search } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import Pagination from '@/components/Pagination';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Table,
   TableBody,
@@ -13,16 +18,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import Pagination from '@/components/Pagination';
+import { useLoadError } from '@/hooks/loadError';
 import { conversationService } from '@/services/conversation';
 import type { Conversation, ConversationFilters } from '@/services/types/conversation';
+import { Download, Eye, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 const PAGE_SIZE = 20;
 function download(blob: Blob, filename: string) {
@@ -35,6 +36,7 @@ function download(blob: Blob, filename: string) {
 }
 
 export default function ConversationList() {
+  const reportLoadError = useLoadError();
   const navigate = useNavigate();
   const [items, setItems] = useState<Conversation[]>([]);
   const [total, setTotal] = useState(0);
@@ -76,12 +78,12 @@ export default function ConversationList() {
           setTotal(result.total);
         }
       })
-      .catch((error) => console.error('加载对话列表失败:', error))
+      .catch(() => reportLoadError())
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [page, keyword, status, satisfaction, tag, agentId, startDate, endDate]);
+  }, [page, keyword, status, satisfaction, tag, agentId, startDate, endDate, reportLoadError]);
   const onExport = async () => {
     try {
       const result = await conversationService.exportCsv({
@@ -97,8 +99,8 @@ export default function ConversationList() {
         end_date: endDate || undefined,
       });
       download(result.blob, result.filename);
-    } catch (error) {
-      console.error('导出失败:', error);
+    } catch {
+      void 0;
     }
   };
   return (

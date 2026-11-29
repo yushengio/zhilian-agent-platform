@@ -1,11 +1,16 @@
+import Pagination from '@/components/Pagination';
 import PermissionButton from '@/components/PermissionButton';
-import { useState, useEffect, useCallback } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Upload, FileText, Trash2, RefreshCw, Eye, Loader2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import {
   Table,
@@ -15,20 +20,19 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { useLoadError } from '@/hooks/loadError';
+import { useConfirm } from '@/hooks/useConfirm';
+import type { DocumentRead, KnowledgeBaseRead, SegmentRead } from '@/services/api/knowledge';
 import { apiKnowledgeService } from '@/services/api/knowledge';
-import type { KnowledgeBaseRead, DocumentRead, SegmentRead } from '@/services/api/knowledge';
-import Pagination from '@/components/Pagination';
+import { ArrowLeft, Eye, FileText, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 
 const PAGE_SIZE = 5;
 
 export default function KnowledgeDocuments() {
+  const reportLoadError = useLoadError();
+  const { confirm } = useConfirm();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const kbId = Number(id);
@@ -66,12 +70,12 @@ export default function KnowledgeDocuments() {
       if (statusFilter !== 'all') items = items.filter((d) => d.status === statusFilter);
       setDocuments(items);
       setTotal(docsData.total);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [kbId, page, search, statusFilter]);
+  }, [kbId, page, reportLoadError, search, statusFilter]);
 
   const loadSegments = useCallback(async () => {
     if (!segDoc) return;
@@ -83,12 +87,12 @@ export default function KnowledgeDocuments() {
       });
       setSegments(res.items);
       setSegTotal(res.total);
-    } catch (e) {
-      console.error(e);
+    } catch {
+      reportLoadError();
     } finally {
       setSegLoading(false);
     }
-  }, [kbId, segDoc, segPage]);
+  }, [kbId, reportLoadError, segDoc, segPage]);
   useEffect(() => {
     void loadData();
   }, [loadData]);
@@ -116,8 +120,8 @@ export default function KnowledgeDocuments() {
         await apiKnowledgeService.uploadDocument(kbId, file);
       }
       loadData();
-    } catch (e) {
-      alert(e instanceof Error ? e.message : 'Upload failed');
+    } catch {
+      void 0;
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -125,12 +129,12 @@ export default function KnowledgeDocuments() {
   };
 
   const handleDelete = async (docId: number) => {
-    if (!confirm('确定要删除这个文档吗？此操作不可恢复！')) return;
+    if (!(await confirm('确定要删除这个文档吗？此操作不可恢复！'))) return;
     try {
       await apiKnowledgeService.deleteDocument(kbId, docId);
       loadData();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      void 0;
     }
   };
 
@@ -138,8 +142,8 @@ export default function KnowledgeDocuments() {
     try {
       await apiKnowledgeService.retryDocument(kbId, docId);
       loadData();
-    } catch (e) {
-      console.error(e);
+    } catch {
+      void 0;
     }
   };
 

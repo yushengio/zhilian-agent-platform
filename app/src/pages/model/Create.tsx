@@ -1,3 +1,4 @@
+import { useLoadError } from '@/hooks/loadError';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus, X } from 'lucide-react';
@@ -30,6 +31,7 @@ const CAPABILITY_OPTIONS = [
 ];
 
 export default function ModelCreate() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
@@ -52,10 +54,10 @@ export default function ModelCreate() {
     try {
       const res = await apiModelService.getProviders({ page: 1, page_size: 100 });
       setProviders(res.items);
-    } catch (error) {
-      console.error('加载供应商失败:', error);
+    } catch {
+      reportLoadError();
     }
-  }, []);
+  }, [reportLoadError]);
 
   const loadModel = useCallback(async () => {
     if (!id) return;
@@ -73,10 +75,10 @@ export default function ModelCreate() {
         is_default: model.is_default,
         description: model.description ?? '',
       });
-    } catch (error) {
-      console.error('加载模型失败:', error);
+    } catch {
+      reportLoadError();
     }
-  }, [id]);
+  }, [id, reportLoadError]);
   useEffect(() => {
     void loadProviders();
     void loadModel();
@@ -98,8 +100,8 @@ export default function ModelCreate() {
         await apiModelService.createModel(formData);
       }
       navigate('/models');
-    } catch (error) {
-      console.error('保存模型失败:', error);
+    } catch {
+      void 0;
     } finally {
       setLoading(false);
     }

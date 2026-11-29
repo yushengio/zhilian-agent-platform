@@ -1,3 +1,4 @@
+import { useLoadError } from '@/hooks/loadError';
 import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +18,7 @@ import StatCard from '@/components/charts/StatCard';
 import { formatMoney } from '@/services/types/analytics';
 
 export default function AnalyticsUsage() {
+  const reportLoadError = useLoadError();
   const [stats, setStats] = useState<UsageStats | null>(null);
   const [period, setPeriod] = useState('7d');
   const [agent, setAgent] = useState('');
@@ -32,12 +34,12 @@ export default function AnalyticsUsage() {
     analyticsService
       .getUsageStats(filters)
       .then((data) => active && setStats(data))
-      .catch((error) => console.error('用量统计加载失败:', error))
+      .catch(() => reportLoadError())
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [period, agent, model]);
+  }, [period, agent, model, reportLoadError]);
   return (
     <div className="space-y-6 p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">

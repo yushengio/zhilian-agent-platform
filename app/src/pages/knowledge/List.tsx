@@ -1,18 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, Plus, FileText, Trash2, Settings } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import ListState from '@/components/ListState';
+import Pagination from '@/components/Pagination';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,15 +10,31 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { apiKnowledgeService } from '@/services/api/knowledge';
-import type { KnowledgeBaseRead } from '@/services/api/knowledge';
-import Pagination from '@/components/Pagination';
-import ListState from '@/components/ListState';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useLoadError } from '@/hooks/loadError';
 import { usePermission } from '@/hooks/usePermission';
+import type { KnowledgeBaseRead } from '@/services/api/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import { FileText, Plus, Search, Settings, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 const PAGE_SIZE = 5;
 
 export default function KnowledgeList() {
+  const reportLoadError = useLoadError();
+  const [deleteError, setDeleteError] = useState('');
   const canCreate = usePermission('knowledge:create');
   const canUpdate = usePermission('knowledge:update');
   const canDelete = usePermission('knowledge:delete');
@@ -59,13 +62,13 @@ export default function KnowledgeList() {
       setLoadError(false);
       setKbs(res.items);
       setTotal(res.total);
-    } catch (error) {
+    } catch {
       setLoadError(true);
-      console.error('加载知识库列表失败:', error);
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, reportLoadError, search]);
   useEffect(() => {
     void loadKBs();
   }, [loadKBs]);
@@ -74,12 +77,11 @@ export default function KnowledgeList() {
     if (!kbToDelete) return;
     try {
       await apiKnowledgeService.deleteKnowledgeBase(kbToDelete);
+      setDeleteDialogOpen(false);
+      setDeleteError('');
       loadKBs();
     } catch (error) {
-      console.error('删除失败:', error);
-    } finally {
-      setDeleteDialogOpen(false);
-      setKbToDelete(null);
+      setDeleteError(error instanceof Error ? error.message : '删除失败');
     }
   };
 
@@ -255,13 +257,16 @@ export default function KnowledgeList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要删除这个知识库吗？所有相关文档和向量数据都将被删除。
+              {deleteError || <>确定要删除这个知识库吗？所有相关文档和向量数据都将被删除。</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
               className="bg-red-600 text-white hover:bg-red-700"
             >
               删除

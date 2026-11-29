@@ -40,7 +40,13 @@ export default function Pagination({ page, total, pageSize, onChange }: Paginati
         共 <span className="font-medium">{total}</span> 条，第 {page} / {totalPages} 页
       </span>
       <div className="flex items-center gap-1">
-        <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+        <Button
+          aria-label="上一页"
+          variant="outline"
+          size="sm"
+          disabled={page <= 1}
+          onClick={() => onChange(page - 1)}
+        >
           <ChevronLeft className="h-4 w-4" />
         </Button>
         {getPages().map((p, i) =>
@@ -61,6 +67,7 @@ export default function Pagination({ page, total, pageSize, onChange }: Paginati
           ),
         )}
         <Button
+          aria-label="下一页"
           variant="outline"
           size="sm"
           disabled={page >= totalPages}

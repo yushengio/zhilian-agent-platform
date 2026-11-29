@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { useLoadError } from '@/hooks/loadError';
 import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -12,6 +14,7 @@ import { apiToolService } from '@/services/api/tool';
 import type { ToolRead } from '@/services/api/tool';
 
 export default function ToolDetail() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [tool, setTool] = useState<ToolRead | null>(null);
@@ -31,12 +34,12 @@ export default function ToolDetail() {
       setLoading(true);
       const data = await apiToolService.getTool(Number(id));
       setTool(data);
-    } catch (error) {
-      console.error('加载工具失败:', error);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, reportLoadError]);
 
   useEffect(() => {
     void loadTool();
@@ -49,13 +52,13 @@ export default function ToolDetail() {
       try {
         input = JSON.parse(testInput);
       } catch {
-        alert('输入参数不是合法的JSON');
+        toast.error('输入必须是有效的 JSON');
         return;
       }
       const result = await apiToolService.testTool(Number(id), input);
       setTestResult(result);
-    } catch (error) {
-      console.error('测试失败:', error);
+    } catch {
+      void 0;
     } finally {
       setTesting(false);
     }

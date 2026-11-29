@@ -48,3 +48,49 @@ describe('streamSSE', () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });
+
+it('shows the backend reason on HTTP403', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ message: '需要调试权限' }), { status: 403 }),
+      ),
+  );
+  await expect(streamSSE('/test', {}, { onData: vi.fn() })).rejects.toThrow('需要调试权限');
+});
+it('skips malformed events and continues', async () => {
+  const onData = vi.fn();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        streamResponse(['data: broken\n\ndata: {"conversation_id":1}\n\ndata: [DONE]\n\n']),
+      ),
+  );
+  await streamSSE('/test', {}, { onData });
+  expect(onData).toHaveBeenCalledWith({ conversation_id: 1 });
+  expect(warning).toHaveBeenCalledOnce();
+});
+it('cancels and releases the reader when reading throws', async () => {
+  const reader = {
+    read: vi.fn().mockRejectedValue(new Error('broken stream')),
+    cancel: vi.fn().mockResolvedValue(undefined),
+    releaseLock: vi.fn(),
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      body: { getReader: () => reader },
+    }),
+  );
+  await expect(streamSSE('/test', {}, { onData: vi.fn() })).rejects.toThrow('broken stream');
+  expect(reader.cancel).toHaveBeenCalledOnce();
+  expect(reader.releaseLock).toHaveBeenCalledOnce();
+});

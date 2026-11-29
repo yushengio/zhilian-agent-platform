@@ -120,6 +120,9 @@ class ProviderService:
             raise BizException(code=40005, message="供应商 API Key 无法解密，请在供应商页面重新填写") from None
 
     async def delete_provider(self, provider_id: int) -> None:
+        from src.modules.agent.references import reject_referenced_resource
+
+        await reject_referenced_resource(self.repo.db, "provider", provider_id)
         # 先确认存在
         await self.get_provider(provider_id)
         await self.repo.delete_by_id(provider_id)

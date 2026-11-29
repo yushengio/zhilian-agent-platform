@@ -85,8 +85,22 @@
 
 ## 任务10：补充审查问题修复
 
-用户确认文档只有E/F，按E→F8格式化独立提交→F逻辑修复执行，A–D为已完成09。E安全进行中；F未开始。上一轮alembic/env.py与test/test_migration_runner.py待纳入F7，delivery/09.md现有补充保留。本次不读取根.env、不push、不调用真实模型，测试仅chenguang_test/Redis15。
+用户确认文档只有E/F，按E→F8格式化独立提交→F逻辑修复执行，A–D为已完成09。E安全已完成；F8格式化已独立提交；F逻辑及最终验收已完成。上一轮alembic/env.py与test/test_migration_runner.py待纳入F7，delivery/09.md现有补充保留。本次不读取根.env、不push、不调用真实模型，测试仅chenguang_test/Redis15。
 
-- 10-E安全已完成：pytest180 passed/4 deselected in43.35s；Ruff通过；前端tsc/lint/7files14tests/build通过。提交见Git历史；F8格式化待开始。
+- 10-E安全已完成：pytest180 passed/4 deselected in43.35s；Ruff通过；前端tsc/lint/7files14tests/build通过。提交0653af7；F8格式化独立提交a341fb1。
 
 F8格式化阶段已完成：Prettier与eslint-config-prettier、单引号/分号/100列/trailingComma all、format/format:check脚本和CI检查。纯格式化覆盖app/src和前端配置/e2e，不含行为拆分；format:check、tsc、lint、7files14tests、build退出0；后端代码未在此阶段改动（E组180passed）。先独立提交再进行F逻辑。
+
+
+- 10-F逻辑已完成：F1–F11均已实现，含SQL评估/资源删除保护/移除虚假设置/告警校验/迁移锁/组件拆分/统一交互/SSE/API Key管理。审查补E1模型SDK禁止重定向及E5 AnyIO断开回收；追加专项57 passed，前端阶段25tests通过。最终全量203 passed/4 deselected（50.70s）；Ruff/diff check通过；前端tsc/lint/format:check、11files/26tests、build通过；Chromium4passed（全API模拟，不读写开发库/真实模型）。独立复核无遗留问题。F提交见Git历史“任务 10-F：功能与数据正确性”。
+
+
+| 任务10分组 | 状态 | 提交 | 验收 |
+|---|---|---|---|
+| E 安全 | 已完成 | `0653af7` | 180 passed/4 deselected，前端14tests及构建通过；SDK重定向/AnyIO取消边界补验纳入F。 |
+| F8 纯格式化 | 已完成 | `a341fb1` | format:check/tsc/lint/14tests/build通过，独立提交。 |
+| F 功能与数据正确性 | 已完成 | 见Git历史 | 后端203 passed/4 deselected；Ruff/diff check；前端26tests及tsc/lint/format/build；Chromium4passed（API模拟）；复核通过。 |
+
+任务10没有新增环境变量、历史迁移修改或真实API消耗，无新增用户手动处理事项。详细逐条清单及范围说明见delivery/10.md。
+
+- 交付时已重启本项目后端加载新代码：8080/health/ready HTTP200，mysql/redis/minio/milvus均true；前端5173 HTTP200。本任务未执行任何真实模型或向量请求。

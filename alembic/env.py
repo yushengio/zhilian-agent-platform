@@ -72,6 +72,9 @@ def do_run_migrations(connection: Connection) -> None:
     if lock != 1:
         raise RuntimeError("等待 Alembic 数据库迁移锁超时")
     try:
+        # GET_LOCK 会触发 SQLAlchemy 自动开启事务；锁属于连接，提交不会释放它。
+        # 先结束该事务，让 Alembic 自行管理版本标记提交，避免连接关闭时回滚标记。
+        connection.commit()
         context.configure(connection=connection, target_metadata=target_metadata)
 
         with context.begin_transaction():

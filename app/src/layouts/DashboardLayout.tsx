@@ -1,3 +1,4 @@
+import LoadErrorBoundary from '@/components/LoadErrorBoundary';
 import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bot,
@@ -139,7 +140,11 @@ export default function DashboardLayout() {
     <div className="flex h-screen bg-gray-50">
       {/* Left Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-gray-200 bg-white transition-transform md:relative md:translate-x-0 ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={[
+          'fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-gray-200 bg-white',
+          'transition-transform md:relative md:translate-x-0',
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full',
+        ].join(' ')}
       >
         {/* Logo Area */}
         <div className="h-16 flex items-center px-6 border-b border-gray-200">
@@ -263,7 +268,7 @@ export default function DashboardLayout() {
                 <User className="mr-2 h-4 w-4" />
                 <span>个人资料</span>
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => navigate('/settings')}>
+              <DropdownMenuItem onClick={() => navigate('/profile')}>
                 <Settings className="mr-2 h-4 w-4" />
                 <span>账户设置</span>
               </DropdownMenuItem>
@@ -317,7 +322,9 @@ export default function DashboardLayout() {
 
         {/* Main Content */}
         <main className="min-w-0 flex-1 overflow-auto bg-gray-50">
-          <Outlet />
+          <LoadErrorBoundary key={location.pathname}>
+            <Outlet />
+          </LoadErrorBoundary>
         </main>
       </div>
       {mobileMenuOpen && (

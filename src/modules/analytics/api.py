@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from sqlalchemy import String, and_, case, column, func, select, text, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import ResponseSchema
@@ -60,7 +60,7 @@ def _sum(records, key, *, kind=None):
 
 
 def _rate(part, total):
-    return round(part / total, 4) if total else 0.0
+    return round(float(part) / float(total), 4) if total else 0.0
 
 
 async def _usage(db, start, end, agent_id=None, model_id=None):
@@ -82,7 +82,10 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
                 "avg_latency_ms": int(_sum(chat, "latency_ms_sum") / calls)
                 if calls
                 else 0,
-                "success_rate": _rate(sum(r["success_count"] for r in chat), sum(r["success_count"] + r["error_count"] for r in chat)),
+                "success_rate": _rate(
+                    sum(r["success_count"] for r in chat),
+                    sum(r["success_count"] + r["error_count"] for r in chat),
+                ),
             }
         )
     chats = [r for r in rows if r["kind"] == "chat"]
@@ -131,7 +134,9 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
     by_agent = [
         {
             "agent_id": aid or None,
-            "agent_name": agent_names.get(aid, "已删除 Agent"),
+            "agent_name": agent_names.get(aid, "已删除 Agent")
+            if aid
+            else "非 Agent 调用（模型测试、向量化）",
             "calls": sum(x["call_count"] for x in group if x["kind"] == "chat"),
             "tokens": int(
                 _sum([x for x in group if x["kind"] == "chat"], "total_tokens")
@@ -139,7 +144,11 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
             "cost": str(_sum(group, "cost")),
             "success_rate": _rate(
                 sum(x["success_count"] for x in group if x["kind"] == "chat"),
-                sum(x["success_count"] + x["error_count"] for x in group if x["kind"] == "chat"),
+                sum(
+                    x["success_count"] + x["error_count"]
+                    for x in group
+                    if x["kind"] == "chat"
+                ),
             ),
             "avg_latency_ms": int(
                 _sum([x for x in group if x["kind"] == "chat"], "latency_ms_sum")
@@ -148,11 +157,13 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
         }
         for aid, group in agent_groups.items()
     ]
-    by_agent.sort(key=lambda x: x["calls"], reverse=True)
+    by_agent.sort(key=lambda x: (not bool(x["agent_id"]), -x["calls"]))
     by_model = [
         {
             "model_id": mid or None,
-            "model_name": name,
+            "model_name": f"{name}（向量化）"
+            if not mid and any(x["kind"] == "embedding" for x in group)
+            else name,
             "calls": sum(x["call_count"] for x in group if x["kind"] == "chat"),
             "tokens": int(
                 _sum([x for x in group if x["kind"] == "chat"], "total_tokens")
@@ -185,7 +196,10 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
         "avg_first_token_ms": int(_sum(chats, "first_token_ms_sum") / first_count)
         if first_count
         else 0,
-        "success_rate": _rate(sum(r["success_count"] for r in chats), sum(r["success_count"] + r["error_count"] for r in chats)),
+        "success_rate": _rate(
+            sum(r["success_count"] for r in chats),
+            sum(r["success_count"] + r["error_count"] for r in chats),
+        ),
         "conversation_count": conversation_count,
         "active_user_count": active_users,
     }
@@ -193,7 +207,8 @@ async def _usage(db, start, end, agent_id=None, model_id=None):
         "range": {"start_date": str(start), "end_date": str(end)},
         "overview": overview,
         "daily": daily,
-        "by_agent": by_agent[:20],
+        "by_agent": [x for x in by_agent if x["agent_id"]][:20]
+        + [x for x in by_agent if not x["agent_id"]],
         "by_model": by_model[:20],
         "by_source": by_source,
     }
@@ -262,7 +277,9 @@ async def cost(
         )
     model_data = [
         {
-            "model_name": name,
+            "model_name": f"{name}（向量化）"
+            if any(x["kind"] == "embedding" for x in g)
+            else name,
             "cost": str(_sum(g, "cost")),
             "percentage": _rate(float(_sum(g, "cost")), float(total)),
             "calls": sum(r["call_count"] for r in g),
@@ -322,7 +339,7 @@ async def cost(
                 "cost": x["cost"],
                 "percentage": _rate(float(x["cost"]), float(total)),
             }
-            for x in agents[:20]
+            for x in agents
         ],
         "forecast": {
             "month_to_date": str(mtd),
@@ -367,108 +384,168 @@ async def evaluation(
             LLMUsageLog.created_at < utc_end,
         )
         base = base.where(Conversation.id.in_(matched_conversations))
-    messages = list(
+    # 内容只在最近10条点踩中以SQL LEFT读取，其他统计全部留在数据库完成。
+    conditions = [Message.conversation_id.in_(base), Message.role == "assistant"]
+
+    def count_if(condition):
+        return func.coalesce(func.sum(case((condition, 1), else_=0)), 0)
+
+    summary = (
         (
-            await db.scalars(
-                select(Message).where(
-                    Message.conversation_id.in_(base), Message.role == "assistant"
-                )
+            await db.execute(
+                select(
+                    func.count(Message.id).label("messages"),
+                    count_if(Message.feedback == "like").label("likes"),
+                    count_if(Message.feedback == "dislike").label("dislikes"),
+                    count_if(Message.status == "error").label("errors"),
+                    count_if(Message.status != "cancelled").label("finished"),
+                    func.coalesce(
+                        func.avg(func.nullif(Message.latency_ms, 0)), 0
+                    ).label("latency"),
+                ).where(*conditions)
             )
-        ).all()
+        )
+        .mappings()
+        .one()
     )
-    feedback = [m for m in messages if m.feedback in {"like", "dislike"}]
-    likes = sum(m.feedback == "like" for m in feedback)
-    dislikes = len(feedback) - likes
-    convs = list(
-        (await db.scalars(select(Conversation).where(Conversation.id.in_(base)))).all()
+    conv_count, annotated = (
+        await db.execute(
+            select(
+                func.count(Conversation.id),
+                count_if(Conversation.satisfaction.is_not(None)),
+            ).where(Conversation.id.in_(base))
+        )
+    ).one()
+    feedback_count = summary["likes"] + summary["dislikes"]
+    local_day = func.date(func.date_add(Message.created_at, text("INTERVAL 8 HOUR")))
+    grouped = (
+        (
+            await db.execute(
+                select(
+                    local_day.label("day"),
+                    count_if(Message.feedback == "like").label("likes"),
+                    count_if(Message.feedback == "dislike").label("dislikes"),
+                )
+                .where(*conditions, Message.feedback.in_(["like", "dislike"]))
+                .group_by(local_day)
+            )
+        )
+        .mappings()
+        .all()
     )
-    annotated = [c for c in convs if c.satisfaction]
-    errors = sum(m.status == "error" for m in messages)
-    latency = [m.latency_ms for m in messages if m.latency_ms]
+    days = {row["day"]: row for row in grouped}
     daily = []
     for day in _zeros(start, end):
-        group = [
-            m
-            for m in feedback
-            if m.created_at
-            and (m.created_at.replace(tzinfo=timezone.utc) + timedelta(hours=8)).date()
-            == day
-        ]
-        n = sum(m.feedback == "like" for m in group)
+        row = days.get(day, {"likes": 0, "dislikes": 0})
         daily.append(
             {
                 "date": str(day),
-                "likes": n,
-                "dislikes": len(group) - n,
-                "like_rate": _rate(n, len(group)),
+                "likes": row["likes"],
+                "dislikes": row["dislikes"],
+                "like_rate": _rate(row["likes"], row["likes"] + row["dislikes"]),
             }
         )
-    tag_counts = defaultdict(int)
-    for c in convs:
-        for t in set(c.tags or []):
-            tag_counts[t] += 1
-    recent = sorted(
-        (m for m in feedback if m.feedback == "dislike"),
-        key=lambda m: m.created_at or datetime.min,
-        reverse=True,
-    )[:10]
-    recent_data = []
-    for m in recent:
-        c = next((c for c in convs if c.id == m.conversation_id), None)
-        if c:
-            recent_data.append(
-                {
-                    "message_id": m.id,
-                    "conversation_id": c.id,
-                    "agent_name": c.agent_name,
-                    "comment": m.feedback_comment,
-                    "content_preview": m.content[:100],
-                    "created_at": m.created_at,
-                }
+    recent_data = [
+        dict(row)
+        for row in (
+            await db.execute(
+                select(
+                    Message.id.label("message_id"),
+                    Message.conversation_id,
+                    Conversation.agent_name,
+                    Message.feedback_comment.label("comment"),
+                    func.left(Message.content, 100).label("content_preview"),
+                    Message.created_at,
+                )
+                .join(Conversation, Conversation.id == Message.conversation_id)
+                .where(*conditions, Message.feedback == "dislike")
+                .order_by(Message.created_at.desc(), Message.id.desc())
+                .limit(10)
             )
+        ).mappings()
+    ]
+    agents = (
+        (
+            await db.execute(
+                select(
+                    Conversation.agent_id,
+                    func.max(Conversation.agent_name).label("name"),
+                    count_if(Message.feedback == "like").label("likes"),
+                    count_if(Message.feedback == "dislike").label("dislikes"),
+                    count_if(Message.status == "error").label("errors"),
+                    count_if(Message.status != "cancelled").label("finished"),
+                )
+                .outerjoin(
+                    Message,
+                    and_(
+                        Conversation.id == Message.conversation_id,
+                        Message.role == "assistant",
+                    ),
+                )
+                .where(Conversation.id.in_(base), Conversation.agent_id.is_not(None))
+                .group_by(Conversation.agent_id)
+                .order_by(Conversation.agent_id)
+            )
+        )
+        .mappings()
+        .all()
+    )
     agent_data = []
-    for aid in sorted({c.agent_id for c in convs if c.agent_id is not None}):
-        group = [c for c in convs if c.agent_id == aid]
-        group_ids = {c.id for c in group}
-        agent_messages = [m for m in messages if m.conversation_id in group_ids]
-        agent_feedback = [
-            m for m in agent_messages if m.feedback in {"like", "dislike"}
-        ]
-        agent_likes = sum(m.feedback == "like" for m in agent_feedback)
-        error_count = sum(m.status == "error" for m in agent_messages)
+    for row in agents:
+        feedback = row["likes"] + row["dislikes"]
+        like_rate = _rate(row["likes"], feedback)
+        error_rate = _rate(row["errors"], row["finished"])
         agent_data.append(
             {
-                "agent_id": aid,
-                "agent_name": group[0].agent_name,
-                "feedback_count": len(agent_feedback),
-                "like_rate": _rate(agent_likes, len(agent_feedback)),
-                "error_rate": _rate(error_count, sum(m.status != "cancelled" for m in agent_messages)),
-                "needs_attention": (
-                    len(agent_feedback) >= 5
-                    and _rate(agent_likes, len(agent_feedback)) < 0.6
-                )
-                or _rate(error_count, sum(m.status != "cancelled" for m in agent_messages)) > 0.1,
+                "agent_id": row["agent_id"],
+                "agent_name": row["name"],
+                "feedback_count": feedback,
+                "like_rate": like_rate,
+                "error_rate": error_rate,
+                "needs_attention": (feedback >= 5 and like_rate < 0.6)
+                or error_rate > 0.1,
             }
         )
+    tags = (
+        func.json_table(
+            Conversation.tags, text("'$[*]' COLUMNS (tag VARCHAR(255) PATH '$')")
+        )
+        .table_valued(column("tag", String))
+        .alias("tags")
+    )
+    distinct_tags = (
+        select(Conversation.id, tags.c.tag)
+        .select_from(Conversation)
+        .join(tags, true())
+        .where(Conversation.id.in_(base))
+        .distinct()
+        .subquery()
+    )
+    top_tags = [
+        {"tag": tag, "count": count}
+        for tag, count in (
+            await db.execute(
+                select(distinct_tags.c.tag, func.count().label("count"))
+                .group_by(distinct_tags.c.tag)
+                .order_by(func.count().desc(), distinct_tags.c.tag)
+                .limit(20)
+            )
+        ).all()
+    ]
     result = {
         "range": {"start_date": str(start), "end_date": str(end)},
         "overview": {
-            "feedback_count": len(feedback),
-            "like_rate": _rate(likes, len(feedback)),
-            "dislike_rate": _rate(dislikes, len(feedback)),
-            "annotated_conversation_count": len(annotated),
-            "annotation_coverage": _rate(len(annotated), len(convs)),
-            "error_rate": _rate(errors, len(messages)),
-            "avg_latency_ms": int(sum(latency) / len(latency)) if latency else 0,
+            "feedback_count": feedback_count,
+            "like_rate": _rate(summary["likes"], feedback_count),
+            "dislike_rate": _rate(summary["dislikes"], feedback_count),
+            "annotated_conversation_count": annotated,
+            "annotation_coverage": _rate(annotated, conv_count),
+            "error_rate": _rate(summary["errors"], summary["finished"]),
+            "avg_latency_ms": int(summary["latency"]),
         },
         "daily": daily,
         "by_agent": agent_data,
-        "top_tags": [
-            {"tag": k, "count": v}
-            for k, v in sorted(tag_counts.items(), key=lambda x: x[1], reverse=True)[
-                :20
-            ]
-        ],
+        "top_tags": top_tags,
         "recent_dislikes": recent_data,
     }
     return ResponseSchema(data=result)

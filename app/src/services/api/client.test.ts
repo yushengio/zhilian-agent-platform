@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { ApiClient, apiClient, tokenStorage } from './client';
 
 describe('apiClient', () => {
@@ -46,4 +47,19 @@ describe('apiClient', () => {
       expect.any(Object),
     );
   });
+});
+
+it('does not toast success when a provider test reports failure', async () => {
+  const success = vi.spyOn(toast, 'success');
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ code: 200, data: { success: false, message: '连接失败' } }),
+      ),
+  );
+  await apiClient.post('/providers/1/test');
+  expect(success).not.toHaveBeenCalled();
+  success.mockRestore();
 });

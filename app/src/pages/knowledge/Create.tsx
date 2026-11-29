@@ -1,10 +1,7 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import {
   Select,
   SelectContent,
@@ -12,8 +9,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { apiKnowledgeService } from '@/services/api/knowledge';
+import { Textarea } from '@/components/ui/textarea';
 import { knowledgeSchema } from '@/lib/schemas';
+import { apiKnowledgeService } from '@/services/api/knowledge';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 export default function KnowledgeCreate() {
   const navigate = useNavigate();
@@ -46,8 +46,8 @@ export default function KnowledgeCreate() {
       setLoading(true);
       const kb = await apiKnowledgeService.createKnowledgeBase(formData);
       navigate(`/knowledge/${kb.id}`);
-    } catch (error) {
-      console.error('创建知识库失败:', error);
+    } catch {
+      void 0;
     } finally {
       setLoading(false);
     }

@@ -102,7 +102,7 @@ async def top_agents(
                 "success_rate": x["success_rate"],
                 "avg_latency_ms": x["avg_latency_ms"],
             }
-            for x in data["by_agent"][:limit]
+            for x in [item for item in data["by_agent"] if item["agent_id"]][:limit]
         ]
     )
 
@@ -113,17 +113,17 @@ async def recent_alerts(db: AsyncSession = Depends(get_db)):
     alerts = []
     failures = (
         await db.execute(
-            select(LLMUsageLog.error_type, func.count())
+            select(LLMUsageLog.error_type, func.count(), func.max(LLMUsageLog.created_at))
             .where(LLMUsageLog.created_at >= since, LLMUsageLog.status == "error")
             .group_by(LLMUsageLog.error_type)
         )
     ).all()
-    for error, count in failures:
+    for error, count, latest in failures:
         alerts.append(
             {
                 "level": "error",
                 "message": f"模型调用失败（{error or 'unknown'}）：{count} 次",
-                "time": since,
+                "time": latest,
                 "link": "/analytics/usage",
             }
         )
@@ -191,29 +191,21 @@ async def resource_usage(db: AsyncSession = Depends(get_db)):
             {
                 "name": "知识库",
                 "used": kb,
-                "total": kb,
-                "percentage": 100 if kb else 0,
                 "unit": "个",
             },
             {
                 "name": "文档",
                 "used": docs,
-                "total": docs,
-                "percentage": 100 if docs else 0,
                 "unit": "个",
             },
             {
                 "name": "分段",
                 "used": segments,
-                "total": segments,
-                "percentage": 100 if segments else 0,
                 "unit": "个",
             },
             {
                 "name": "MinIO 存储",
                 "used": storage,
-                "total": storage,
-                "percentage": 100 if storage else 0,
                 "unit": "bytes",
             },
             {

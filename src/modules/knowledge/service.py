@@ -178,6 +178,9 @@ class KnowledgeService:
         return KnowledgeBaseRead.model_validate(kb)
 
     async def delete_kb(self, kb_id: int, background_tasks: BackgroundTasks) -> None:
+        from src.modules.agent.references import reject_referenced_resource
+
+        await reject_referenced_resource(self.db, "knowledge", kb_id)
         kb = await self.kb_repo.get_by_id(kb_id)
         if not kb:
             raise BizException(code=43001, message="知识库不存在")

@@ -1,3 +1,4 @@
+import { useLoadError } from '@/hooks/loadError';
 import PermissionButton from '@/components/PermissionButton';
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
@@ -34,6 +35,8 @@ const PAGE_SIZE = 5;
 const PROVIDER_TYPES = ['openai', 'deepseek', 'anthropic', 'aliyun', 'azure', 'local', 'custom'];
 
 export default function ModelProviders() {
+  const reportLoadError = useLoadError();
+  const [deleteError, setDeleteError] = useState('');
   const [providers, setProviders] = useState<ProviderRead[]>([]);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
@@ -66,12 +69,12 @@ export default function ModelProviders() {
       const res = await apiModelService.getProviders({ page, page_size: PAGE_SIZE });
       setProviders(res.items);
       setTotal(res.total);
-    } catch (error) {
-      console.error('加载供应商失败:', error);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [page, reportLoadError]);
   useEffect(() => {
     void loadProviders();
   }, [loadProviders]);
@@ -97,8 +100,8 @@ export default function ModelProviders() {
       setEditingProvider(null);
       setForm({ name: '', type: 'openai', endpoint: '', api_key: '', description: '' });
       loadProviders();
-    } catch (error) {
-      console.error('保存失败:', error);
+    } catch {
+      void 0;
     }
   };
 
@@ -118,12 +121,11 @@ export default function ModelProviders() {
     if (!providerToDelete) return;
     try {
       await apiModelService.deleteProvider(providerToDelete);
+      setDeleteDialogOpen(false);
+      setDeleteError('');
       loadProviders();
     } catch (error) {
-      console.error('删除失败:', error);
-    } finally {
-      setDeleteDialogOpen(false);
-      setProviderToDelete(null);
+      setDeleteError(error instanceof Error ? error.message : '删除失败');
     }
   };
 
@@ -368,13 +370,16 @@ export default function ModelProviders() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要删除这个供应商吗？相关模型也将被删除。
+              {deleteError || <>确定要删除这个供应商吗？相关模型也将被删除。</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
               className="bg-red-600 text-white hover:bg-red-700"
             >
               删除

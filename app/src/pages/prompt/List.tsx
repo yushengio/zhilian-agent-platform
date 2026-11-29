@@ -1,18 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Search, Plus, Edit, Trash2, BookOpen } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import ListState from '@/components/ListState';
+import Pagination from '@/components/Pagination';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,15 +10,31 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import { apiPromptService } from '@/services/api/prompt';
-import type { PromptRead } from '@/services/api/prompt';
-import Pagination from '@/components/Pagination';
-import ListState from '@/components/ListState';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { useLoadError } from '@/hooks/loadError';
 import { usePermission } from '@/hooks/usePermission';
+import type { PromptRead } from '@/services/api/prompt';
+import { apiPromptService } from '@/services/api/prompt';
+import { BookOpen, Edit, Plus, Search, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 const PAGE_SIZE = 5;
 
 export default function PromptList() {
+  const reportLoadError = useLoadError();
+  const [deleteError, setDeleteError] = useState('');
   const canCreate = usePermission('prompt:create');
   const canUpdate = usePermission('prompt:update');
   const canDelete = usePermission('prompt:delete');
@@ -60,13 +63,13 @@ export default function PromptList() {
       setLoadError(false);
       setPrompts(res.items);
       setTotal(res.total);
-    } catch (error) {
+    } catch {
       setLoadError(true);
-      console.error('加载Prompt列表失败:', error);
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  }, [page, search]);
+  }, [page, reportLoadError, search]);
   useEffect(() => {
     void loadPrompts();
   }, [loadPrompts]);
@@ -75,12 +78,11 @@ export default function PromptList() {
     if (!promptToDelete) return;
     try {
       await apiPromptService.deletePrompt(promptToDelete);
+      setDeleteDialogOpen(false);
+      setDeleteError('');
       loadPrompts();
     } catch (error) {
-      console.error('删除失败:', error);
-    } finally {
-      setDeleteDialogOpen(false);
-      setPromptToDelete(null);
+      setDeleteError(error instanceof Error ? error.message : '删除失败');
     }
   };
 
@@ -88,8 +90,8 @@ export default function PromptList() {
     try {
       await apiPromptService.publishPrompt(id);
       loadPrompts();
-    } catch (error) {
-      console.error('发布失败:', error);
+    } catch {
+      void 0;
     }
   };
 
@@ -264,13 +266,16 @@ export default function PromptList() {
           <AlertDialogHeader>
             <AlertDialogTitle>确认删除</AlertDialogTitle>
             <AlertDialogDescription>
-              确定要删除这个Prompt吗？此操作无法撤销。
+              {deleteError || <>确定要删除这个Prompt吗？此操作无法撤销。</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDelete();
+              }}
               className="bg-red-600 text-white hover:bg-red-700"
             >
               删除

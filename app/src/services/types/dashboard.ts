@@ -29,7 +29,7 @@ export interface Alert {
 export interface ResourceUsage {
   name: string;
   used: number;
-  total: number;
-  percentage: number;
+  total?: number;
+  percentage?: number;
   unit: string;
 }

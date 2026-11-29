@@ -95,6 +95,9 @@ class PromptService:
         return self._to_read(prompt)
 
     async def delete_prompt(self, prompt_id: int) -> None:
+        from src.modules.agent.references import reject_referenced_resource
+
+        await reject_referenced_resource(self.repo.db, "prompt", prompt_id)
         prompt = await self.repo.get_by_id(prompt_id)
         if not prompt:
             raise BizException(code=42001, message="Prompt 不存在")

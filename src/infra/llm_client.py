@@ -11,6 +11,7 @@ from openai import (
     APITimeoutError,
     AsyncOpenAI,
     AuthenticationError,
+    DefaultAsyncHttpxClient,
     RateLimitError,
 )
 from sqlalchemy import select
@@ -181,6 +182,7 @@ def _client(target: LLMTarget, timeout: int) -> AsyncOpenAI:
         base_url=target.base_url,
         timeout=timeout,
         max_retries=0,
+        http_client=DefaultAsyncHttpxClient(follow_redirects=False),
     )
 
 

@@ -69,8 +69,11 @@ async def list_api_keys(
     query = select(ApiKey)
     if params.keyword:
         query = query.where(ApiKey.name.like(f"%{params.keyword}%"))
-    if status and status != "expired":
-        query = query.where(ApiKey.status == status)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    if status == "expired":
+        query = query.where(ApiKey.expires_at.is_not(None), ApiKey.expires_at <= now)
+    elif status:
+        query = query.where(ApiKey.status == status, (ApiKey.expires_at.is_(None)) | (ApiKey.expires_at > now))
     total = await db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = list(
         (
@@ -82,9 +85,6 @@ async def list_api_keys(
         ).all()
     )
     items = [_read(row) for row in rows]
-    if status == "expired":
-        items = [item for item in items if item["status"] == "expired"]
-        total = len(items)
     return ResponseSchema(
         data=PageResult(
             items=items, total=total, page=params.page, page_size=params.page_size
