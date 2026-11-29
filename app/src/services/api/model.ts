@@ -1,4 +1,5 @@
 import { apiClient } from './client';
+import type { SupportedProviderType } from '../types/model';
 
 export interface ProviderRead {
   id: number;
@@ -57,7 +58,7 @@ export const apiModelService = {
 
   async createProvider(data: {
     name: string;
-    type: string;
+    type: SupportedProviderType;
     endpoint: string;
     api_key?: string;
     description?: string;
@@ -69,7 +70,7 @@ export const apiModelService = {
     id: number,
     data: Partial<{
       name: string;
-      type: string;
+      type: SupportedProviderType;
       endpoint: string;
       api_key: string;
       description: string;

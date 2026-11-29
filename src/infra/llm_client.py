@@ -20,10 +20,9 @@ from sqlalchemy.orm import selectinload
 
 from src.core.exceptions import BizException
 from src.modules.model.model import LLMModel
+from src.modules.provider.schema import SUPPORTED_PROVIDER_TYPES
 from src.modules.provider.service import ProviderService
 from src.modules.usage.service import UsageContext, record_usage
-
-SUPPORTED_PROVIDER_TYPES = {"openai", "deepseek", "aliyun", "local", "custom"}
 
 
 @dataclass

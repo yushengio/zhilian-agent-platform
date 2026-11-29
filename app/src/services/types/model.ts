@@ -23,10 +23,22 @@ export type ModelCapability =
 export interface ModelProvider {
   id: string;
   name: string;
-  type: 'openai' | 'anthropic' | 'aliyun' | 'azure' | 'local' | 'custom';
+  // 响应保留历史类型，新建和迁移只使用 SupportedProviderType。
+  type: string;
   status: 'connected' | 'disconnected' | 'error';
   endpoint: string;
   modelCount: number;
   createdAt: string;
   updatedAt: string;
+}
+export const SUPPORTED_PROVIDER_TYPES = [
+  'openai',
+  'deepseek',
+  'aliyun',
+  'local',
+  'custom',
+] as const;
+export type SupportedProviderType = (typeof SUPPORTED_PROVIDER_TYPES)[number];
+export function isSupportedProviderType(value: string): value is SupportedProviderType {
+  return SUPPORTED_PROVIDER_TYPES.some((type) => type === value);
 }

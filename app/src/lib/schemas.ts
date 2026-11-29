@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SUPPORTED_PROVIDER_TYPES } from '@/services/types/model';
 
 const email = z.string().email('请输入有效邮箱');
 const requiredName = z.string().trim().min(1, '此字段必填').max(200, '最多 200 个字符');
@@ -34,7 +35,7 @@ export const permissionSchema = z.object({
 });
 export const providerSchema = z.object({
   name: requiredName,
-  type: requiredName,
+  type: z.enum(SUPPORTED_PROVIDER_TYPES),
   endpoint: z.string().url(),
   api_key: z.string().optional(),
   description: z.string().max(500).optional(),
@@ -70,7 +71,9 @@ export const knowledgeSchema = z.object({
 });
 export const toolSchema = z.object({
   name: requiredName,
-  function_name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/),
+  function_name: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/, '函数名只允许字母、数字、下划线和连字符，长度为 1 到 64'),
   description: z.string().max(2000),
   parameters: z.record(z.string(), z.unknown()),
 });

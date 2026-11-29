@@ -10,7 +10,12 @@ from src.core.exceptions import BizException
 from src.core.url_utils import validate_http_url
 from src.modules.provider.model import ModelProvider
 from src.modules.provider.repository import ProviderRepository
-from src.modules.provider.schema import ProviderCreate, ProviderRead, ProviderUpdate
+from src.modules.provider.schema import (
+    SUPPORTED_PROVIDER_TYPES,
+    ProviderCreate,
+    ProviderRead,
+    ProviderUpdate,
+)
 from src.utils.crypto_utils import decrypt, encrypt
 
 
@@ -90,7 +95,15 @@ class ProviderService:
 
         endpoint = data.endpoint if data.endpoint is not None else provider.endpoint
         provider_type = data.type if data.type is not None else provider.type
-        await self.validate_endpoint(endpoint, provider_type)
+        connection_changed = (
+            endpoint != provider.endpoint
+            or provider_type != provider.type
+            or data.api_key is not None
+        )
+        if connection_changed:
+            if provider_type not in SUPPORTED_PROVIDER_TYPES:
+                raise BizException(code=40006, message="暂不支持该供应商类型，请先调整为支持的 OpenAI 兼容类型")
+            await self.validate_endpoint(endpoint, provider_type)
         # 换地址不能把只写密钥交给新主机；只有本次显式提供的新 Key 可继续使用。
         if endpoint != provider.endpoint and data.api_key is None:
             provider.api_key = None
@@ -133,6 +146,8 @@ class ProviderService:
         started = time.perf_counter()
         headers = {}
         try:
+            if provider.type not in SUPPORTED_PROVIDER_TYPES:
+                raise BizException(code=40006, message="暂不支持该供应商类型，请先调整为支持的 OpenAI 兼容类型")
             await self.validate_endpoint(provider.endpoint, provider.type)
             api_key = await self.get_api_key(provider_id)
         except BizException as exc:

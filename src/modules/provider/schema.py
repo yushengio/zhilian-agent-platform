@@ -1,11 +1,16 @@
+from typing import Literal, get_args
+
 from pydantic import BaseModel
+
+SupportedProviderType = Literal["openai", "deepseek", "aliyun", "local", "custom"]
+SUPPORTED_PROVIDER_TYPES = frozenset(get_args(SupportedProviderType))
 
 
 class ProviderCreate(BaseModel):
     """创建供应商请求"""
 
     name: str
-    type: str  # openai / anthropic / aliyun / azure / local / custom
+    type: SupportedProviderType
     endpoint: str
     api_key: str | None = None
     description: str | None = None

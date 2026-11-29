@@ -29,10 +29,9 @@ import { apiModelService } from '@/services/api/model';
 import type { ProviderRead } from '@/services/api/model';
 import { providerSchema } from '@/lib/schemas';
 import Pagination from '@/components/Pagination';
+import { SUPPORTED_PROVIDER_TYPES, isSupportedProviderType } from '@/services/types/model';
 
 const PAGE_SIZE = 5;
-
-const PROVIDER_TYPES = ['openai', 'deepseek', 'anthropic', 'aliyun', 'azure', 'local', 'custom'];
 
 export default function ModelProviders() {
   const reportLoadError = useLoadError();
@@ -62,6 +61,8 @@ export default function ModelProviders() {
   });
   const [apiKeyVisible, setApiKeyVisible] = useState(false);
   const [validationError, setValidationError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const legacyType = !isSupportedProviderType(form.type);
 
   const loadProviders = useCallback(async () => {
     try {
@@ -80,32 +81,58 @@ export default function ModelProviders() {
   }, [loadProviders]);
 
   const handleSubmit = async () => {
-    const validation = providerSchema.safeParse(form);
+    if (saving) return;
+    const validation = providerSchema.pick({ name: true, description: true }).safeParse(form);
     if (!validation.success) {
       setValidationError(validation.error.issues[0]?.message || '请检查供应商配置');
       return;
     }
     setValidationError('');
     try {
+      setSaving(true);
       if (editingProvider) {
-        const update = {
-          ...form,
-          ...(form.api_key ? { api_key: form.api_key } : { api_key: undefined }),
-        };
+        const update: Parameters<typeof apiModelService.updateProvider>[1] = {};
+        if (form.name !== editingProvider.name) update.name = form.name;
+        if (form.description !== (editingProvider.description ?? ''))
+          update.description = form.description;
+        const connectionChanged =
+          form.type !== editingProvider.type ||
+          form.endpoint !== editingProvider.endpoint ||
+          !!form.api_key;
+        if (connectionChanged) {
+          const connection = providerSchema.safeParse(form);
+          if (!connection.success) {
+            setValidationError(
+              connection.error.issues[0]?.message || '请调整为支持的类型并检查连接配置',
+            );
+            return;
+          }
+          if (form.type !== editingProvider.type) update.type = connection.data.type;
+          if (form.endpoint !== editingProvider.endpoint) update.endpoint = form.endpoint;
+          if (form.api_key) update.api_key = form.api_key;
+        }
         await apiModelService.updateProvider(editingProvider.id, update);
       } else {
-        await apiModelService.createProvider(form);
+        const connection = providerSchema.safeParse(form);
+        if (!connection.success) {
+          setValidationError(connection.error.issues[0]?.message || '请检查供应商连接配置');
+          return;
+        }
+        await apiModelService.createProvider(connection.data);
       }
       setFormOpen(false);
       setEditingProvider(null);
       setForm({ name: '', type: 'openai', endpoint: '', api_key: '', description: '' });
       loadProviders();
-    } catch {
-      void 0;
+    } catch (reason) {
+      setValidationError(reason instanceof Error ? reason.message : '保存供应商失败');
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleEdit = (provider: ProviderRead) => {
+    setValidationError('');
     setEditingProvider(provider);
     setForm({
       name: provider.name,
@@ -130,6 +157,16 @@ export default function ModelProviders() {
   };
 
   const handleTest = async (id: number) => {
+    const provider = providers.find((item) => item.id === id);
+    if (provider && !isSupportedProviderType(provider.type)) {
+      setTestResult({
+        providerId: id,
+        success: false,
+        message: '暂不支持该历史供应商类型，请先调整为支持的 OpenAI 兼容类型',
+        latency_ms: 0,
+      });
+      return;
+    }
     setTestingId(id);
     try {
       const result = await apiModelService.testProviderConnection(id);
@@ -163,12 +200,15 @@ export default function ModelProviders() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">供应商管理</h1>
-          <p className="text-muted-foreground mt-1">配置和管理模型供应商</p>
+          <p className="text-muted-foreground mt-1">
+            配置和管理模型供应商；local 和 custom 均要求 OpenAI 兼容接口。
+          </p>
         </div>
         <PermissionButton
           code="provider:create"
           onClick={() => {
             setEditingProvider(null);
+            setValidationError('');
             setForm({ name: '', type: 'openai', endpoint: '', api_key: '', description: '' });
             setFormOpen(true);
           }}
@@ -210,6 +250,11 @@ export default function ModelProviders() {
                     <TableCell className="font-medium">{provider.name}</TableCell>
                     <TableCell>
                       <Badge variant="outline">{provider.type}</Badge>
+                      {!isSupportedProviderType(provider.type) && (
+                        <p className="text-sm text-amber-600">
+                          历史类型 {provider.type} 暂不支持调用，请编辑并显式调整类型。
+                        </p>
+                      )}
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {provider.endpoint}
@@ -220,6 +265,7 @@ export default function ModelProviders() {
                       <div className="flex items-center gap-2">
                         <PermissionButton
                           code="provider:test"
+                          aria-label={`测试供应商${provider.name}`}
                           variant="ghost"
                           size="sm"
                           onClick={() => handleTest(provider.id)}
@@ -229,6 +275,7 @@ export default function ModelProviders() {
                         </PermissionButton>
                         <PermissionButton
                           code="provider:update"
+                          aria-label={`编辑供应商${provider.name}`}
                           variant="ghost"
                           size="sm"
                           onClick={() => handleEdit(provider)}
@@ -237,6 +284,7 @@ export default function ModelProviders() {
                         </PermissionButton>
                         <PermissionButton
                           code="provider:delete"
+                          aria-label={`删除供应商${provider.name}`}
                           variant="ghost"
                           size="sm"
                           onClick={() => {
@@ -290,21 +338,28 @@ export default function ModelProviders() {
             )}
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>供应商名称</Label>
+                <Label htmlFor="provider-name">供应商名称</Label>
                 <Input
+                  id="provider-name"
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="如：OpenAI"
                 />
               </div>
               <div className="space-y-2">
-                <Label>类型</Label>
+                <Label htmlFor="provider-type">类型</Label>
                 <select
+                  id="provider-type"
                   className="w-full border rounded-md px-3 py-2 text-sm"
                   value={form.type}
                   onChange={(e) => setForm({ ...form, type: e.target.value })}
                 >
-                  {PROVIDER_TYPES.map((t) => (
+                  {legacyType && (
+                    <option value={form.type} disabled>
+                      {form.type}（历史不支持类型）
+                    </option>
+                  )}
+                  {SUPPORTED_PROVIDER_TYPES.map((t) => (
                     <option key={t} value={t}>
                       {t}
                     </option>
@@ -313,20 +368,24 @@ export default function ModelProviders() {
               </div>
             </div>
             <div className="space-y-2">
-              <Label>API端点</Label>
+              <Label htmlFor="provider-endpoint">API端点</Label>
               {editingProvider && form.endpoint !== editingProvider.endpoint && (
                 <p className="text-sm text-amber-600">修改地址后需要重新填写 API Key</p>
               )}
               <Input
+                id="provider-endpoint"
+                disabled={legacyType}
                 value={form.endpoint}
                 onChange={(e) => setForm({ ...form, endpoint: e.target.value })}
                 placeholder="https://api.openai.com/v1"
               />
             </div>
             <div className="space-y-2">
-              <Label>API Key</Label>
+              <Label htmlFor="provider-key">API Key</Label>
               <div className="relative">
                 <Input
+                  id="provider-key"
+                  disabled={legacyType}
                   type={apiKeyVisible ? 'text' : 'password'}
                   value={form.api_key}
                   onChange={(e) => setForm({ ...form, api_key: e.target.value })}
@@ -348,8 +407,9 @@ export default function ModelProviders() {
               )}
             </div>
             <div className="space-y-2">
-              <Label>描述</Label>
+              <Label htmlFor="provider-description">描述</Label>
               <Input
+                id="provider-description"
                 value={form.description}
                 onChange={(e) => setForm({ ...form, description: e.target.value })}
                 placeholder="可选描述"
@@ -359,7 +419,9 @@ export default function ModelProviders() {
               <Button variant="outline" onClick={() => setFormOpen(false)}>
                 取消
               </Button>
-              <Button onClick={handleSubmit}>保存</Button>
+              <Button onClick={handleSubmit} disabled={saving}>
+                {saving ? '保存中...' : '保存'}
+              </Button>
             </div>
           </CardContent>
         </Card>
