@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -56,9 +56,14 @@ export default function ToolCreate() {
   const [functionTouched, setFunctionTouched] = useState(false);
   const [configText, setConfigText] = useState(formatJson(initialConfig));
   const [parametersText, setParametersText] = useState(formatJson(initialParameters));
+  const routeGeneration = useRef(0);
+  const pendingSave = useRef<object | null>(null);
 
   useEffect(() => {
     let active = true;
+    routeGeneration.current += 1;
+    pendingSave.current = null;
+    setSaving(false);
     setOriginal(null);
     setLoadedId(null);
     setLoadError('');
@@ -105,13 +110,22 @@ export default function ToolCreate() {
     }
     return () => {
       active = false;
+      routeGeneration.current += 1;
+      pendingSave.current = null;
     };
   }, [id, editing, allowed, retry]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!allowed || saving || (editing && (!original || loadedId !== id || loading))) return;
+    if (!allowed || pendingSave.current || (editing && (!original || loadedId !== id || loading)))
+      return;
     if (original?.type === 'builtin') return;
+    const generation = routeGeneration.current;
+    const request = {};
+    // 同步占位阻止同一次渲染内重复提交；每次路由加载创建独立代际。
+    pendingSave.current = request;
+    const isCurrent = () =>
+      routeGeneration.current === generation && pendingSave.current === request;
     setError('');
     try {
       const parameters = parseObject(parametersText, '参数');
@@ -138,7 +152,7 @@ export default function ToolCreate() {
           config,
           function_definition,
         });
-        navigate(`/tools/${result.id}`);
+        if (isCurrent()) navigate(`/tools/${result.id}`);
       } else {
         const result = await apiToolService.createTool({
           name,
@@ -147,12 +161,15 @@ export default function ToolCreate() {
           config,
           function_definition,
         });
-        navigate(`/tools/${result.id}`);
+        if (isCurrent()) navigate(`/tools/${result.id}`);
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '保存失败，请重试');
+      if (isCurrent()) setError(reason instanceof Error ? reason.message : '保存失败，请重试');
     } finally {
-      setSaving(false);
+      if (isCurrent()) {
+        pendingSave.current = null;
+        setSaving(false);
+      }
     }
   };
 
