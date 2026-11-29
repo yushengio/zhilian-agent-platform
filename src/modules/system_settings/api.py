@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.base_schema import ResponseSchema
 from src.core.deps import require_permission
 from src.core.exceptions import BizException
-from src.infra.database import get_db
+from src.infra.database import after_commit, get_db
 from src.infra.redis_cache import get_redis_client
 from src.modules.audit.service import audit, audit_write_routes
+from src.modules.model.model import LLMModel
 from src.modules.system_settings.model import SystemSetting
 from src.modules.system_settings.service import (
     SETTING_DEFINITIONS,
@@ -57,36 +58,31 @@ async def write_settings(
         if (
             values["default_model_id"] is not None
             and await db.get(
-                __import__("src.modules.model.model", fromlist=["LLMModel"]).LLMModel,
+                LLMModel,
                 values["default_model_id"],
             )
             is None
         ):
             raise BizException(code=400, message="默认模型不存在")
-        from src.modules.model.model import LLMModel
 
         await db.execute(
-            __import__("sqlalchemy").update(LLMModel).values(is_default=False)
+            update(LLMModel).values(is_default=False)
         )
         if values["default_model_id"] is not None:
             model = await db.get(LLMModel, values["default_model_id"])
             model.is_default = True
+    await db.execute(delete(SystemSetting).where(SystemSetting.key == "default_model_id"))
     for key, value in values.items():
+        if key == "default_model_id":
+            continue
         row = await db.scalar(select(SystemSetting).where(SystemSetting.key == key))
         if row is None:
             db.add(SystemSetting(key=key, value=value, updated_by=user.id))
         else:
             row.value = value
             row.updated_by = user.id
+    after_commit(db, redis.delete, "system:settings:values")
     await db.commit()
-    await redis.delete("system:settings:values")
-    settings = __import__("src.core.config", fromlist=["get_settings"]).get_settings()
-    if "jwt_expire_minutes" in values:
-        settings.JWT_EXPIRE_MINUTES = values["jwt_expire_minutes"]
-    if "monthly_budget_cny" in values:
-        settings.MONTHLY_BUDGET_CNY = values["monthly_budget_cny"]
-    if "kb_max_file_mb" in values:
-        settings.KB_MAX_FILE_MB = values["kb_max_file_mb"]
     await audit(request, user, "config", "system", detail={"keys": list(values)})
     return ResponseSchema(data=await get_effective_values(db, redis))
 

@@ -71,7 +71,7 @@ class AuthService:
                 "email": user.email,
                 "pwd_v": user.password_version,
             }
-            token = encode_jwt(payload)
+            token = encode_jwt(payload, expire_minutes=settings["jwt_expire_minutes"])
             logger.info(f"用户登录成功: username={data.username}")
             return TokenResponse(access_token=token)
         except BizException:

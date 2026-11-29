@@ -13,13 +13,13 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
 # 编码JWT，创建一个令牌。登录成功后，把用户信息传递过来。 生成的令牌以后发给前端。
 # 前端每次请求都需要携带自己的授权令牌。
-def encode_jwt(payload: dict) -> str:
+def encode_jwt(payload: dict, *, expire_minutes: int | None = None) -> str:
     settings = get_settings()
     payload_copy = payload.copy()
     payload_copy.setdefault("jti", secrets.token_urlsafe(16))
     payload_copy.setdefault("pwd_v", 0)
     payload_copy["exp"] = datetime.now(timezone.utc) + timedelta(
-        minutes=settings.JWT_EXPIRE_MINUTES
+        minutes=settings.JWT_EXPIRE_MINUTES if expire_minutes is None else expire_minutes
     )
     payload_copy["iat"] = datetime.now(timezone.utc)
     return jwt.encode(payload_copy, key=settings.JWT_SECRET_KEY, algorithm=ALGORITHM)

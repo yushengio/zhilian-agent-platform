@@ -1,4 +1,4 @@
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from functools import wraps
 
 from fastapi import Request
@@ -6,7 +6,6 @@ from fastapi.routing import APIRoute
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.core.config import get_settings
 from src.core.request_utils import get_client_ip
 from src.infra.database import AsyncSessionLocal
 from src.modules.audit.model import AuditLog
@@ -205,7 +204,10 @@ async def purge_expired_audit_logs():
     from src.infra.database import AsyncSessionLocal
 
     async with AsyncSessionLocal() as db:
-        cutoff = datetime.utcnow() - timedelta(days=get_settings().AUDIT_RETENTION_DAYS)
+        from src.modules.system_settings.service import get_effective_values
+
+        values = await get_effective_values(db)
+        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=values["audit_retention_days"])
         await db.execute(
             AuditLog.__table__.delete().where(AuditLog.created_at < cutoff)
         )

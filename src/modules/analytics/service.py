@@ -66,7 +66,13 @@ async def rebuild_daily_stats(
                 func.sum(func.coalesce(LLMUsageLog.first_token_ms, 0)),
                 func.sum(case((LLMUsageLog.first_token_ms.is_not(None), 1), else_=0)),
             )
-            .where(local_date.between(date_from, date_to))
+            .where(
+                LLMUsageLog.created_at
+                >= datetime.combine(date_from, datetime.min.time()) - timedelta(hours=8),
+                LLMUsageLog.created_at
+                < datetime.combine(date_to + timedelta(days=1), datetime.min.time())
+                - timedelta(hours=8),
+            )
             .group_by(
                 local_date,
                 LLMUsageLog.source,
@@ -175,3 +181,15 @@ def normalize_record(row):
             )
         },
     }
+
+
+async def refresh_daily_stats():
+    """补齐上次汇总日至今的缺口，首次运行最多回填 366 天。"""
+    from src.infra.database import AsyncSessionLocal
+
+    today = (datetime.now(timezone.utc) + timedelta(hours=8)).date()
+    async with AsyncSessionLocal() as db:
+        latest = await db.scalar(select(func.max(UsageDailyStat.stat_date)))
+    earliest = today - timedelta(days=365)
+    start = max(earliest, min(latest, today)) if latest else earliest
+    await rebuild_daily_stats(start, today)

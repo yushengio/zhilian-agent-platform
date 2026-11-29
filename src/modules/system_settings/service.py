@@ -69,6 +69,7 @@ def get_default_values():
         "monthly_budget_cny": settings.MONTHLY_BUDGET_CNY,
         "jwt_expire_minutes": settings.JWT_EXPIRE_MINUTES,
         "kb_max_file_mb": settings.KB_MAX_FILE_MB,
+        "audit_retention_days": settings.AUDIT_RETENTION_DAYS,
     }
 
 
@@ -94,7 +95,7 @@ def validate_settings(values: dict) -> dict:
                 not isinstance(value, int)
                 or isinstance(value, bool)
                 or value < definition["minimum"]
-                or value > definition["maximum"]
+                or value > definition.get("maximum", float("inf"))
             ):
                 raise ValueError(f"{key} 超出允许范围")
         elif kind == "number":
@@ -102,7 +103,7 @@ def validate_settings(values: dict) -> dict:
                 isinstance(value, bool)
                 or not isinstance(value, (int, float))
                 or value < definition["minimum"]
-                or value > definition["maximum"]
+                or value > definition.get("maximum", float("inf"))
             ):
                 raise ValueError(f"{key} 超出允许范围")
         result[key] = value
@@ -110,20 +111,29 @@ def validate_settings(values: dict) -> dict:
 
 
 async def get_effective_values(db, redis=None):
+    import json
+
+    from src.infra.redis_cache import get_redis_client
+    from src.modules.model.model import LLMModel
+
+    if redis is None:
+        redis = await get_redis_client()
     cache_key = "system:settings:values"
-    if redis is not None:
-        cached = await redis.get(cache_key)
-        if cached:
-            import json
-
-            return json.loads(cached)
-    rows = (await db.scalars(select(SystemSetting))).all()
-    values = get_default_values()
-    values.update({row.key: row.value for row in rows})
-    if redis is not None:
-        import json
-
+    cached = await redis.get(cache_key)
+    if cached:
+        values = json.loads(cached)
+    else:
+        rows = (await db.scalars(select(SystemSetting))).all()
+        values = get_default_values()
+        values.update({row.key: row.value for row in rows if row.key != "default_model_id"})
         await redis.set(cache_key, json.dumps(values, ensure_ascii=False), ex=60)
+    # 默认模型只有一个真源；不让配置缓存与模型管理页面各维护一份。
+    values["default_model_id"] = await db.scalar(
+        select(LLMModel.id)
+        .where(LLMModel.is_default.is_(True))
+        .order_by(LLMModel.id)
+        .limit(1)
+    )
     return values
 
 

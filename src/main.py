@@ -1,11 +1,9 @@
 import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
 
 from cryptography.fernet import Fernet
 from fastapi import FastAPI
 from loguru import logger
-from sqlalchemy import select
 from starlette.middleware.cors import CORSMiddleware
 
 from src.core.config import get_settings
@@ -73,18 +71,15 @@ async def lifespan(app: FastAPI):
         logger.warning(f"知识库待处理文档恢复失败，异常类型: {type(exc).__name__}")
 
     from src.infra.redis_cache import _redis_client
-    from src.modules.analytics.service import rebuild_daily_stats
+    from src.modules.analytics.service import refresh_daily_stats
 
     async def refresh_stats():
         while True:
             try:
-                now = datetime.now(timezone.utc) + timedelta(hours=8)
                 if await _redis_client.set(
                     "chenguang:usage-daily-stats-lock", "1", nx=True, ex=590
                 ):
-                    await rebuild_daily_stats(
-                        now.date() - timedelta(days=1), now.date()
-                    )
+                    await refresh_daily_stats()
             except Exception as exc:
                 logger.warning(f"日用量汇总失败，异常类型: {type(exc).__name__}")
             await asyncio.sleep(600)
@@ -131,19 +126,10 @@ async def lifespan(app: FastAPI):
                     "chenguang:api-key-usage-lock", "1", nx=True, ex=55
                 ):
                     from src.infra.database import AsyncSessionLocal
-                    from src.modules.api_key.model import ApiKey
+                    from src.modules.api_key.service import flush_usage
 
                     async with AsyncSessionLocal() as db:
-                        keys = (await db.scalars(select(ApiKey))).all()
-                        for key in keys:
-                            count = await _redis_client.get(f"apikey:usage:{key.id}")
-                            if count:
-                                key.usage_count += int(count)
-                                await _redis_client.delete(f"apikey:usage:{key.id}")
-                            used = await _redis_client.get(f"apikey:last-used:{key.id}")
-                            if used:
-                                key.last_used_at = datetime.fromisoformat(used)
-                        await db.commit()
+                        await flush_usage(db, _redis_client)
             except Exception as exc:
                 logger.warning(f"API Key 用量回写失败，异常类型: {type(exc).__name__}")
             await asyncio.sleep(60)
@@ -151,18 +137,13 @@ async def lifespan(app: FastAPI):
     api_key_task = asyncio.create_task(flush_api_key_usage())
 
     yield
-    for task in (alert_task, audit_task, api_key_task):
+    for task in (stats_task, alert_task, audit_task, api_key_task):
         task.cancel()
-    for task in (alert_task, audit_task, api_key_task):
+    for task in (stats_task, alert_task, audit_task, api_key_task):
         try:
             await task
         except asyncio.CancelledError:
             pass
-    stats_task.cancel()
-    try:
-        await stats_task
-    except asyncio.CancelledError:
-        pass
     # 应用关闭时执行
     # 关闭数据库连接池
     await engine.dispose()

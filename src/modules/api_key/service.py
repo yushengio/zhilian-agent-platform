@@ -56,3 +56,21 @@ async def create_api_key(
     await db.commit()
     await db.refresh(key)
     return key, value
+
+
+async def flush_usage(db, redis):
+    """提交成功后仅扣除已写回数量，保留并发产生的增量。"""
+    keys = (await db.scalars(select(ApiKey).with_for_update())).all()
+    consumed = []
+    for key in keys:
+        counter = f"apikey:usage:{key.id}"
+        count = int(await redis.get(counter) or 0)
+        if count:
+            key.usage_count += count
+            consumed.append((counter, count))
+        used = await redis.get(f"apikey:last-used:{key.id}")
+        if used:
+            key.last_used_at = datetime.fromisoformat(used)
+    await db.commit()
+    for counter, count in consumed:
+        await redis.decrby(counter, count)

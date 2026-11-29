@@ -251,11 +251,13 @@ class KnowledgeService:
             raise BizException(
                 code=43002, message=f"文件扩展名与 MIME 类型不匹配: {ext}"
             )
-        settings = get_settings()
+        from src.modules.system_settings.service import get_effective_values
+
+        max_file_mb = (await get_effective_values(self.db))["kb_max_file_mb"]
         size_bytes = len(file_bytes)
-        if size_bytes > settings.KB_MAX_FILE_MB * 1024 * 1024:
+        if size_bytes > max_file_mb * 1024 * 1024:
             raise BizException(
-                code=43014, message=f"文件大小不能超过 {settings.KB_MAX_FILE_MB}MB"
+                code=43014, message=f"文件大小不能超过 {max_file_mb}MB"
             )
         content_hash = hashlib.sha256(file_bytes).hexdigest()
         duplicate = await self.db.scalar(
