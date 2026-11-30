@@ -100,6 +100,41 @@ async def test_header_origin_uses_actual_http_client_idna_semantics():
     assert same["headers"] == previous["headers"]
 
 
+async def test_new_tool_placeholder_without_prior_secret_returns_business_validation_error(
+    client,
+):
+    from src.modules.tool.model import Tool
+    from test.test_review_20261130 import resources
+    from test.test_security import token_for
+
+    user, *_ = await resources()
+    response = await client.post(
+        "/api/v1/tools",
+        headers={"Authorization": "Bearer " + token_for(user)},
+        json={
+            "name": "placeholder-without-secret",
+            "type": "http_api",
+            "function_definition": {
+                "name": "placeholder_without_secret",
+                "description": "拒绝无来源的密钥占位符",
+                "parameters": {"type": "object"},
+            },
+            "config": {
+                "url": "https://example.test/api",
+                "headers": {"Authorization": "******"},
+            },
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["code"] == 44006
+    assert "占位符" in body["message"]
+    async with AsyncSessionLocal() as db:
+        assert await db.scalar(
+            select(Tool.id).where(Tool.name == "placeholder-without-secret")
+        ) is None
+
+
 async def _archived_tool():
     user, aid, ma, *_ = await resources()
     async with AsyncSessionLocal() as db:

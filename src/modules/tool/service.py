@@ -163,13 +163,14 @@ class ToolService:
         await self._validate_definition(definition)
         try:
             config = validate_http_config(data.config)
+            encrypted_config = self._encrypt_headers(config)
         except Exception as exc:
             raise BizException(code=44006, message=str(exc)) from None
         tool = Tool(
             name=data.name,
             description=data.description,
             type="http_api",
-            config=self._encrypt_headers(config),
+            config=encrypted_config,
             function_definition=definition,
             status="disabled",
             created_by=current_user,

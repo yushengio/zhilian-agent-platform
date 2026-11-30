@@ -144,6 +144,12 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 
 ## 续审修复 A–F（2026-11-30）
 
+### 独立复核Minor小修（2026-11-30）
+
+- 修复新建工具Headers提交无来源的密钥占位符时ValueError泄漏为500：与更新路径统一返回业务码44006；API回归确认未创建数据库记录。
+- RED：`test_review_final_boundaries.py::test_new_tool_placeholder_without_prior_secret_returns_business_validation_error` 原先为未处理ValueError/500；GREEN：该项及R01跨origin旧密钥回归 2 passed。最终后端 `python -m pytest -q --tb=short`：343 passed / 1 skipped / 4 deselected（195.83s）；Ruff及diff check通过。前端未改动。
+- 已同步更新续审交付记录和现有PR说明；此项不需要数据库迁移、服务重启或用户手动处理。
+
 用户授权按 A→F 修复并逐组提交，最终推送现有工作分支/PR并跟进CI，不自行合并。执行计划与契约见 `docs/reviews/2026-11-30-续审修复交付.md`。继续保留原报告和原作品集文档，测试严格 chenguang_test/Redis15，模型全部mock，不操作开发库。
 
 - A / R01 已完成：规范化origin后决定Header占位符保留，跨源清除旧密钥、新值重新加密，前端提示同源规则。移除R01 xfail。后端253passed/1skipped/4deselected/13xfail，Ruff/diff通过；前端tsc/lint/format、56passed/1expectedfail/build通过；Chromium14passed。剩余标记均属于后续组，提交见Git历史“续审修复 A”。起始误重叠的测试结果已明确废弃，最终数据库验收串行通过。
