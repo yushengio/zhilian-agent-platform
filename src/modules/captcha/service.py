@@ -1,12 +1,13 @@
-from src.core.exceptions import BizException
-from src.modules.captcha.schema import CaptchaRead,CaptchaVerifyRequest
-from redis.asyncio.client import Redis
+import base64
 import random
 import string
 import uuid
-from captcha.image import ImageCaptcha
-import base64
 
+from captcha.image import ImageCaptcha
+from redis.asyncio.client import Redis
+
+from src.core.exceptions import BizException
+from src.modules.captcha.schema import CaptchaRead, CaptchaVerifyRequest
 
 
 class CaptchaService:
@@ -17,12 +18,12 @@ class CaptchaService:
 
     def __init__(self, redis: Redis):
         self.redis = redis
-    
+
     def random_code(self) -> str:
         # 生成随机验证码字符
-        code = ''.join(random.choices(string.ascii_uppercase + string.digits, k=4))
+        code = "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
         # 去除可能的易混淆字符
-        code = code.replace('0', 'O').replace('1', 'I').replace('5', 'S')
+        code = code.replace("0", "O").replace("1", "I").replace("5", "S")
         return code
 
     # 创建验证码
@@ -37,12 +38,12 @@ class CaptchaService:
         key = f"{self.CAPTCHA_KEY_PREFIX}{captcha_id}"
 
         # 4. 存储验证码到 Redis
-        await self.redis.set(key,code,ex=self.CAPTCHA_EXPIRE)
+        await self.redis.set(key, code, ex=self.CAPTCHA_EXPIRE)
 
         # ===== 以上 服务端 保存验证码到redis完成 ======
         # ===== 生成验证码图片，并编码为base64字符串 ======
         # 5. 生产验证码图片
-          # 生成图片
+        # 生成图片
         image_captcha = ImageCaptcha(width=162, height=54)
         image_data = image_captcha.generate(code)
         b64 = base64.b64encode(image_data.read()).decode()
@@ -52,22 +53,17 @@ class CaptchaService:
             key=captcha_id,
             image=f"data:image/png;base64,{b64}",
         )
-    
+
     # 验证验证码
     async def verify_captcha(self, captcha: CaptchaVerifyRequest) -> bool:
         # 1. 从 Redis 获取验证码
         key = f"{self.CAPTCHA_KEY_PREFIX}{captcha.key}"
-        # 2. 从redis获取数据
-        stored_code = await self.redis.get(key)
-        print(f"stored_code: {stored_code}")
-        print(f"captcha.code: {captcha.code}")
+        stored_code = await self.redis.getdel(key)
 
         if not stored_code:
-            raise BizException(code = 10001,message="验证码不存在或已过期")
-        
+            raise BizException(code=10001, message="验证码不存在或已过期")
+
         if stored_code.lower() != captcha.code.lower():
-            raise BizException(code = 10002,message="验证码错误")
-        
-        # 3. 删除已验证的验证码
-        await self.redis.delete(key)
+            raise BizException(code=10002, message="验证码错误")
+
         return True

@@ -1,19 +1,28 @@
-import { useState, useEffect } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import Pagination from '@/components/Pagination';
+import PermissionButton from '@/components/PermissionButton';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useLoadError } from '@/hooks/loadError';
+import type { DocumentRead, SegmentRead } from '@/services/api/knowledge';
+import { apiKnowledgeService } from '@/services/api/knowledge';
 import { Loader2 } from 'lucide-react';
-import { knowledgeService } from '@/services/knowledge';
-import type { SegmentRead, DocumentRead } from '@/services/knowledge';
-import Pagination from '@/components/Pagination';
+import { useCallback, useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 
 const PAGE_SIZE = 5;
 
 export default function KnowledgeSegments() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const kbId = Number(id);
@@ -30,22 +39,32 @@ export default function KnowledgeSegments() {
   const [docFilter, setDocFilter] = useState<string>(searchParams.get('document_id') || 'all');
 
   useEffect(() => {
-    knowledgeService.getDocuments(kbId, { page_size: 100 }).then(res => setDocuments(res.items)).catch(console.error);
-  }, [kbId]);
+    apiKnowledgeService
+      .getDocuments(kbId, { page_size: 100 })
+      .then((res) => setDocuments(res.items))
+      .catch(reportLoadError);
+  }, [kbId, reportLoadError]);
 
-  useEffect(() => { loadSegments(); }, [page, docFilter, kbId]);
-
-  const loadSegments = async () => {
+  const loadSegments = useCallback(async () => {
     try {
       setLoading(true);
-      const params: { page: number; page_size: number; document_id?: number } = { page, page_size: PAGE_SIZE };
+      const params: { page: number; page_size: number; document_id?: number } = {
+        page,
+        page_size: PAGE_SIZE,
+      };
       if (docFilter !== 'all') params.document_id = Number(docFilter);
-      const res = await knowledgeService.getSegments(kbId, params);
+      const res = await apiKnowledgeService.getSegments(kbId, params);
       setSegments(res.items);
       setTotal(res.total);
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
-  };
+    } catch {
+      reportLoadError();
+    } finally {
+      setLoading(false);
+    }
+  }, [docFilter, kbId, page, reportLoadError]);
+  useEffect(() => {
+    void loadSegments();
+  }, [loadSegments]);
 
   const handleDocFilterChange = (val: string) => {
     setDocFilter(val);
@@ -61,10 +80,12 @@ export default function KnowledgeSegments() {
 
   const handleSave = async (seg: SegmentRead) => {
     try {
-      await knowledgeService.updateSegment(kbId, seg.id, { content: editContent });
+      await apiKnowledgeService.updateSegment(kbId, seg.id, { content: editContent });
       setEditingId(null);
       loadSegments();
-    } catch (e) { console.error(e); }
+    } catch {
+      void 0;
+    }
   };
 
   return (
@@ -78,23 +99,29 @@ export default function KnowledgeSegments() {
         <div className="flex gap-4">
           <Input placeholder="搜索分段内容..." className="flex-1" />
           <Select value={docFilter} onValueChange={handleDocFilterChange}>
-            <SelectTrigger className="w-[220px]"><SelectValue placeholder="按文档过滤" /></SelectTrigger>
+            <SelectTrigger className="w-[220px]">
+              <SelectValue placeholder="按文档过滤" />
+            </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">全部文档</SelectItem>
-              {documents.map(doc => (
-                <SelectItem key={doc.id} value={String(doc.id)}>{doc.file_name}</SelectItem>
+              {documents.map((doc) => (
+                <SelectItem key={doc.id} value={String(doc.id)}>
+                  {doc.file_name}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center py-12"><Loader2 className="h-6 w-6 animate-spin" /></div>
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
         ) : segments.length === 0 ? (
           <p className="text-center text-muted-foreground py-12">暂无分段数据</p>
         ) : (
           <div className="space-y-4">
-            {segments.map(seg => (
+            {segments.map((seg) => (
               <Card key={seg.id}>
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between">
@@ -108,18 +135,37 @@ export default function KnowledgeSegments() {
                     <div className="flex gap-2">
                       {editingId === seg.id ? (
                         <>
-                          <Button size="sm" onClick={() => handleSave(seg)}>保存</Button>
-                          <Button variant="outline" size="sm" onClick={() => setEditingId(null)}>取消</Button>
+                          <PermissionButton
+                            code="knowledge:update"
+                            size="sm"
+                            onClick={() => handleSave(seg)}
+                          >
+                            保存
+                          </PermissionButton>
+                          <Button variant="outline" size="sm" onClick={() => setEditingId(null)}>
+                            取消
+                          </Button>
                         </>
                       ) : (
-                        <Button variant="ghost" size="sm" onClick={() => handleEdit(seg)}>编辑</Button>
+                        <PermissionButton
+                          code="knowledge:update"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleEdit(seg)}
+                        >
+                          编辑
+                        </PermissionButton>
                       )}
                     </div>
                   </div>
                 </CardHeader>
                 <CardContent>
                   {editingId === seg.id ? (
-                    <Textarea value={editContent} onChange={e => setEditContent(e.target.value)} className="min-h-[100px] font-mono text-sm" />
+                    <Textarea
+                      value={editContent}
+                      onChange={(e) => setEditContent(e.target.value)}
+                      className="min-h-[100px] font-mono text-sm"
+                    />
                   ) : (
                     <p className="text-sm leading-relaxed">{seg.content}</p>
                   )}

@@ -1,7 +1,8 @@
-from sqlalchemy import select, func, or_
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.base_repository import BaseRepository
-from src.modules.knowledge.model import KnowledgeBase, Document, Segment
+from src.modules.knowledge.model import Document, KnowledgeBase, Segment
 
 
 class KnowledgeBaseRepository(BaseRepository[KnowledgeBase]):
@@ -14,14 +15,22 @@ class KnowledgeBaseRepository(BaseRepository[KnowledgeBase]):
         self, offset: int, limit: int, keyword: str | None
     ) -> tuple[list[KnowledgeBase], int]:
         return await self.get_page(
-            offset=offset, limit=limit,
-            keyword=keyword, search_fields=self.SEARCH_FIELDS,
+            offset=offset,
+            limit=limit,
+            keyword=keyword,
+            search_fields=self.SEARCH_FIELDS,
         )
 
 
 class DocumentRepository(BaseRepository[Document]):
     def __init__(self, db: AsyncSession):
         super().__init__(Document, db)
+
+    async def get_all_by_kb(self, kb_id: int) -> list[Document]:
+        result = await self.db.scalars(
+            select(Document).where(Document.knowledge_base_id == kb_id)
+        )
+        return list(result.all())
 
     async def get_page_by_kb(
         self, kb_id: int, offset: int = 0, limit: int = 20, keyword: str | None = None
@@ -65,7 +74,11 @@ class SegmentRepository(BaseRepository[Segment]):
         count_stmt = select(func.count()).select_from(stmt.subquery())
         total = (await self.db.execute(count_stmt)).scalar_one()
 
-        stmt = stmt.order_by(Segment.document_id, Segment.position).offset(offset).limit(limit)
+        stmt = (
+            stmt.order_by(Segment.document_id, Segment.position)
+            .offset(offset)
+            .limit(limit)
+        )
         items = list((await self.db.execute(stmt)).scalars().all())
         return items, total
 
@@ -99,5 +112,6 @@ class SegmentRepository(BaseRepository[Segment]):
     async def delete_by_document(self, doc_id: int) -> None:
         """删除文档的所有分段"""
         from sqlalchemy import delete
+
         stmt = delete(Segment).where(Segment.document_id == doc_id)
         await self.db.execute(stmt)

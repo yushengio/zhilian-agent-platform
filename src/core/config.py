@@ -1,11 +1,17 @@
 # 读取环境变量
-from pydantic_settings import BaseSettings
 from functools import lru_cache
+
+from pydantic_settings import BaseSettings
+
 
 class Settings(BaseSettings):
     APP_NAME: str = "MyApp"
     APP_ENV: str = "development"
     APP_DEBUG: bool = True
+    LLM_FAKE_MODE: bool = False
+    CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
+    TRUST_PROXY_HEADERS: bool = False
+    AUDIT_RETENTION_DAYS: int = 180
 
     DB_HOST: str = "127.0.0.1"
     DB_PORT: int = 3306
@@ -26,6 +32,14 @@ class Settings(BaseSettings):
     MINIO_BUCKET: str = "knowledge-docs"
     MINIO_SECURE: bool = False
 
+    # Milvus 与知识库处理
+    MILVUS_URI: str = "http://localhost:19531"
+    MILVUS_TOKEN: str = ""
+    MILVUS_COLLECTION_PREFIX: str = "cg_kb_"
+    KB_MAX_FILE_MB: int = 20
+    KB_INDEX_CONCURRENCY: int = 2
+    TOOL_HTTP_ALLOW_PRIVATE: bool = False
+
     # 敏感字段加密（Fernet 密钥），任务 02 使用
     ENCRYPTION_KEY: str = ""
 
@@ -36,7 +50,7 @@ class Settings(BaseSettings):
     # 对话模型：DeepSeek
     DEEPSEEK_API_KEY: str = ""
     DEEPSEEK_BASE_URL: str = "https://api.deepseek.com"
-    DEEPSEEK_MODEL: str = "deepseek-chat"
+    DEEPSEEK_MODEL: str = "deepseek-flash"
 
     # 向量化模型
     EMBEDDING_PROVIDER: str = "dashscope"
@@ -44,12 +58,14 @@ class Settings(BaseSettings):
     EMBEDDING_BASE_URL: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
     EMBEDDING_MODEL: str = "qwen3.7-text-embedding-flash"
     EMBEDDING_DIM: int = 1024
+    EMBEDDING_BATCH_SIZE: int = 10
+    EMBEDDING_PRICE_PER_1K: float = 0.000125
+    MONTHLY_BUDGET_CNY: float = 100.0
 
     # 初始管理员（seed_admin.py 使用）
     ADMIN_USERNAME: str = "admin"
     ADMIN_PASSWORD: str = ""
     ADMIN_EMAIL: str = "admin@example.com"
-
 
     LOG_LEVEL: str = "DEBUG"
     LOG_DIR: str = "logs"
@@ -64,6 +80,7 @@ class Settings(BaseSettings):
 
     # 指定环境变量文件
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+
 
 # 保存到内存缓存中。以后直接获取。
 @lru_cache  # lru 把对象实例保存到内存中。这是一种单例的实现

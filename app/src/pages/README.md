@@ -89,3 +89,5 @@ import { AgentList, AgentCreate, AgentDetail } from '@/pages/agent';
 | system | 6 | 系统配置管理 |
 
 **总计：32个页面**
+
+个人资料和密码修改统一使用Profile.tsx（/profile）；无后端支持的个人偏好设置页已移除。

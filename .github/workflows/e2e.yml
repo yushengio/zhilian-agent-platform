@@ -1,0 +1,63 @@
+name: E2E
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: chenguang_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: chenguang_test
+      REDIS_HOST: 127.0.0.1
+      REDIS_DB: 15
+      JWT_SECRET_KEY: ci-e2e-test-secret-not-used-outside-ci-0123456789abcdef
+      ENCRYPTION_KEY: MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA=
+      ADMIN_PASSWORD: ci-e2e-admin-password
+      APP_DEBUG: "false"
+      LLM_FAKE_MODE: "true"
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      MILVUS_URI: http://127.0.0.1:19530
+      MINIO_ENDPOINT: 127.0.0.1:9000
+      E2E_ADMIN_PASSWORD: ci-e2e-admin-password
+      E2E_ADMIN_USERNAME: admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Start MinIO, etcd and Milvus
+        run: |
+          docker network create cg-e2e
+          docker run -d --name cg-minio --network cg-e2e --network-alias cg-minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin milvusdb/minio:RELEASE.2024-12-18T13-15-44Z@sha256:1dce27c494a16bae114774f1cec295493f3613142713130c2d22dd5696be6ad3 server /data
+          docker run -d --name cg-etcd --network cg-e2e --network-alias cg-etcd quay.io/coreos/etcd:v3.5.25 etcd --name cg-etcd --data-dir /etcd --listen-client-urls http://0.0.0.0:2379 --advertise-client-urls http://cg-etcd:2379 --listen-peer-urls http://0.0.0.0:2380 --initial-advertise-peer-urls http://cg-etcd:2380 --initial-cluster cg-etcd=http://cg-etcd:2380 --initial-cluster-token e2e-etcd --initial-cluster-state new
+          docker run -d --name cg-milvus --network cg-e2e -p 19530:19530 -p 9091:9091 -e ETCD_ENDPOINTS=cg-etcd:2379 -e MINIO_ADDRESS=cg-minio:9000 -e MINIO_ACCESS_KEY_ID=minioadmin -e MINIO_SECRET_ACCESS_KEY=minioadmin -e MINIO_BUCKET_NAME=milvus-bucket -e MINIO_USE_SSL=false milvusdb/milvus:v2.6.22 milvus run standalone
+          for i in $(seq 1 60); do curl -fsS http://localhost:9091/healthz && exit 0; sleep 5; done
+          echo "Milvus did not become healthy" >&2
+          docker logs cg-milvus
+          exit 1
+      - run: cd app && npm ci && npx playwright install --with-deps chromium && npm run e2e

@@ -1,105 +1,78 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import StatCard from '@/components/charts/StatCard';
+import TrendChart from '@/components/charts/TrendChart';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useLoadError } from '@/hooks/loadError';
+import { analyticsService } from '@/services/analytics';
+import type { EvaluationStats, UsageStats } from '@/services/types/analytics';
+import { formatCosts } from '@/services/types/analytics';
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
 
 export default function AgentMonitor() {
-
+  const reportLoadError = useLoadError();
+  const { id } = useParams<{ id: string }>();
+  const [usage, setUsage] = useState<UsageStats | null>(null);
+  const [evaluation, setEvaluation] = useState<EvaluationStats | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    Promise.all([
+      analyticsService.getUsageStats({ period: '30d', agent_id: Number(id) }),
+      analyticsService.getEvaluationStats({ period: '30d', agent_id: Number(id) }),
+    ])
+      .then(([u, e]) => {
+        setUsage(u);
+        setEvaluation(e);
+      })
+      .catch(() => reportLoadError());
+  }, [id, reportLoadError]);
+  if (!usage || !evaluation) return <div className="p-6">加载中...</div>;
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-6">
       <div>
-        <h1 className="text-2xl font-bold">Agent监控</h1>
-        <p className="text-muted-foreground">智能客服Agent的实时监控数据</p>
+        <h1 className="text-2xl font-bold">
+          {usage.by_agent[0]?.agent_name || `Agent #${id}`} 监控
+        </h1>
+        <p className="text-muted-foreground">最近 30 天运行情况</p>
       </div>
-
-      <div className="grid grid-cols-4 gap-4">
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">调用量</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">1,247</div>
-            <p className="text-xs text-muted-foreground">今日</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">成功率</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">98.5%</div>
-            <p className="text-xs text-muted-foreground">今日</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">平均延迟</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">1.2s</div>
-            <p className="text-xs text-muted-foreground">今日</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium">Token消耗</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">234K</div>
-            <p className="text-xs text-muted-foreground">今日</p>
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 md:grid-cols-4">
+        <StatCard title="调用次数" value={usage.overview.total_calls} />
+        <StatCard title="成功率" value={`${(usage.overview.success_rate * 100).toFixed(1)}%`} />
+        <StatCard title="平均延迟" value={usage.overview.avg_latency_ms} unit="ms" />
+        <StatCard
+          title="总费用（分币种）"
+          value={formatCosts(
+            usage.overview.costs_by_currency,
+            usage.overview.total_cost,
+            usage.overview.currency,
+          )}
+        />
       </div>
-
-      <Tabs defaultValue="1h">
-        <TabsList>
-          <TabsTrigger value="1h">1小时</TabsTrigger>
-          <TabsTrigger value="24h">24小时</TabsTrigger>
-          <TabsTrigger value="7d">7天</TabsTrigger>
-          <TabsTrigger value="30d">30天</TabsTrigger>
-        </TabsList>
-        <TabsContent value="1h" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>调用量趋势</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-                [折线图占位]
-              </div>
-            </CardContent>
-          </Card>
-          <div className="grid grid-cols-2 gap-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>成功率趋势</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[200px] flex items-center justify-center text-muted-foreground">
-                  [折线图占位]
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle>延迟分布</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[200px] flex items-center justify-center text-muted-foreground">
-                  [柱状图占位]
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-      </Tabs>
-
       <Card>
         <CardHeader>
-          <CardTitle>错误分布</CardTitle>
+          <CardTitle>调用趋势与响应时间</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-[300px] flex items-center justify-center text-muted-foreground">
-            [饼图占位]
-          </div>
+          <TrendChart
+            data={usage.daily.map((item) => ({
+              date: item.date,
+              calls: item.calls,
+              avg_latency_ms: item.avg_latency_ms,
+            }))}
+            series={[
+              { name: '调用次数', key: 'calls', type: 'bar' },
+              { name: '延迟 (ms)', key: 'avg_latency_ms', yAxisIndex: 1 },
+            ]}
+          />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>反馈概览</CardTitle>
+        </CardHeader>
+        <CardContent>
+          点赞率 {(evaluation.overview.like_rate * 100).toFixed(1)}% · 反馈{' '}
+          {evaluation.overview.feedback_count} 条 · 错误率{' '}
+          {(evaluation.overview.error_rate * 100).toFixed(1)}%
         </CardContent>
       </Card>
     </div>

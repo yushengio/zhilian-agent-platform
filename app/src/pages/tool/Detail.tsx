@@ -1,50 +1,64 @@
-import { useState, useEffect } from 'react';
+import { toast } from 'sonner';
+import { useLoadError } from '@/hooks/loadError';
+import PermissionButton from '@/components/PermissionButton';
+import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Play } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { toolService } from '@/services/tool';
-import type { ToolRead } from '@/services/tool';
+import { apiToolService } from '@/services/api/tool';
+import type { ToolRead } from '@/services/api/tool';
 
 export default function ToolDetail() {
+  const reportLoadError = useLoadError();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [tool, setTool] = useState<ToolRead | null>(null);
   const [loading, setLoading] = useState(true);
   const [testInput, setTestInput] = useState('{}');
-  const [testResult, setTestResult] = useState<{ success: boolean; output: any; error: string | null; latency_ms: number } | null>(null);
+  const [testResult, setTestResult] = useState<{
+    success: boolean;
+    output: unknown;
+    error: string | null;
+    latency_ms: number;
+  } | null>(null);
   const [testing, setTesting] = useState(false);
 
-  useEffect(() => {
-    if (id) loadTool();
-  }, [id]);
-
-  const loadTool = async () => {
+  const loadTool = useCallback(async () => {
+    if (!id) return;
     try {
       setLoading(true);
-      const data = await toolService.getTool(Number(id));
+      const data = await apiToolService.getTool(Number(id));
       setTool(data);
-    } catch (error) {
-      console.error('加载工具失败:', error);
+    } catch {
+      reportLoadError();
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, reportLoadError]);
+
+  useEffect(() => {
+    void loadTool();
+  }, [loadTool]);
 
   const handleTest = async () => {
     try {
       setTesting(true);
-      let input: Record<string, any> = {};
-      try { input = JSON.parse(testInput); } catch { alert('输入参数不是合法的JSON'); return; }
-      const result = await toolService.testTool(Number(id), input);
+      let input: Record<string, unknown> = {};
+      try {
+        input = JSON.parse(testInput);
+      } catch {
+        toast.error('输入必须是有效的 JSON');
+        return;
+      }
+      const result = await apiToolService.testTool(Number(id), input);
       setTestResult(result);
-    } catch (error) {
-      console.error('测试失败:', error);
+    } catch {
+      void 0;
     } finally {
       setTesting(false);
     }
@@ -61,32 +75,53 @@ export default function ToolDetail() {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="sm" onClick={() => navigate('/tools')}>
-            <ArrowLeft className="h-4 w-4 mr-2" />返回
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            返回
           </Button>
           <div>
             <h1 className="text-2xl font-bold">{tool.name}</h1>
             <p className="text-muted-foreground">{tool.description}</p>
             <div className="flex gap-2 mt-2">
               <Badge variant={statusVariant}>{tool.status === 'enabled' ? '启用' : '停用'}</Badge>
-              <Badge variant="outline">{tool.type}</Badge>
+              <Badge variant="outline">{tool.type === 'builtin' ? '内置' : 'HTTP API'}</Badge>
             </div>
           </div>
         </div>
-        <Button variant="outline" onClick={() => navigate(`/tools/${id}/edit`)}>编辑</Button>
+        {tool.type !== 'builtin' && (
+          <PermissionButton
+            code="tool:update"
+            variant="outline"
+            onClick={() => navigate(`/tools/${id}/edit`)}
+          >
+            编辑
+          </PermissionButton>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm font-medium">7日调用量</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold">{tool.call_count_7d.toLocaleString()}</div></CardContent>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium">7日调用量</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{tool.call_count_7d.toLocaleString()}</div>
+          </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm font-medium">成功率</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold">{(tool.success_rate * 100).toFixed(1)}%</div></CardContent>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium">成功率</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{tool.success_rate.toFixed(1)}%</div>
+          </CardContent>
         </Card>
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm font-medium">平均延迟</CardTitle></CardHeader>
-          <CardContent><div className="text-2xl font-bold">{tool.avg_latency.toFixed(0)}ms</div></CardContent>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium">平均延迟</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{tool.avg_latency.toFixed(0)}ms</div>
+          </CardContent>
         </Card>
       </div>
 
@@ -98,11 +133,13 @@ export default function ToolDetail() {
 
         <TabsContent value="details" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>基本信息</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle>基本信息</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">工具类型</span>
-                <span>{tool.type}</span>
+                <span>{tool.type === 'builtin' ? '内置' : 'HTTP API'}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">状态</span>
@@ -117,7 +154,9 @@ export default function ToolDetail() {
 
           {tool.function_definition && (
             <Card>
-              <CardHeader><CardTitle>Function Definition</CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle>Function Definition</CardTitle>
+              </CardHeader>
               <CardContent>
                 <pre className="text-sm bg-muted p-4 rounded-lg overflow-auto">
                   {JSON.stringify(tool.function_definition, null, 2)}
@@ -128,7 +167,9 @@ export default function ToolDetail() {
 
           {tool.config && (
             <Card>
-              <CardHeader><CardTitle>配置信息</CardTitle></CardHeader>
+              <CardHeader>
+                <CardTitle>配置信息</CardTitle>
+              </CardHeader>
               <CardContent>
                 <pre className="text-sm bg-muted p-4 rounded-lg overflow-auto">
                   {JSON.stringify(tool.config, null, 2)}
@@ -140,7 +181,9 @@ export default function ToolDetail() {
 
         <TabsContent value="test" className="space-y-4">
           <Card>
-            <CardHeader><CardTitle>参数输入 (JSON)</CardTitle></CardHeader>
+            <CardHeader>
+              <CardTitle>参数输入 (JSON)</CardTitle>
+            </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
                 <Label>输入参数</Label>
@@ -151,10 +194,15 @@ export default function ToolDetail() {
                   placeholder='{"param1": "value1"}'
                 />
               </div>
-              <Button className="w-full" onClick={handleTest} disabled={testing}>
+              <PermissionButton
+                code="tool:test"
+                className="w-full"
+                onClick={handleTest}
+                disabled={testing}
+              >
                 <Play className="h-4 w-4 mr-2" />
                 {testing ? '执行中...' : '执行测试'}
-              </Button>
+              </PermissionButton>
             </CardContent>
           </Card>
 
@@ -166,7 +214,9 @@ export default function ToolDetail() {
                   <Badge variant={testResult.success ? 'default' : 'destructive'}>
                     {testResult.success ? '成功' : '失败'}
                   </Badge>
-                  <span className="text-sm font-normal text-muted-foreground">{testResult.latency_ms}ms</span>
+                  <span className="text-sm font-normal text-muted-foreground">
+                    {testResult.latency_ms}ms
+                  </span>
                 </CardTitle>
               </CardHeader>
               <CardContent>

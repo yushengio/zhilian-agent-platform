@@ -6,9 +6,11 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
+from src.core.base_model import Base
 
 # 加载 .env 配置
 from src.core.config import get_settings
+
 settings = get_settings()
 
 
@@ -30,17 +32,7 @@ if config.config_file_name is not None:
 # 指定自己orm 模型的元数据
 # 没自己写一个orm模块就可以导入模块中的Base类
 # 导入 每个模块的orm模型类
-import src.modules.user.model
-import src.modules.permission.model
-import src.modules.role.model
-import src.modules.provider.model
-import src.modules.model.model
-import src.modules.prompt.model
-import src.modules.knowledge.model
-import src.modules.tool.model
-import src.modules.agent.model
 
-from src.core.base_model import Base
 target_metadata = Base.metadata
 
 # other values from the config, defined by the needs of env.py,
@@ -74,10 +66,21 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=target_metadata)
+    lock = connection.exec_driver_sql(
+        "SELECT GET_LOCK('chenguang_alembic_migration', 120)"
+    ).scalar()
+    if lock != 1:
+        raise RuntimeError("等待 Alembic 数据库迁移锁超时")
+    try:
+        # GET_LOCK 会触发 SQLAlchemy 自动开启事务；锁属于连接，提交不会释放它。
+        # 先结束该事务，让 Alembic 自行管理版本标记提交，避免连接关闭时回滚标记。
+        connection.commit()
+        context.configure(connection=connection, target_metadata=target_metadata)
 
-    with context.begin_transaction():
-        context.run_migrations()
+        with context.begin_transaction():
+            context.run_migrations()
+    finally:
+        connection.exec_driver_sql("SELECT RELEASE_LOCK('chenguang_alembic_migration')")
 
 
 async def run_async_migrations() -> None:

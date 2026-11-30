@@ -1,179 +1,84 @@
-import { useState, useEffect } from 'react';
-import { Save } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import PermissionButton from '@/components/PermissionButton';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { systemService } from '@/services/system';
-import type { SystemSettings } from '@/services/types/system';
+import { useLoadError } from '@/hooks/loadError';
+import { apiSystemService } from '@/services/api/system';
+import type { SettingValue } from '@/services/types/system';
+import { Save } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
 export default function SystemSettings() {
-  const [settings, setSettings] = useState<SystemSettings | null>(null);
-
-  const loadSettings = async () => {
-    try {
-      const data = await systemService.getSettings();
-      setSettings(data);
-    } catch (error) {
-      console.error('加载设置失败:', error);
-    }
-  };
-
+  const reportLoadError = useLoadError();
+  const [settings, setSettings] = useState<Record<string, SettingValue>>({});
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
-    loadSettings();
-  }, []);
-
-  const handleSave = async () => {
-    if (!settings) return;
+    void apiSystemService
+      .getSettings()
+      .then(setSettings)
+      .catch(() => reportLoadError())
+      .finally(() => setLoading(false));
+  }, [reportLoadError]);
+  const update = (key: string, value: unknown) =>
+    setSettings((current) => ({ ...current, [key]: { ...current[key], value } }));
+  const save = async () => {
     try {
-      await systemService.updateSettings(settings);
-      alert('保存成功');
-    } catch (error) {
-      console.error('保存失败:', error);
+      await apiSystemService.updateSettings(
+        Object.fromEntries(Object.entries(settings).map(([key, item]) => [key, item.value])),
+      );
+      toast.success('配置已保存并立即生效');
+    } catch {
+      void 0;
     }
   };
-
-  if (!settings) {
-    return <div className="p-6">加载中...</div>;
-  }
-
+  if (loading) return <div className="p-6">加载中...</div>;
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">系统配置</h1>
-          <p className="text-muted-foreground mt-1">管理系统基本设置</p>
+          <p className="text-muted-foreground">
+            只管理允许动态修改的应用配置，基础设施密钥仍由环境变量管理
+          </p>
         </div>
-        <Button onClick={handleSave}>
-          <Save className="h-4 w-4 mr-2" />
+        <PermissionButton code="system:config" onClick={save}>
+          <Save className="mr-2 h-4 w-4" />
           保存设置
-        </Button>
+        </PermissionButton>
       </div>
-
-      <Tabs defaultValue="basic" className="space-y-4">
-        <TabsList>
-          <TabsTrigger value="basic">基本设置</TabsTrigger>
-          <TabsTrigger value="model">模型配置</TabsTrigger>
-          <TabsTrigger value="email">邮件配置</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="basic" className="space-y-4">
-          <Card>
+      <div className="grid gap-4 md:grid-cols-2">
+        {Object.entries(settings).map(([key, item]) => (
+          <Card key={key}>
             <CardHeader>
-              <CardTitle>基本信息</CardTitle>
-              <CardDescription>配置系统基本信息</CardDescription>
+              <CardTitle className="text-base">{item.description}</CardTitle>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>系统名称</Label>
-                <Input
-                  value={settings.systemName}
-                  onChange={(e) =>
-                    setSettings({ ...settings, systemName: e.target.value })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>系统描述</Label>
-                <Input
-                  value={settings.systemDescription}
-                  onChange={(e) =>
-                    setSettings({ ...settings, systemDescription: e.target.value })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>默认语言</Label>
-                <Input
-                  value={settings.defaultLanguage}
-                  onChange={(e) =>
-                    setSettings({ ...settings, defaultLanguage: e.target.value })
-                  }
-                />
-              </div>
+            <CardContent>
+              <label className="mb-2 block font-mono text-xs text-muted-foreground">{key}</label>
+              <Input
+                type={item.type === 'string' ? 'text' : 'number'}
+                min={item.minimum}
+                max={item.maximum}
+                value={item.value === null ? '' : String(item.value)}
+                onChange={(e) =>
+                  update(
+                    key,
+                    item.type === 'string'
+                      ? e.target.value
+                      : item.type === 'integer' || item.type === 'integer_or_null'
+                        ? e.target.value === ''
+                          ? null
+                          : Number.parseInt(e.target.value, 10)
+                        : Number(e.target.value),
+                  )
+                }
+              />
+              <p className="mt-2 text-xs text-muted-foreground">
+                默认值：{String(item.default ?? '未设置')}
+              </p>
             </CardContent>
           </Card>
-        </TabsContent>
-
-        <TabsContent value="model" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>模型配置</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>默认模型</Label>
-                <Input
-                  value={settings.defaultModel}
-                  onChange={(e) =>
-                    setSettings({ ...settings, defaultModel: e.target.value })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>默认Temperature</Label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  value={settings.defaultTemperature}
-                  onChange={(e) =>
-                    setSettings({ ...settings, defaultTemperature: parseFloat(e.target.value) })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>默认Max Tokens</Label>
-                <Input
-                  type="number"
-                  value={settings.defaultMaxTokens}
-                  onChange={(e) =>
-                    setSettings({ ...settings, defaultMaxTokens: parseInt(e.target.value) })
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="email" className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>邮件配置</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>SMTP服务器</Label>
-                <Input
-                  value={settings.smtpServer}
-                  onChange={(e) =>
-                    setSettings({ ...settings, smtpServer: e.target.value })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>SMTP端口</Label>
-                <Input
-                  type="number"
-                  value={settings.smtpPort}
-                  onChange={(e) =>
-                    setSettings({ ...settings, smtpPort: parseInt(e.target.value) })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>发件人邮箱</Label>
-                <Input
-                  value={settings.senderEmail}
-                  onChange={(e) =>
-                    setSettings({ ...settings, senderEmail: e.target.value })
-                  }
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+        ))}
+      </div>
     </div>
   );
 }

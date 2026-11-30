@@ -1,1 +1,25 @@
-Generic single-database configuration with an async dbapi.
+# 迁移历史说明
+
+迁移按照 Alembic `down_revision` 顺序执行；文件名不保证准确描述实际变更。本文件记录各 revision 的实际内容。已执行过的 revision ID 和迁移正文保持原样。
+
+| Revision | 实际内容 |
+|---|---|
+| `4dfd6f99cbf3` | 初始化迁移链的空基线。 |
+| `af0f23def434` | 历史描述变更，无数据库结构操作。 |
+| `a634a40121c4` | 创建 `users` 用户表及用户名、邮箱索引。 |
+| `b2e3349a95a9` | 扩展用户资料字段。 |
+| `bb889f7a47e2` | 再扩展用户资料字段。 |
+| `4b88a7dc3af1` | 创建 `permissions`、`roles`、`role_permissions`、`user_roles` RBAC 表。 |
+| `dba27c2c010c` | 创建 `model_providers` 供应商表。 |
+| `970adb756ea9` | 空迁移；虽文件名指向 models 表，但没有数据库操作。 |
+| `aaef35a014e7` | 创建 `models` 表。 |
+| `5c1b6df00e83` | 创建 `knowledge_bases`、`documents`、`segments`，同时创建 `prompts`、`prompt_versions`。 |
+| `cd4754f0e4da` | 创建 `tools`、`agents`、`agent_versions`。 |
+| `d858feccac09` | 增加知识库分块、检索和文档处理配置字段。 |
+| `dcf131c88b0c` | 创建模型调用与向量化用量表 `llm_usage_logs` 和查询索引。 |
+| `91d54019ad99` | 增加 RAG 文档哈希、处理状态及知识库索引字段。 |
+| `9903938583ea` | 创建工具调用日志、对话、消息表；扩展工具状态和统计字段。 |
+| `a9e4d9176b21` | 创建按日汇总表 `usage_daily_stats`。 |
+| `c7f78fe3a102` | 增加用户密码版本和对话 API Key 关联；创建 API Key、审计日志、告警规则/事件、系统配置表和索引。 |
+
+在线迁移通过 MySQL `GET_LOCK('chenguang_alembic_migration', 120)` 串行化，适用于多 worker 启动。常规操作仍使用 `python -m alembic upgrade head`；修改表结构必须新增 revision，不要回写已执行迁移。

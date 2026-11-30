@@ -1,206 +1,377 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { toolService } from '@/services/tool';
+import { apiToolService, type ToolRead } from '@/services/api/tool';
+import { usePermission } from '@/hooks/usePermission';
+import { toolSchema } from '@/lib/schemas';
 
-interface ToolParameter {
-  name: string; type: string; required: boolean; description: string;
+const initialConfig = {
+  method: 'GET',
+  url: '',
+  headers: {},
+  timeout: 10000,
+  body_template: null,
+  max_response_chars: 4000,
+};
+const initialParameters = { type: 'object', properties: {}, required: [] };
+const formatJson = (value: unknown) => JSON.stringify(value, null, 2);
+function normalizedOrigin(value: unknown): string {
+  const url = new URL(String(value));
+  url.hostname = url.hostname.replace(/\.$/, '');
+  return url.origin;
 }
+function parseObject(value: string, field: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(value);
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${field}必须是 JSON 对象`);
+  }
+  return parsed as Record<string, unknown>;
+}
+const makeFunctionName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64) || 'tool';
 
 export default function ToolCreate() {
+  const { id } = useParams<{ id: string }>();
+  const editing = id !== undefined;
+  const allowed = usePermission(editing ? 'tool:update' : 'tool:create');
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState({
-    name: '', description: '', type: 'api',
-    config: { method: 'GET', url: '', headers: {} as Record<string, string>, timeout: 10000 },
-    parameters: [] as ToolParameter[],
-  });
-  const [newHeader, setNewHeader] = useState({ key: '', value: '' });
-  const [newParam, setNewParam] = useState<ToolParameter>({ name: '', type: 'string', required: true, description: '' });
+  const [original, setOriginal] = useState<ToolRead | null>(null);
+  const [loadedId, setLoadedId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(editing);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [functionName, setFunctionName] = useState('');
+  const [functionDescription, setFunctionDescription] = useState('');
+  const [functionTouched, setFunctionTouched] = useState(false);
+  const [configText, setConfigText] = useState(formatJson(initialConfig));
+  const [parametersText, setParametersText] = useState(formatJson(initialParameters));
+  const routeGeneration = useRef(0);
+  const pendingSave = useRef<object | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setLoading(true);
-      const function_definition = {
-        name: formData.name.toLowerCase().replace(/\s+/g, '_'),
-        description: formData.description,
-        parameters: {
-          type: 'object',
-          properties: formData.parameters.reduce((acc, p) => { acc[p.name] = { type: p.type, description: p.description }; return acc; }, {} as Record<string, any>),
-          required: formData.parameters.filter((p) => p.required).map((p) => p.name),
-        },
-      };
-      await toolService.createTool({ name: formData.name, description: formData.description, type: formData.type, config: formData.config, function_definition });
-      navigate('/tools');
-    } catch (error) {
-      console.error('创建工具失败:', error);
-    } finally {
+  useEffect(() => {
+    let active = true;
+    routeGeneration.current += 1;
+    pendingSave.current = null;
+    setSaving(false);
+    setOriginal(null);
+    setLoadedId(null);
+    setLoadError('');
+    setError('');
+    if (!editing) {
+      setName('');
+      setDescription('');
+      setFunctionName('');
+      setFunctionDescription('');
+      setFunctionTouched(false);
+      setConfigText(formatJson(initialConfig));
+      setParametersText(formatJson(initialParameters));
       setLoading(false);
+    } else if (allowed) {
+      setLoading(true);
+      const toolId = Number(id);
+      if (!Number.isSafeInteger(toolId) || toolId <= 0) {
+        setLoadError('工具不存在');
+        setLoading(false);
+      } else {
+        apiToolService
+          .getTool(toolId)
+          .then((tool) => {
+            if (!active) return;
+            setOriginal(tool);
+            setLoadedId(id);
+            setName(tool.name);
+            setDescription(tool.description ?? '');
+            setFunctionName(String(tool.function_definition?.name ?? ''));
+            setFunctionDescription(String(tool.function_definition?.description ?? ''));
+            setFunctionTouched(true);
+            setConfigText(formatJson(tool.config ?? initialConfig));
+            setParametersText(
+              formatJson(tool.function_definition?.parameters ?? initialParameters),
+            );
+          })
+          .catch((reason) => {
+            if (active) setLoadError(reason instanceof Error ? reason.message : '工具加载失败');
+          })
+          .finally(() => {
+            if (active) setLoading(false);
+          });
+      }
+    }
+    return () => {
+      active = false;
+      routeGeneration.current += 1;
+      pendingSave.current = null;
+    };
+  }, [id, editing, allowed, retry]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!allowed || pendingSave.current || (editing && (!original || loadedId !== id || loading)))
+      return;
+    if (original?.type === 'builtin') return;
+    const generation = routeGeneration.current;
+    const request = {};
+    // 同步占位阻止同一次渲染内重复提交；每次路由加载创建独立代际。
+    pendingSave.current = request;
+    const isCurrent = () =>
+      routeGeneration.current === generation && pendingSave.current === request;
+    setError('');
+    try {
+      const parameters = parseObject(parametersText, '参数');
+      if (parameters.type !== 'object') throw new Error('参数 JSON Schema 的 type 必须为 object');
+      const config = parseObject(configText, 'HTTP 配置');
+      const validation = toolSchema.safeParse({
+        name,
+        function_name: functionName,
+        description,
+        parameters,
+      });
+      if (!validation.success)
+        throw new Error(validation.error.issues[0]?.message || '请检查工具配置');
+      const function_definition = {
+        name: functionName,
+        description: functionDescription || description,
+        parameters,
+      };
+      setSaving(true);
+      if (editing && original) {
+        const result = await apiToolService.updateTool(original.id, {
+          name,
+          description,
+          config,
+          function_definition,
+        });
+        if (isCurrent()) navigate(`/tools/${result.id}`);
+      } else {
+        const result = await apiToolService.createTool({
+          name,
+          description,
+          type: 'http_api',
+          config,
+          function_definition,
+        });
+        if (isCurrent()) navigate(`/tools/${result.id}`);
+      }
+    } catch (reason) {
+      if (isCurrent()) setError(reason instanceof Error ? reason.message : '保存失败，请重试');
+    } finally {
+      if (isCurrent()) {
+        pendingSave.current = null;
+        setSaving(false);
+      }
     }
   };
 
-  const addHeader = () => {
-    if (newHeader.key && newHeader.value) {
-      setFormData({ ...formData, config: { ...formData.config, headers: { ...formData.config.headers, [newHeader.key]: newHeader.value } } });
-      setNewHeader({ key: '', value: '' });
-    }
-  };
+  if (!allowed) return <div className="p-6">无权限访问</div>;
+  if (editing && (loading || (!loadError && loadedId !== id)))
+    return <div className="p-6">加载中...</div>;
+  if (loadError)
+    return (
+      <div className="space-y-3 p-6">
+        <p role="alert">{loadError}</p>
+        <Button onClick={() => setRetry((value) => value + 1)}>重试</Button>
+      </div>
+    );
+  if (original?.type === 'builtin')
+    return <div className="p-6">内置工具由平台维护，不能在此修改配置。</div>;
 
-  const removeHeader = (key: string) => {
-    const { [key]: _, ...rest } = formData.config.headers;
-    setFormData({ ...formData, config: { ...formData.config, headers: rest } });
-  };
-
-  const addParameter = () => {
-    if (newParam.name && newParam.description) {
-      setFormData({ ...formData, parameters: [...formData.parameters, { ...newParam }] });
-      setNewParam({ name: '', type: 'string', required: true, description: '' });
+  let config: Record<string, unknown> = {};
+  let configValid = true;
+  try {
+    config = parseObject(configText, 'HTTP 配置');
+  } catch {
+    configValid = false;
+  }
+  const updateConfig = (field: string, value: unknown) =>
+    setConfigText(formatJson({ ...config, [field]: value }));
+  let originChanged = false;
+  if (original && configValid) {
+    try {
+      originChanged = normalizedOrigin(original.config?.url) !== normalizedOrigin(config.url);
+    } catch {
+      originChanged = true;
     }
-  };
+  }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col h-full">
-      {/* header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b bg-white shrink-0">
-        <div className="flex items-center gap-3">
-          <Button type="button" variant="ghost" size="sm" onClick={() => navigate('/tools')}>
-            <ArrowLeft className="h-4 w-4 mr-1" />返回
-          </Button>
-          <div>
-            <h1 className="text-xl font-bold">注册工具</h1>
-            <p className="text-xs text-muted-foreground">配置新的工具供 Agent 调用</p>
-          </div>
-        </div>
+    <form onSubmit={handleSubmit} className="space-y-5 p-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">{editing ? '编辑工具' : '注册工具'}</h1>
         <div className="flex gap-2">
-          <Button type="button" variant="outline" onClick={() => navigate('/tools')}>取消</Button>
-          <Button type="submit" disabled={loading}>{loading ? '创建中...' : '创建工具'}</Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => navigate(editing ? `/tools/${id}` : '/tools')}
+          >
+            取消
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? '保存中...' : editing ? '保存修改' : '创建工具'}
+          </Button>
         </div>
       </div>
-
-      {/* 两栏 */}
-      <div className="flex-1 overflow-hidden grid grid-cols-2 gap-0">
-        {/* 左：基本信息 */}
-        <div className="overflow-y-auto p-6 space-y-4 border-r">
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">基本信息</CardTitle></CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>工具名称 *</Label>
-                <Input value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="例如：天气查询" required />
-              </div>
-              <div className="space-y-1.5">
-                <Label>工具描述 *</Label>
-                <Textarea value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="描述工具的功能和用途" rows={4} required />
-              </div>
-              <div className="space-y-1.5">
-                <Label>工具类型 *</Label>
-                <Select value={formData.type} onValueChange={(v) => setFormData({ ...formData, type: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="api">HTTP API</SelectItem>
-                    <SelectItem value="function">自定义函数</SelectItem>
-                    <SelectItem value="database">数据库</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* 右：API配置 + 参数 */}
-        <div className="overflow-y-auto p-6 space-y-4">
-          {formData.type === 'api' && (
-            <Card>
-              <CardHeader className="pb-3"><CardTitle className="text-base">HTTP API 配置</CardTitle></CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-4 gap-3">
-                  <div className="space-y-1.5">
-                    <Label>方法</Label>
-                    <Select value={formData.config.method} onValueChange={(v) => setFormData({ ...formData, config: { ...formData.config, method: v } })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="GET">GET</SelectItem>
-                        <SelectItem value="POST">POST</SelectItem>
-                        <SelectItem value="PUT">PUT</SelectItem>
-                        <SelectItem value="DELETE">DELETE</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="col-span-3 space-y-1.5">
-                    <Label>请求 URL *</Label>
-                    <Input value={formData.config.url} onChange={(e) => setFormData({ ...formData, config: { ...formData.config, url: e.target.value } })} placeholder="https://api.example.com/endpoint" />
-                  </div>
-                </div>
-                <div className="space-y-1.5">
-                  <Label>超时(毫秒)</Label>
-                  <Input type="number" value={formData.config.timeout} onChange={(e) => setFormData({ ...formData, config: { ...formData.config, timeout: parseInt(e.target.value) } })} />
-                </div>
-                <div className="space-y-2">
-                  <Label>请求头</Label>
-                  {Object.entries(formData.config.headers).map(([key, value]) => (
-                    <div key={key} className="flex gap-2">
-                      <Input value={key} disabled className="flex-1" />
-                      <Input value={value} disabled className="flex-1" />
-                      <Button type="button" variant="ghost" size="sm" onClick={() => removeHeader(key)}><Trash2 className="h-4 w-4" /></Button>
-                    </div>
-                  ))}
-                  <div className="flex gap-2">
-                    <Input placeholder="Header名称" value={newHeader.key} onChange={(e) => setNewHeader({ ...newHeader, key: e.target.value })} className="flex-1" />
-                    <Input placeholder="Header值" value={newHeader.value} onChange={(e) => setNewHeader({ ...newHeader, value: e.target.value })} className="flex-1" />
-                    <Button type="button" variant="outline" size="sm" onClick={addHeader}><Plus className="h-4 w-4" /></Button>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">参数定义</CardTitle></CardHeader>
-            <CardContent className="space-y-3">
-              {formData.parameters.map((param, index) => (
-                <div key={index} className="flex items-center gap-2 p-2 border rounded-lg text-sm">
-                  <span className="font-medium w-24 truncate">{param.name}</span>
-                  <span className="text-muted-foreground w-16">{param.type}</span>
-                  <span className="text-muted-foreground w-10">{param.required ? '必填' : '可选'}</span>
-                  <span className="text-muted-foreground flex-1 truncate">{param.description}</span>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setFormData({ ...formData, parameters: formData.parameters.filter((_, i) => i !== index) })}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))}
-              <div className="grid grid-cols-5 gap-2">
-                <Input placeholder="参数名" value={newParam.name} onChange={(e) => setNewParam({ ...newParam, name: e.target.value })} />
-                <Select value={newParam.type} onValueChange={(v) => setNewParam({ ...newParam, type: v })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="string">string</SelectItem>
-                    <SelectItem value="number">number</SelectItem>
-                    <SelectItem value="boolean">boolean</SelectItem>
-                    <SelectItem value="object">object</SelectItem>
-                    <SelectItem value="array">array</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select value={newParam.required ? 'true' : 'false'} onValueChange={(v) => setNewParam({ ...newParam, required: v === 'true' })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="true">必填</SelectItem>
-                    <SelectItem value="false">可选</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Input placeholder="描述" value={newParam.description} onChange={(e) => setNewParam({ ...newParam, description: e.target.value })} />
-                <Button type="button" variant="outline" onClick={addParameter}><Plus className="h-4 w-4 mr-1" />添加</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>基本信息</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <label className="block space-y-2">
+              工具名称
+              <Input
+                aria-label="工具名称"
+                required
+                value={name}
+                onChange={(event) => {
+                  setName(event.target.value);
+                  if (!functionTouched) setFunctionName(makeFunctionName(event.target.value));
+                }}
+              />
+            </label>
+            <label className="block space-y-2">
+              工具描述
+              <Textarea
+                aria-label="工具描述"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            </label>
+            <label className="block space-y-2">
+              函数名
+              <Input
+                aria-label="函数名"
+                required
+                maxLength={64}
+                value={functionName}
+                onChange={(event) => {
+                  setFunctionTouched(true);
+                  setFunctionName(event.target.value);
+                }}
+              />
+            </label>
+            <label className="block space-y-2">
+              函数描述
+              <Textarea
+                aria-label="函数描述"
+                value={functionDescription}
+                onChange={(event) => setFunctionDescription(event.target.value)}
+                placeholder="留空时使用工具描述"
+              />
+            </label>
+            <p className="text-sm text-muted-foreground">
+              HTTP API 工具；启停状态通过工具列表管理。
+            </p>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>HTTP API 配置</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <label className="block space-y-2">
+              请求 URL
+              <Input
+                aria-label="请求 URL"
+                disabled={!configValid}
+                value={String(config.url ?? '')}
+                onChange={(event) => updateConfig('url', event.target.value)}
+              />
+            </label>
+            <label className="block space-y-2">
+              HTTP 方法
+              <select
+                aria-label="HTTP 方法"
+                className="rounded border p-2"
+                disabled={!configValid}
+                value={String(config.method ?? 'GET')}
+                onChange={(event) => updateConfig('method', event.target.value)}
+              >
+                {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((method) => (
+                  <option key={method}>{method}</option>
+                ))}
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-2">
+                超时（毫秒）
+                <Input
+                  aria-label="超时（毫秒）"
+                  type="number"
+                  min={1000}
+                  max={30000}
+                  disabled={!configValid}
+                  value={Number(config.timeout ?? 10000)}
+                  onChange={(event) => updateConfig('timeout', Number(event.target.value))}
+                />
+              </label>
+              <label className="block space-y-2">
+                最大响应字符
+                <Input
+                  aria-label="最大响应字符"
+                  type="number"
+                  min={1}
+                  max={20000}
+                  disabled={!configValid}
+                  value={Number(config.max_response_chars ?? 4000)}
+                  onChange={(event) =>
+                    updateConfig('max_response_chars', Number(event.target.value))
+                  }
+                />
+              </label>
+            </div>
+            <label className="block space-y-2">
+              HTTP 配置 JSON
+              <Textarea
+                aria-label="HTTP 配置 JSON"
+                className="min-h-72 font-mono"
+                value={configText}
+                onChange={(event) => setConfigText(event.target.value)}
+              />
+            </label>
+            <p className="text-sm text-muted-foreground">
+              配置 method、url、headers、timeout（毫秒）、body_template 和 max_response_chars。保留
+              Header 的 ****** 表示同源地址下沿用原密钥，替换为新值可更新，删除键可移除。
+            </p>
+            {originChanged && (
+              <p role="status" className="text-sm text-amber-600">
+                目标协议、主机或端口已变化，旧 Header 密钥将清除；请在 JSON 中替换为新值。
+              </p>
+            )}
+          </CardContent>
+        </Card>
       </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>参数定义</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <label className="block space-y-2">
+            参数 JSON Schema
+            <Textarea
+              aria-label="参数 JSON Schema"
+              className="min-h-64 font-mono"
+              value={parametersText}
+              onChange={(event) => setParametersText(event.target.value)}
+            />
+          </label>
+        </CardContent>
+      </Card>
     </form>
   );
 }

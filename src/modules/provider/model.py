@@ -1,10 +1,12 @@
 from sqlalchemy import String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+
 from src.core.base_model import BaseModel
 
 
 class ModelProvider(BaseModel):
     """模型供应商表"""
+
     __tablename__ = "model_providers"
 
     name: Mapped[str] = mapped_column(String(100), comment="供应商名称")
@@ -12,8 +14,9 @@ class ModelProvider(BaseModel):
         String(50), comment="供应商类型: openai/anthropic/aliyun/azure/local/custom"
     )
     status: Mapped[str] = mapped_column(
-        String(50), default="disconnected",
-        comment="连接状态: connected/disconnected/error"
+        String(50),
+        default="disconnected",
+        comment="连接状态: connected/disconnected/error",
     )
     endpoint: Mapped[str] = mapped_column(String(500), comment="API端点地址")
     api_key: Mapped[str | None] = mapped_column(

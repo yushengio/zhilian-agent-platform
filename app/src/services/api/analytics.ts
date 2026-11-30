@@ -1,23 +1,30 @@
 import { apiClient } from './client';
-import type { UsageStats, CostStats, EvaluationStats } from '../types/analytics';
+import type { CostStats, EvaluationStats, UsageStats } from '../types/analytics';
+
+export type AnalyticsFilters = {
+  period?: string;
+  start_date?: string;
+  end_date?: string;
+  agent_id?: number;
+  model_id?: number;
+  currency?: string;
+};
 
 export const apiAnalyticsService = {
-  async getUsageStats(params?: any): Promise<UsageStats> {
+  getUsageStats(params: AnalyticsFilters = {}): Promise<UsageStats> {
     return apiClient.get('/analytics/usage', { params });
   },
-
-  async getCostStats(params?: any): Promise<CostStats> {
+  getCostStats(params: AnalyticsFilters = {}): Promise<CostStats> {
     return apiClient.get('/analytics/cost', { params });
   },
-
-  async getEvaluationStats(params?: any): Promise<EvaluationStats> {
+  getEvaluationStats(params: AnalyticsFilters = {}): Promise<EvaluationStats> {
     return apiClient.get('/analytics/evaluation', { params });
   },
-
-  async exportReport(type: string, format: string): Promise<Blob> {
-    return apiClient.get(`/analytics/${type}/export`, {
-      params: { format },
-      responseType: 'blob',
-    });
+  exportReport(
+    type: 'usage' | 'cost' | 'evaluation',
+    format = 'csv',
+    params: AnalyticsFilters = {},
+  ) {
+    return apiClient.getBlob(`/analytics/${type}/export`, { ...params, format });
   },
 };

@@ -1,230 +1,207 @@
-import { useEffect, useState } from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Activity, TrendingUp, DollarSign, Bot, AlertCircle, CheckCircle2, Info } from 'lucide-react'
-import { dashboardService } from '@/services/dashboard'
-import type { DashboardStats, TrendData, AgentRanking, Alert, ResourceUsage } from '@/services/types/dashboard'
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bot, Database, Wrench } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { dashboardService } from '@/services/dashboard';
+import { apiAuthService } from '@/services/api/auth';
+import type {
+  DashboardStats,
+  TrendData,
+  AgentRanking,
+  Alert,
+  ResourceUsage,
+} from '@/services/types/dashboard';
+import TrendChart from '@/components/charts/TrendChart';
+import StatCard from '@/components/charts/StatCard';
+import { formatMoney } from '@/services/types/analytics';
 
 export default function Dashboard() {
-  const [stats, setStats] = useState<DashboardStats | null>(null)
-  const [trends, setTrends] = useState<TrendData[]>([])
-  const [topAgents, setTopAgents] = useState<AgentRanking[]>([])
-  const [alerts, setAlerts] = useState<Alert[]>([])
-  const [resources, setResources] = useState<ResourceUsage[]>([])
-  const [loading, setLoading] = useState(true)
-
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [trends, setTrends] = useState<TrendData[]>([]);
+  const [agents, setAgents] = useState<AgentRanking[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [resources, setResources] = useState<ResourceUsage[]>([]);
   useEffect(() => {
-    loadData()
-  }, [])
-
-  const loadData = async () => {
-    try {
-      const [statsData, trendsData, agentsData, alertsData, resourcesData] = await Promise.all([
-        dashboardService.getDashboardStats(),
-        dashboardService.getTrendData(),
-        dashboardService.getTopAgents(),
-        dashboardService.getRecentAlerts(),
-        dashboardService.getResourceUsage()
-      ])
-      setStats(statsData)
-      setTrends(trendsData)
-      setTopAgents(agentsData)
-      setAlerts(alertsData)
-      setResources(resourcesData)
-    } catch (error) {
-      console.error('Failed to load dashboard data:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const formatNumber = (num: number) => {
-    if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`
-    if (num >= 1000) return `${(num / 1000).toFixed(1)}K`
-    return num.toString()
-  }
-
-  const getTrendIcon = (trend: number) => {
-    if (trend > 0) return <TrendingUp className="h-3 w-3 text-green-600" />
-    if (trend < 0) return <TrendingUp className="h-3 w-3 text-red-600 rotate-180" />
-    return null
-  }
-
-  const getAlertIcon = (level: string) => {
-    switch (level) {
-      case 'error':
-      case 'critical':
-        return <AlertCircle className="h-4 w-4 text-red-600" />
-      case 'warning':
-        return <AlertCircle className="h-4 w-4 text-yellow-600" />
-      case 'info':
-        return <Info className="h-4 w-4 text-blue-600" />
-      default:
-        return <CheckCircle2 className="h-4 w-4 text-green-600" />
-    }
-  }
-
-  if (loading) {
+    let mounted = true;
+    void apiAuthService
+      .getPermissions()
+      .then(async (permissions) => {
+        if (!mounted) return;
+        const canRead = permissions.includes('analytics:read');
+        setAllowed(canRead);
+        if (!canRead) return;
+        const values = await Promise.all([
+          dashboardService.getDashboardStats(),
+          dashboardService.getTrendData(),
+          dashboardService.getTopAgents(),
+          dashboardService.getRecentAlerts(),
+          dashboardService.getResourceUsage(),
+        ]);
+        if (mounted) {
+          setStats(values[0]);
+          setTrends(values[1]);
+          setAgents(values[2]);
+          setAlerts(values[3]);
+          setResources(values[4]);
+        }
+      })
+      .catch(() => mounted && setAllowed(false));
+    return () => {
+      mounted = false;
+    };
+  }, []);
+  if (allowed === null) return <div className="p-6">加载中...</div>;
+  if (!allowed)
     return (
-      <div className="flex items-center justify-center h-full">
-        <div className="text-muted-foreground">加载中...</div>
+      <div className="space-y-5 p-6">
+        <h1 className="text-3xl font-bold">欢迎使用辰光 Agent 平台</h1>
+        <p className="text-muted-foreground">你可以从这些快捷入口开始工作。</p>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild>
+            <Link to="/agents">
+              <Bot className="mr-2 h-4 w-4" />
+              Agent 管理
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/knowledge">
+              <Database className="mr-2 h-4 w-4" />
+              知识库
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/tools">
+              <Wrench className="mr-2 h-4 w-4" />
+              工具管理
+            </Link>
+          </Button>
+        </div>
       </div>
-    )
-  }
-
+    );
   return (
-    <div className="p-6 space-y-6">
+    <div className="space-y-6 p-6">
       <div>
-        <h2 className="text-3xl font-bold tracking-tight">工作台</h2>
-        <p className="text-muted-foreground">欢迎回来，查看平台运行状态</p>
+        <h1 className="text-3xl font-bold">工作台</h1>
+        <p className="text-muted-foreground">平台今日用量和运行情况</p>
       </div>
-
-      {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">今日调用量</CardTitle>
-            <Activity className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats?.todayCalls.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground flex items-center mt-1">
-              {getTrendIcon(stats?.todayCallsTrend || 0)}
-              <span className="ml-1">较昨日 {stats?.todayCallsTrend > 0 ? '+' : ''}{stats?.todayCallsTrend}%</span>
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Token消耗</CardTitle>
-            <Activity className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{formatNumber(stats?.tokenUsage || 0)}</div>
-            <p className="text-xs text-muted-foreground flex items-center mt-1">
-              {getTrendIcon(stats?.tokenUsageTrend || 0)}
-              <span className="ml-1">较昨日 {stats?.tokenUsageTrend > 0 ? '+' : ''}{stats?.tokenUsageTrend}%</span>
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">费用估算</CardTitle>
-            <DollarSign className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">¥{stats?.cost.toLocaleString()}</div>
-            <p className="text-xs text-muted-foreground flex items-center mt-1">
-              {getTrendIcon(stats?.costTrend || 0)}
-              <span className="ml-1">较昨日 {stats?.costTrend > 0 ? '+' : ''}{stats?.costTrend}%</span>
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">活跃Agent</CardTitle>
-            <Bot className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{stats?.activeAgents}/{stats?.totalAgents}</div>
-            <p className="text-xs text-muted-foreground flex items-center mt-1">
-              {getTrendIcon(stats?.activeAgentsTrend || 0)}
-              <span className="ml-1">较昨日 {stats?.activeAgentsTrend}</span>
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Trends and Rankings */}
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* Agent Rankings */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Agent排行榜</CardTitle>
-            <CardDescription>调用量Top 5的Agent</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {topAgents.map((agent, index) => (
-                <div key={agent.agentId} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-sm font-bold text-primary">
-                      {index + 1}
-                    </div>
-                    <div>
-                      <p className="font-medium">{agent.agentName}</p>
-                      <p className="text-sm text-muted-foreground">{agent.calls.toLocaleString()}次调用</p>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-green-600">{agent.successRate}%</p>
-                    <p className="text-xs text-muted-foreground">{agent.avgLatency}s</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Recent Alerts */}
-        <Card>
-          <CardHeader>
-            <CardTitle>最近告警</CardTitle>
-            <CardDescription>系统告警事件</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {alerts.map((alert) => (
-                <div key={alert.id} className="flex items-start gap-3 p-3 border rounded-lg">
-                  {getAlertIcon(alert.level)}
-                  <div className="flex-1">
-                    <p className="text-sm font-medium">{alert.message}</p>
-                    <p className="text-xs text-muted-foreground mt-1">{alert.time}</p>
-                  </div>
-                  <Badge variant={alert.status === 'resolved' ? 'secondary' : 'default'}>
-                    {alert.status === 'resolved' ? '已处理' : '未处理'}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Resource Usage */}
+      {stats && (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            title="今日调用"
+            value={stats.today_calls.toLocaleString()}
+            compare={stats.today_calls_trend}
+          />
+          <StatCard
+            title="今日 Tokens"
+            value={stats.today_tokens.toLocaleString()}
+            compare={stats.today_tokens_trend}
+          />
+          <StatCard
+            title={`今日费用（${stats.currency ?? 'CNY'}）`}
+            value={formatMoney(stats.today_cost, stats.currency ?? 'CNY')}
+            compare={stats.today_cost_trend}
+          />
+          <StatCard
+            title="运行中 Agent"
+            value={`${stats.active_agent_count} / ${stats.agent_count}`}
+            unit="个"
+          />
+        </div>
+      )}
+      {stats?.costs_by_currency && (
+        <p className="flex flex-wrap gap-3 text-sm text-muted-foreground">
+          其他币种费用（分别累计，不换汇）：
+          {Object.entries(stats.costs_by_currency)
+            .filter(([currency]) => currency !== (stats.currency ?? 'CNY'))
+            .map(([currency, value]) => (
+              <span key={currency}>{formatMoney(value, currency)}</span>
+            ))}
+        </p>
+      )}
       <Card>
         <CardHeader>
-          <CardTitle>资源用量</CardTitle>
-          <CardDescription>系统资源使用情况</CardDescription>
+          <CardTitle>最近 7 天调用与 Token</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {resources.map((resource) => (
-              <div key={resource.name} className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-medium">{resource.name}</span>
-                  <span className="text-muted-foreground">
-                    {resource.used.toLocaleString()} / {resource.total.toLocaleString()} {resource.unit}
-                  </span>
-                </div>
-                <div className="w-full bg-secondary rounded-full h-2">
-                  <div
-                    className={`h-2 rounded-full transition-all ${
-                      resource.percentage > 80 ? 'bg-red-500' :
-                      resource.percentage > 60 ? 'bg-yellow-500' : 'bg-primary'
-                    }`}
-                    style={{ width: `${resource.percentage}%` }}
-                  />
-                </div>
-                <p className="text-xs text-muted-foreground">{resource.percentage}% 已使用</p>
+          <TrendChart
+            data={trends.map((item) => ({ ...item }))}
+            series={[
+              { name: '调用次数', key: 'calls', type: 'bar' },
+              { name: 'Token', key: 'tokens', type: 'line', yAxisIndex: 1 },
+            ]}
+          />
+        </CardContent>
+      </Card>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>高频 Agent</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {agents.map((item) => (
+              <div
+                key={item.agent_id}
+                className="flex items-center justify-between border-b pb-2 text-sm"
+              >
+                <span>{item.agent_name}</span>
+                <span>
+                  {item.calls} 次 · 成功率 {(item.success_rate * 100).toFixed(1)}% ·{' '}
+                  {item.avg_latency_ms} ms
+                </span>
               </div>
             ))}
-          </div>
+            {agents.length === 0 && <p className="text-sm text-muted-foreground">暂无调用记录</p>}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>最近异常</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {alerts.map((item, index) => (
+              <Link
+                key={`${item.time}-${index}`}
+                to={item.link}
+                className="block border-b pb-2 text-sm"
+              >
+                <span className={item.level === 'error' ? 'text-destructive' : 'text-amber-600'}>
+                  {item.message}
+                </span>
+                <span className="ml-2 text-xs text-muted-foreground">
+                  {new Date(item.time).toLocaleString('zh-CN')}
+                </span>
+              </Link>
+            ))}
+            {alerts.length === 0 && (
+              <p className="text-sm text-muted-foreground">最近 24 小时没有异常</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>资源使用</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+          {resources.map((item) => (
+            <div key={item.name} className="rounded border p-3">
+              <p className="text-sm text-muted-foreground">{item.name}</p>
+              <p className="mt-1 font-semibold">
+                {item.unit === 'CNY'
+                  ? `¥${item.used.toFixed(4)} / ¥${(item.total ?? 0).toFixed(2)}`
+                  : `${item.used.toLocaleString()} ${item.unit}`}
+              </p>
+              {item.unit === 'CNY' && (
+                <p className="text-xs text-muted-foreground">
+                  预算使用 {(item.percentage ?? 0).toFixed(1)}%
+                </p>
+              )}
+            </div>
+          ))}
         </CardContent>
       </Card>
     </div>
-  )
+  );
 }

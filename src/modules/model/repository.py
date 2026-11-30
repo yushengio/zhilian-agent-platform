@@ -1,11 +1,13 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.core.base_repository import BaseRepository
 from src.modules.model.model import LLMModel
 
 
 class ModelRepository(BaseRepository[LLMModel]):
     """搜索字段：按模型名称或模型标识符搜索"""
+
     SEARCH_FIELDS = ["name", "model_id"]
 
     def __init__(self, db: AsyncSession):
@@ -25,17 +27,30 @@ class ModelRepository(BaseRepository[LLMModel]):
 
     async def get_default_model(self) -> LLMModel | None:
         """获取默认模型"""
-        stmt = select(LLMModel).where(LLMModel.is_default == True)
+        stmt = select(LLMModel).where(LLMModel.is_default.is_(True))
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
     async def search_page(
-        self, offset: int, limit: int, keyword: str | None
+        self,
+        offset: int,
+        limit: int,
+        keyword: str | None,
+        provider_id: int | None = None,
     ) -> tuple[list[LLMModel], int]:
         """分页 + 搜索"""
-        return await self.get_page(
-            offset=offset,
-            limit=limit,
-            keyword=keyword,
-            search_fields=self.SEARCH_FIELDS,
+        stmt = select(LLMModel)
+        if provider_id is not None:
+            stmt = stmt.where(LLMModel.provider_id == provider_id)
+        if keyword:
+            stmt = stmt.where(
+                LLMModel.name.like(f"%{keyword}%")
+                | LLMModel.model_id.like(f"%{keyword}%")
+            )
+        total = int(
+            await self.db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
         )
+        result = await self.db.execute(
+            stmt.order_by(LLMModel.id).offset(offset).limit(limit)
+        )
+        return list(result.scalars().all()), total
