@@ -1,0 +1,16 @@
+{
+  "database": "chenguang_test",
+  "states": [
+    {
+      "COMMAND": "Sleep",
+      "STATE": "",
+      "connections": 40
+    },
+    {
+      "COMMAND": "Query",
+      "STATE": "waiting for handler commit",
+      "connections": 1
+    }
+  ],
+  "open_transactions": 0
+}

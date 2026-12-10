@@ -194,77 +194,78 @@ async def prepare_agent_chat(
                 )
             ).all()
         )
-    async with AsyncSessionLocal() as session:
-        if conversation_id is None:
-            conversation = Conversation(
-                agent_id=agent.id,
-                agent_name=agent.name,
-                agent_version=version_name,
-                user_id=user_id,
-                source=source,
-                api_key_id=api_key_id,
-                title=message[:50],
-                status="active",
-                tags=[],
-                variables=values,
-            )
-            session.add(conversation)
-            await session.flush()
-        else:
-            conversation = await session.get(Conversation, conversation_id)
-        user_message = Message(
-            conversation_id=conversation.id,
-            role="user",
-            content=message,
-            status="success",
+    # 复用请求会话，避免持有读连接时再次申请写连接。
+    session = db
+    if conversation_id is None:
+        conversation = Conversation(
+            agent_id=agent.id,
+            agent_name=agent.name,
+            agent_version=version_name,
+            user_id=user_id,
+            source=source,
+            api_key_id=api_key_id,
+            title=message[:50],
+            status="active",
+            tags=[],
+            variables=values,
         )
-        session.add(user_message)
+        session.add(conversation)
         await session.flush()
-        if api_key_id is not None:
-            session.expire(conversation, ["api_key_id"])
-        conversation.message_count += 1
-        conversation.last_message_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        await session.commit()
-        conversation_id = conversation.id
-        message_id = user_message.id
-        history_records = list(
-            (
-                await session.scalars(
-                    select(Message)
-                    .where(
-                        Message.conversation_id == conversation_id,
-                        Message.id != message_id,
-                    )
-                    .order_by(Message.id)
+    else:
+        conversation = await session.get(Conversation, conversation_id)
+    user_message = Message(
+        conversation_id=conversation.id,
+        role="user",
+        content=message,
+        status="success",
+    )
+    session.add(user_message)
+    await session.flush()
+    if api_key_id is not None:
+        session.expire(conversation, ["api_key_id"])
+    conversation.message_count += 1
+    conversation.last_message_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    await session.commit()
+    conversation_id = conversation.id
+    message_id = user_message.id
+    history_records = list(
+        (
+            await session.scalars(
+                select(Message)
+                .where(
+                    Message.conversation_id == conversation_id,
+                    Message.id != message_id,
                 )
-            ).all()
-        )
-        history = []
-        replayable_calls = set()
-        for index, item in enumerate(history_records):
-            if item.role == "tool" and item.tool_call_id not in replayable_calls:
-                continue
-            if item.role != "tool":
-                replayable_calls = set()
-            payload = {"role": item.role, "content": item.content}
-            if item.tool_calls:
-                matched_results = set()
-                for following in history_records[index + 1 :]:
-                    if following.role != "tool":
-                        break
-                    matched_results.add(following.tool_call_id)
-                # 中断时保留原始审计消息，SDK历史只回放已有结果的调用，不重执行缺失工具。
-                complete = [
-                    call
-                    for call in item.tool_calls
-                    if call.get("id") in matched_results
-                ]
-                if complete:
-                    payload["tool_calls"] = complete
-                    replayable_calls.update(call["id"] for call in complete)
-            if item.tool_call_id:
-                payload["tool_call_id"] = item.tool_call_id
-            history.append(payload)
+                .order_by(Message.id)
+            )
+        ).all()
+    )
+    history = []
+    replayable_calls = set()
+    for index, item in enumerate(history_records):
+        if item.role == "tool" and item.tool_call_id not in replayable_calls:
+            continue
+        if item.role != "tool":
+            replayable_calls = set()
+        payload = {"role": item.role, "content": item.content}
+        if item.tool_calls:
+            matched_results = set()
+            for following in history_records[index + 1 :]:
+                if following.role != "tool":
+                    break
+                matched_results.add(following.tool_call_id)
+            # 中断时保留原始审计消息，SDK历史只回放已有结果的调用，不重执行缺失工具。
+            complete = [
+                call for call in item.tool_calls if call.get("id") in matched_results
+            ]
+            if complete:
+                payload["tool_calls"] = complete
+                replayable_calls.update(call["id"] for call in complete)
+        if item.tool_call_id:
+            payload["tool_call_id"] = item.tool_call_id
+        history.append(payload)
+    # 历史已物化，流式模型与后续账单不得占用请求读事务的连接。
+    await session.commit()
 
     return RuntimeContext(
         agent_id=agent_id,

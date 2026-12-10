@@ -1,0 +1,9 @@
+{
+  "successful_requests": 1241,
+  "unique_conversations": 1241,
+  "completed_conversations": 1241,
+  "conversations_with_successful_assistant": 1241,
+  "usage_log_rows": 1800,
+  "tool_call_log_rows": 559,
+  "all_successful_persisted": true
+}

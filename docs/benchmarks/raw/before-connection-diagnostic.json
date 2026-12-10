@@ -1,0 +1,11 @@
+{
+  "database": "chenguang_test",
+  "states": [
+    {
+      "COMMAND": "Sleep",
+      "STATE": "",
+      "connections": 21
+    }
+  ],
+  "open_transactions": 10
+}

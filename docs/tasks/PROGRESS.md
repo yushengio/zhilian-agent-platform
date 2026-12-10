@@ -169,8 +169,8 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 | 任务 | 状态 | 提交 | 验收 |
 |---|---|---|---|
 | 11 提示词变量替换 | 已完成 | `8529072` | 356 passed / 1 skipped / 4 deselected；前端 78 tests、tsc/lint/format/build 通过；Chromium API 模拟 1 passed；测试库变量迁移升降级通过。见 delivery/11.md |
-| 12 工具接入扩展 | 已完成 | 本任务提交 | 405 passed / 1 skipped / 4 deselected；前端80 tests与tsc/lint/format/build，Chromium3 passed；测试库新迁移升降级、真实SQL与SDK闭环通过。独立审查未返回有效结果，见delivery/12.md |
-| 13 压测与效率实测 | 未开始 | — | — |
+| 12 工具接入扩展 | 已完成 | `418e624` | 405 passed / 1 skipped / 4 deselected；前端80 tests与tsc/lint/format/build，Chromium3 passed；测试库新迁移升降级、真实SQL与SDK闭环通过。独立审查未返回有效结果，见delivery/12.md |
+| 13 压测与效率实测 | 已完成 | 本任务提交 | 414 passed / 1 skipped / 4 deselected；前端80 tests、tsc/lint/format/build通过。29阶段9079请求保留；4worker纯对话200路682/682、P95首内容1214ms达标；1worker工具10路33/33、P95 1769ms。人工计时留空。见delivery/13.md |
 | 14 作品集整理 | 未开始 | — | — |
 
 执行取舍：遵循附件直接连续执行；在当前检出切工作分支，避免复制任何 `.env`。测试启动器显式禁用 dotenv 源，凭据仅使用 Compose 内的合成默认值。

@@ -1,0 +1,37 @@
+[
+  {
+    "file": "single-worker-before.json",
+    "stages": 8,
+    "requests_checked": 2616,
+    "sha256": "dd0a6200cf615e065ad18c840f14a4df19bcf408a186e36d1c6e59d0c70098d2",
+    "valid": true
+  },
+  {
+    "file": "single-worker-after.json",
+    "stages": 8,
+    "requests_checked": 2134,
+    "sha256": "eb84261401f31687c09174a00312c9fc03bafe0777f5df07b48e410497696040",
+    "valid": true
+  },
+  {
+    "file": "two-worker-after.json",
+    "stages": 8,
+    "requests_checked": 2969,
+    "sha256": "b769797016e20a8b0d1005b17205f4bf2edc579a980997b348b911d09c1956c1",
+    "valid": true
+  },
+  {
+    "file": "four-worker-target.json",
+    "stages": 2,
+    "requests_checked": 1241,
+    "sha256": "d9726eae0e15c13a0fa29b9ab2fd08a4f34c54c9518bdcaffbcbc854fc3ad602",
+    "valid": true
+  },
+  {
+    "file": "low-concurrency-after.json",
+    "stages": 3,
+    "requests_checked": 119,
+    "sha256": "396a9a210d464bfe7c281d4c14235cfb059b2dd798dc0b638e1a7d75042de101",
+    "valid": true
+  }
+]
