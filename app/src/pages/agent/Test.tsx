@@ -2,6 +2,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeft, Plus } from 'lucide-react';
 import AgentChatWorkspace from './AgentChatWorkspace';
 import useAgentTest from './useAgentTest';
+import AgentVariableInputs from './AgentVariableInputs';
 export default function AgentTest() {
   const vm = useAgentTest();
   const { navigate, agentId, agent, modelName, useDraft, setUseDraft, newConversation } = vm;
@@ -22,6 +23,7 @@ export default function AgentTest() {
         <div className="flex items-center gap-2">
           <Button
             variant={useDraft ? 'default' : 'outline'}
+            disabled={vm.loading || vm.conversationId !== null}
             size="sm"
             onClick={() => setUseDraft(true)}
           >
@@ -29,6 +31,7 @@ export default function AgentTest() {
           </Button>
           <Button
             variant={!useDraft ? 'default' : 'outline'}
+            disabled={vm.loading || vm.conversationId !== null}
             size="sm"
             onClick={() => setUseDraft(false)}
           >
@@ -41,6 +44,15 @@ export default function AgentTest() {
         </div>
       </div>
 
+      <AgentVariableInputs
+        definitions={vm.variableDefinitions}
+        values={vm.variableValues}
+        locked={vm.loading || vm.conversationId !== null}
+        onChange={(name, value) =>
+          vm.setVariableValues((current) => ({ ...current, [name]: value }))
+        }
+        error={vm.variableError}
+      />
       <AgentChatWorkspace vm={vm} />
     </div>
   );

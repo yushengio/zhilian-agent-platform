@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { useLoadError } from '@/hooks/loadError';
 import { useConfirm } from '@/hooks/useConfirm';
-import type { AgentChatEvent, AgentRead } from '@/services/api/agent';
+import type { AgentChatEvent, AgentRead, AgentConfig } from '@/services/api/agent';
 import { apiAgentService } from '@/services/api/agent';
 import { apiModelService } from '@/services/api/model';
 import { conversationService } from '@/services/conversation';
@@ -28,6 +28,11 @@ export default function useAgentTest() {
   const [input, setInput] = useState('');
   const [conversationId, setConversationId] = useState<number | null>(null);
   const [useDraft, setUseDraft] = useState(true);
+  const [publishedConfig, setPublishedConfig] = useState<AgentConfig | null>(null);
+  const [configLoading, setConfigLoading] = useState(false);
+  const [variableValues, setVariableValues] = useState<Record<string, string>>({});
+  const [variableError, setVariableError] = useState('');
+  const variableDefinitions = (useDraft ? agent?.config : publishedConfig)?.variables ?? [];
   const [loading, setLoading] = useState(false);
   const [retrieval, setRetrieval] = useState<AgentChatEvent['chunks']>([]);
   const [toolEvents, setToolEvents] = useState<
@@ -45,6 +50,27 @@ export default function useAgentTest() {
   const [rawEvents, setRawEvents] = useState<Array<{ event: string; data: AgentChatEvent }>>([]);
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const configRequestRef = useRef(0);
+  const changeConfig = (draft: boolean) => {
+    const token = ++configRequestRef.current;
+    setUseDraft(draft);
+    setVariableValues({});
+    setVariableError('');
+    setConfigLoading(!draft);
+    if (draft) return;
+    apiAgentService
+      .getAgentVersions(agentId)
+      .then((versions) => {
+        if (configRequestRef.current === token)
+          setPublishedConfig(versions.find((v) => v.is_current)?.config ?? null);
+      })
+      .catch(() => {
+        if (configRequestRef.current === token) reportLoadError();
+      })
+      .finally(() => {
+        if (configRequestRef.current === token) setConfigLoading(false);
+      });
+  };
   useEffect(() => {
     if (!Number.isInteger(agentId)) return;
     apiAgentService
@@ -65,7 +91,15 @@ export default function useAgentTest() {
   }, [messages]);
   const handleEvent = (event: string, data: AgentChatEvent) => {
     setRawEvents((current) => [...current, { event, data }]);
-    if (event === 'conversation' && data.conversation_id) setConversationId(data.conversation_id);
+    if (event === 'conversation' && data.conversation_id) {
+      setConversationId(data.conversation_id);
+      if (data.variables)
+        setVariableValues(
+          Object.fromEntries(
+            Object.entries(data.variables).map(([name, value]) => [name, String(value)]),
+          ),
+        );
+    }
     if (event === 'retrieval') setRetrieval(data.chunks || []);
     if (event === 'reasoning' && data.delta) {
       setMessages((current) =>
@@ -139,7 +173,31 @@ export default function useAgentTest() {
   };
   const sendMessage = async (value = input) => {
     const message = value.trim();
-    if (!message || loading) return;
+    if (!message || loading || configLoading) return;
+    const variables: Record<string, string | number | boolean> = {};
+    if (conversationId === null) {
+      if (!useDraft && !publishedConfig) {
+        toast.error('Agent 尚未发布版本');
+        return;
+      }
+      for (const v of variableDefinitions) {
+        const value = variableValues[v.name] ?? v.default_value ?? '';
+        if (value === '') {
+          if (v.required) {
+            setVariableError(`请填写变量 ${v.name}`);
+            return;
+          }
+          continue;
+        }
+        if (v.type === 'number' && !Number.isFinite(Number(value))) {
+          setVariableError(`变量 ${v.name} 必须为数字`);
+          return;
+        }
+        variables[v.name] =
+          v.type === 'number' ? Number(value) : v.type === 'boolean' ? value === 'true' : value;
+      }
+    }
+    setVariableError('');
     setInput('');
     setLoading(true);
     setMessages((current) => [
@@ -157,7 +215,12 @@ export default function useAgentTest() {
     try {
       await apiAgentService.chat(
         agentId,
-        { message, conversation_id: conversationId, use_draft: useDraft },
+        {
+          message,
+          conversation_id: conversationId,
+          use_draft: useDraft,
+          ...(conversationId === null && variableDefinitions.length ? { variables } : {}),
+        },
         handleEvent,
         controller.signal,
       );
@@ -171,6 +234,8 @@ export default function useAgentTest() {
   const newConversation = () => {
     abortRef.current?.abort();
     setConversationId(null);
+    setVariableValues({});
+    setVariableError('');
     setMessages(
       agent?.config?.welcome_message
         ? [{ role: 'assistant', content: agent.config.welcome_message }]
@@ -243,7 +308,12 @@ export default function useAgentTest() {
     conversationId,
     setConversationId,
     useDraft,
-    setUseDraft,
+    variableDefinitions,
+    variableValues,
+    setVariableValues,
+    variableError,
+    configLoading,
+    setUseDraft: changeConfig,
     loading,
     setLoading,
     retrieval,

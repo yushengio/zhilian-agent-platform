@@ -22,9 +22,15 @@ export default function AgentDebugPanel({ vm }: { vm: ReturnType<typeof useAgent
           <TabsContent value="reasoning" className="space-y-3">
             {rawEvents
               .filter((item) =>
-                ['conversation', 'retrieval', 'reasoning', 'usage', 'done', 'error'].includes(
-                  item.event,
-                ),
+                [
+                  'conversation',
+                  'retrieval',
+                  'reasoning',
+                  'usage',
+                  'done',
+                  'error',
+                  'debug',
+                ].includes(item.event),
               )
               .map((item, index) => (
                 <div key={index} className="rounded border p-3 text-sm">

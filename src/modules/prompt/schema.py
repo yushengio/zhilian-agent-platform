@@ -1,4 +1,6 @@
-from pydantic import BaseModel, model_validator
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
 
 from src.core.base_schema import UtcDateTime
 
@@ -6,10 +8,10 @@ from src.core.base_schema import UtcDateTime
 class PromptVariableSchema(BaseModel):
     """Prompt 变量定义"""
 
-    name: str
-    type: str = "string"  # string / number / boolean / text
+    name: str = Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+    type: Literal["string", "number", "boolean", "text"] = "string"
     description: str = ""
-    default_value: str | None = None
+    default_value: str | None = Field(default=None, max_length=2000)
     required: bool = True
 
 

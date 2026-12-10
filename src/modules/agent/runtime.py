@@ -3,7 +3,7 @@ import hashlib
 import json
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -23,6 +23,11 @@ from src.infra.llm_client import (
 )
 from src.modules.agent.model import Agent, AgentVersion
 from src.modules.agent.schema import AgentConfigSchema
+from src.modules.agent.variables import (
+    prepare_variables,
+    render_prompt,
+    resolve_variables,
+)
 from src.modules.agent.version_snapshot import read_snapshot
 from src.modules.conversation.model import Conversation, Message
 from src.modules.knowledge.processing.parsers import count_tokens
@@ -51,6 +56,8 @@ class RuntimeContext:
     source: str = "agent_debug"
     api_key_id: int | None = None
     rag_tool_allowed: bool = True
+    variables: dict | None = None
+    variable_warnings: list[str] = field(default_factory=list)
 
 
 def _event(name: str, data: dict) -> str:
@@ -101,6 +108,7 @@ async def prepare_agent_chat(
     use_draft: bool,
     source: str = "debug",
     api_key_id: int | None = None,
+    variables: dict | None = None,
 ) -> RuntimeContext:
     agent = await db.scalar(
         select(Agent).options(selectinload(Agent.versions)).where(Agent.id == agent_id)
@@ -138,6 +146,7 @@ async def prepare_agent_chat(
     if model_id is None:
         raise BizException(code=45007, message="Agent 未配置模型且没有可用默认模型")
     target = await resolve_target(db, model_id)
+    existing = None
     if conversation_id is not None:
         existing = await db.scalar(
             select(Conversation).where(
@@ -150,6 +159,24 @@ async def prepare_agent_chat(
         )
         if existing is None:
             raise BizException(code=45008, message="对话不存在或无权访问")
+
+    if existing is not None:
+        values = existing.variables
+        if variables is not None:
+            requested = resolve_variables(config.variables, variables)
+            if requested != (values or {}):
+                raise BizException(code=45011, message="会话变量不可修改，请新开会话")
+        if values is None or not config.variables:
+            rendered, warnings = config.system_prompt, []
+        else:
+            rendered, warnings = render_prompt(
+                config.system_prompt, values, {v.name for v in config.variables}
+            )
+    else:
+        rendered, values, warnings = prepare_variables(
+            config.system_prompt, config.variables, variables
+        )
+    config = config.model_copy(update={"system_prompt": rendered})
 
     enabled_tools: list[Tool] = []
     rag_tool_status = await db.scalar(
@@ -179,6 +206,7 @@ async def prepare_agent_chat(
                 title=message[:50],
                 status="active",
                 tags=[],
+                variables=values,
             )
             session.add(conversation)
             await session.flush()
@@ -252,6 +280,8 @@ async def prepare_agent_chat(
         source="agent_api" if source == "api" else "agent_debug",
         api_key_id=api_key_id,
         rag_tool_allowed=rag_tool_status != "disabled",
+        variables=values,
+        variable_warnings=warnings,
     )
 
 
@@ -453,8 +483,11 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             {
                 "conversation_id": context.conversation_id,
                 "message_id": context.user_message_id,
+                **({"variables": context.variables} if context.source == "agent_debug" else {}),
             },
         )
+        if context.variable_warnings and context.source == "agent_debug":
+            yield _event("debug", {"message": "提示词包含未定义的占位符，已原样保留", "undefined_variables": context.variable_warnings})
         async with asyncio.timeout(context.config.timeout):
             current = {"role": "user", "content": message}
             system_content = context.config.system_prompt
@@ -871,7 +904,8 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 await session.commit()
         raise
     except Exception as exc:
-        logger.exception(f"Agent 对话失败 agent_id={context.agent_id}")
+        # 不捕获局部变量，避免渲染后的提示词和会话变量进入异常日志。
+        logger.error(f"Agent 对话失败 agent_id={context.agent_id} type={type(exc).__name__}")
         final_status = "error"
         failed_usage = {}
         if isinstance(exc, LLMOutputLimitError):

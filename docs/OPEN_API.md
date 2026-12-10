@@ -33,3 +33,15 @@ print(response.json())
 ```
 
 `conversation_id` 可用于同一 API Key 的多轮会话；更换 Key 后不能访问旧会话。
+
+## 提示词变量
+
+Agent 配置的 `variables` 定义随发布版本冻结。请求可传 `variables` 对象，最多 20 项，值为字符串、数字或布尔值，字符串最长 2000。仅替换系统提示词中的 `{{name}}`（允许名称两侧空格），不执行表达式，也不递归解析替换值。请求值覆盖默认值；缺少必填、未知变量或类型错误返回业务码 `45010`。number 可传数字字符串，boolean 可传 true/false 或对应字符串。可选无值替换为空串；未定义占位符原样保留。空定义的旧 Agent 保持提示词原文。
+
+```json
+{"message":"你好","stream":true,"variables":{"customer":"演示客户","count":3,"enabled":false}}
+```
+
+首条请求确定的最终变量值存入会话。后续省略 `variables` 自动沿用；显式传入的最终值若不同则返回 `45011`，需新开会话。为避免歧义，续聊建议省略该字段。调试接口 `/agents/{id}/chat` 使用相同规则，`use_draft=false` 与开放接口都读取发布快照。
+
+调试 SSE 的 `debug` 事件提示未定义占位符的名称；开放接口不发送该事件。变量值不写应用日志。会话详情按已有权限返回 `variables`，会话列表不返回。

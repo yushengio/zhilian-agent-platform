@@ -1,10 +1,13 @@
 # 读取环境变量
+import os
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings
 
+_settings_env_file = os.environ.get("SETTINGS_ENV_FILE", ".env")
 
 class Settings(BaseSettings):
+    SETTINGS_ENV_FILE: str = ".env"
     APP_NAME: str = "MyApp"
     APP_ENV: str = "development"
     APP_DEBUG: bool = True
@@ -79,7 +82,10 @@ class Settings(BaseSettings):
         )
 
     # 指定环境变量文件
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {
+        "env_file": None if _settings_env_file in {"", "none"} else _settings_env_file,
+        "env_file_encoding": "utf-8",
+    }
 
 
 # 保存到内存缓存中。以后直接获取。

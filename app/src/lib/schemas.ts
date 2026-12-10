@@ -84,6 +84,19 @@ export const agentSchema = z.object({
   config: z.object({
     system_prompt: z.string().max(20000),
     prompt_id: z.number().int().positive().nullable(),
+    variables: z
+      .array(
+        z.object({
+          name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,63}$/, '变量名格式无效'),
+          type: z.enum(['string', 'number', 'boolean', 'text']),
+          description: z.string(),
+          default_value: z.string().max(2000).nullable().optional(),
+          required: z.boolean(),
+        }),
+      )
+      .max(20)
+      .refine((v) => new Set(v.map((item) => item.name)).size === v.length, '变量名不能重复')
+      .optional(),
     temperature: z.number().min(0).max(2),
     max_tokens: z.number().int().min(1).max(32768),
     top_p: z.number().min(0).max(1),

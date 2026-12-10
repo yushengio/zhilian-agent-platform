@@ -161,3 +161,16 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 - F提交`9760fee`。独立整支复核5项Important已补修：HTTPX IDNA、未配对工具历史及首帧关闭、回滚/删除当前事实、UNKNOWN不完整原始账单保留；另验证修正旧RR向量维度配置，关闭回收已启动工具。新增12项边界通过，最终全量复跑进行中；延期Minor（无旧值占位符新建时报错码未统一）及验证边界在交付中明确记录，尚未push。
 - 最终复核补修验收：后端342passed/1skipped/4deselected（181.60s，无xfail），真实存储最终1passed/10.62s；前端tsc/lint/format、77passed/build、Chromium16passed，Ruff/diff通过。索引约束回归曾1failed，保留原断言修正UTC过滤后全量通过。现仅余原有未跟踪课程文档/项目介绍（保留），将推送当前工作分支、更新PR#1并跟进最新CI；开发库迁移/历史币种确认事项在“需要用户处理”及交付中说明。
 - 远端收尾：业务补修`9c826bd`已push到`origin/codex/all-tasks`，PR#1说明已更新且保持open未合并。该代码提交CI run46312775233后端/前端均success，E2E run46312775231 success；下载日志确认后端341passed/2skipped/4deselected、前端77passed、托管E2E17passed无flaky。CI后端无MinIO故原上传测试skip（另显式存储专项默认skip），本机342passed且真实存储另1passed的差异已解释。文档收尾提交后继续确认PR最新检查；所有本轮改动已提交，原有课程文档与项目介绍未跟踪保持原样。没有新增真实模型消耗或更改根.env。
+
+## 任务 11–14（2026-12-10）
+
+基线：`codex/all-tasks` / `1ba99a3`，工作分支 `codex/resume-upgrade`。严格顺序验收并逐项提交，最后推送与跟进 PR CI。保留旧未跟踪文档、项目介绍与 logs。
+
+| 任务 | 状态 | 提交 | 验收 |
+|---|---|---|---|
+| 11 提示词变量替换 | 已完成 | 本任务提交 | 356 passed / 1 skipped / 4 deselected；前端 78 tests、tsc/lint/format/build 通过；Chromium API 模拟 1 passed；测试库变量迁移升降级通过。见 delivery/11.md |
+| 12 工具接入扩展 | 未开始 | — | — |
+| 13 压测与效率实测 | 未开始 | — | — |
+| 14 作品集整理 | 未开始 | — | — |
+
+执行取舍：遵循附件直接连续执行；在当前检出切工作分支，避免复制任何 `.env`。测试启动器显式禁用 dotenv 源，凭据仅使用 Compose 内的合成默认值。

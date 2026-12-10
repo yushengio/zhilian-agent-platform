@@ -1,9 +1,11 @@
 import { apiClient } from './client';
+import type { PromptVariableSchema } from './prompt';
 import { streamSSE, type StreamEvent } from './sse';
 
 export interface AgentConfig {
   system_prompt: string;
   prompt_id: number | null;
+  variables?: PromptVariableSchema[];
   temperature: number;
   max_tokens: number;
   top_p: number;
@@ -57,6 +59,7 @@ export interface PageResult<T> {
 }
 
 export interface AgentChatEvent extends StreamEvent {
+  variables?: Record<string, string | number | boolean> | null;
   conversation_id?: number;
   message_id?: number;
   message?: string;
@@ -151,7 +154,12 @@ export const apiAgentService = {
 
   async chat(
     id: number,
-    body: { message: string; conversation_id: number | null; use_draft: boolean },
+    body: {
+      message: string;
+      conversation_id: number | null;
+      use_draft: boolean;
+      variables?: Record<string, string | number | boolean>;
+    },
     onEvent: (event: string, data: AgentChatEvent) => void,
     signal?: AbortSignal,
   ): Promise<void> {

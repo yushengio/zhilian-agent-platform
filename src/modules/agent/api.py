@@ -190,6 +190,7 @@ async def chat_with_agent(
         message=data.message,
         conversation_id=data.conversation_id,
         use_draft=data.use_draft,
+        variables=data.variables,
         source="debug",
     )
     return StreamingResponse(

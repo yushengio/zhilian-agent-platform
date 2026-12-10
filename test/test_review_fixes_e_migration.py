@@ -5,6 +5,8 @@ import os
 import sys
 
 import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import text
 
 from src.core.config import get_settings
@@ -88,6 +90,6 @@ async def test_currency_revision_upgrade_downgrade_preserves_derived_facts_and_r
             assert raw.currency == "USD" and str(raw.cost) == "1.000000"
             assert (
                 await db.execute(text("SELECT version_num FROM alembic_version"))
-            ).scalar_one() == "e106c8d92a41"
+            ).scalar_one() == ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
     finally:
         await _alembic("upgrade", "head")

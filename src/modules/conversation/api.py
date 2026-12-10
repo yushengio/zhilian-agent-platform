@@ -361,6 +361,7 @@ async def conversation_detail(
     if not await _has_permission(user, "conversation:read") and row.user_id != user.id:
         raise PermissionDeniedException("无权查看此对话")
     item = (await _items(db, [row]))[0]
+    item["variables"] = row.variables
     messages = (
         await db.scalars(
             select(Message)
