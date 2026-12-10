@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { apiToolService, type ToolRead } from '@/services/api/tool';
 import { usePermission } from '@/hooks/usePermission';
 import { toolSchema } from '@/lib/schemas';
+import { datasourceService, type Datasource } from '@/services/api/datasource';
 
 const initialConfig = {
   method: 'GET',
@@ -42,6 +43,9 @@ export default function ToolCreate() {
   const editing = id !== undefined;
   const allowed = usePermission(editing ? 'tool:update' : 'tool:create');
   const navigate = useNavigate();
+  const [toolType, setToolType] = useState('http_api');
+  const [datasources, setDatasources] = useState<Datasource[]>([]);
+  const [sourceError, setSourceError] = useState('');
   const [original, setOriginal] = useState<ToolRead | null>(null);
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(editing);
@@ -69,6 +73,7 @@ export default function ToolCreate() {
     setLoadError('');
     setError('');
     if (!editing) {
+      setToolType('http_api');
       setName('');
       setDescription('');
       setFunctionName('');
@@ -89,6 +94,7 @@ export default function ToolCreate() {
           .then((tool) => {
             if (!active) return;
             setOriginal(tool);
+            setToolType(tool.type);
             setLoadedId(id);
             setName(tool.name);
             setDescription(tool.description ?? '');
@@ -115,6 +121,31 @@ export default function ToolCreate() {
     };
   }, [id, editing, allowed, retry]);
 
+  useEffect(() => {
+    if (toolType !== 'db_query') return;
+    let active = true;
+    const load = async () => {
+      const all: Datasource[] = [];
+      let page = 1,
+        total = Infinity;
+      while (all.length < total) {
+        const result = await datasourceService.list(page++, 100);
+        all.push(...result.items);
+        total = result.total;
+        if (!result.items.length) break;
+      }
+      if (active) {
+        setDatasources(all);
+        setSourceError('');
+      }
+    };
+    void load().catch(() => {
+      if (active) setSourceError('数据源加载失败，请前往数据源管理检查权限与配置。');
+    });
+    return () => {
+      active = false;
+    };
+  }, [toolType]);
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!allowed || pendingSave.current || (editing && (!original || loadedId !== id || loading)))
@@ -130,7 +161,25 @@ export default function ToolCreate() {
     try {
       const parameters = parseObject(parametersText, '参数');
       if (parameters.type !== 'object') throw new Error('参数 JSON Schema 的 type 必须为 object');
-      const config = parseObject(configText, 'HTTP 配置');
+      const config = parseObject(configText, toolType === 'db_query' ? '数据库配置' : 'HTTP 配置');
+      if (toolType === 'db_query') {
+        if (!Number.isInteger(config.datasource_id) || Number(config.datasource_id) <= 0)
+          throw new Error('请选择数据源');
+        if (typeof config.sql !== 'string' || !/^\s*(SELECT|WITH)\b/i.test(config.sql))
+          throw new Error('SQL 必须是 SELECT 或 WITH SELECT');
+        if (
+          !Number.isInteger(config.max_rows) ||
+          Number(config.max_rows) < 1 ||
+          Number(config.max_rows) > 1000
+        )
+          throw new Error('max_rows 必须为 1–1000');
+        if (
+          !Number.isInteger(config.timeout) ||
+          Number(config.timeout) < 1000 ||
+          Number(config.timeout) > 30000
+        )
+          throw new Error('超时必须为 1000–30000 毫秒');
+      }
       const validation = toolSchema.safeParse({
         name,
         function_name: functionName,
@@ -157,7 +206,7 @@ export default function ToolCreate() {
         const result = await apiToolService.createTool({
           name,
           description,
-          type: 'http_api',
+          type: toolType,
           config,
           function_definition,
         });
@@ -196,7 +245,7 @@ export default function ToolCreate() {
   const updateConfig = (field: string, value: unknown) =>
     setConfigText(formatJson({ ...config, [field]: value }));
   let originChanged = false;
-  if (original && configValid) {
+  if (original && configValid && toolType === 'http_api') {
     try {
       originChanged = normalizedOrigin(original.config?.url) !== normalizedOrigin(config.url);
     } catch {
@@ -274,39 +323,113 @@ export default function ToolCreate() {
                 placeholder="留空时使用工具描述"
               />
             </label>
-            <p className="text-sm text-muted-foreground">
-              HTTP API 工具；启停状态通过工具列表管理。
-            </p>
+            <label className="block space-y-2">
+              工具类型
+              <select
+                aria-label="工具类型"
+                disabled={editing}
+                className="ml-3 rounded border p-2"
+                value={toolType}
+                onChange={(event) => {
+                  const kind = event.target.value;
+                  setToolType(kind);
+                  setConfigText(
+                    formatJson(
+                      kind === 'db_query'
+                        ? {
+                            datasource_id: 0,
+                            sql: '',
+                            max_rows: 100,
+                            timeout: 10000,
+                            max_response_chars: 4000,
+                          }
+                        : initialConfig,
+                    ),
+                  );
+                }}
+              >
+                <option value="http_api">HTTP API</option>
+                <option value="db_query">数据库查询</option>
+              </select>
+            </label>
+            <p className="text-sm text-muted-foreground">启停状态通过工具列表管理。</p>
           </CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>HTTP API 配置</CardTitle>
+            <CardTitle>{toolType === 'db_query' ? '数据库查询配置' : 'HTTP API 配置'}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <label className="block space-y-2">
-              请求 URL
-              <Input
-                aria-label="请求 URL"
-                disabled={!configValid}
-                value={String(config.url ?? '')}
-                onChange={(event) => updateConfig('url', event.target.value)}
-              />
-            </label>
-            <label className="block space-y-2">
-              HTTP 方法
-              <select
-                aria-label="HTTP 方法"
-                className="rounded border p-2"
-                disabled={!configValid}
-                value={String(config.method ?? 'GET')}
-                onChange={(event) => updateConfig('method', event.target.value)}
-              >
-                {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((method) => (
-                  <option key={method}>{method}</option>
-                ))}
-              </select>
-            </label>
+            {toolType === 'db_query' ? (
+              <>
+                {sourceError && <p role="alert">{sourceError}</p>}
+                <label className="block space-y-2">
+                  数据源
+                  <select
+                    aria-label="数据源"
+                    className="ml-3 rounded border p-2"
+                    disabled={!configValid}
+                    value={Number(config.datasource_id ?? 0)}
+                    onChange={(e) => updateConfig('datasource_id', Number(e.target.value))}
+                  >
+                    <option value={0}>请选择数据源</option>
+                    {datasources.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block space-y-2">
+                  SQL 模板
+                  <Textarea
+                    aria-label="SQL 模板"
+                    disabled={!configValid}
+                    value={String(config.sql ?? '')}
+                    onChange={(e) => updateConfig('sql', e.target.value)}
+                    placeholder="SELECT id FROM example WHERE name=:name"
+                  />
+                </label>
+                <label className="block space-y-2">
+                  最大行数
+                  <Input
+                    aria-label="最大行数"
+                    type="number"
+                    min={1}
+                    max={1000}
+                    disabled={!configValid}
+                    value={Number(config.max_rows ?? 100)}
+                    onChange={(e) => updateConfig('max_rows', Number(e.target.value))}
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                <label className="block space-y-2">
+                  请求 URL
+                  <Input
+                    aria-label="请求 URL"
+                    disabled={!configValid}
+                    value={String(config.url ?? '')}
+                    onChange={(event) => updateConfig('url', event.target.value)}
+                  />
+                </label>
+                <label className="block space-y-2">
+                  HTTP 方法
+                  <select
+                    aria-label="HTTP 方法"
+                    className="rounded border p-2"
+                    disabled={!configValid}
+                    value={String(config.method ?? 'GET')}
+                    onChange={(event) => updateConfig('method', event.target.value)}
+                  >
+                    {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((method) => (
+                      <option key={method}>{method}</option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-2">
                 超时（毫秒）
@@ -336,17 +459,18 @@ export default function ToolCreate() {
               </label>
             </div>
             <label className="block space-y-2">
-              HTTP 配置 JSON
+              {toolType === 'db_query' ? '数据库配置 JSON' : 'HTTP 配置 JSON'}
               <Textarea
-                aria-label="HTTP 配置 JSON"
+                aria-label={toolType === 'db_query' ? '数据库配置 JSON' : 'HTTP 配置 JSON'}
                 className="min-h-72 font-mono"
                 value={configText}
                 onChange={(event) => setConfigText(event.target.value)}
               />
             </label>
             <p className="text-sm text-muted-foreground">
-              配置 method、url、headers、timeout（毫秒）、body_template 和 max_response_chars。保留
-              Header 的 ****** 表示同源地址下沿用原密钥，替换为新值可更新，删除键可移除。
+              {toolType === 'db_query'
+                ? '管理员预设只读 SQL，:name 参数须在参数定义中声明；最终以后端解析与只读事务为准。'
+                : '配置 method、url、headers、timeout（毫秒）、body_template 和 max_response_chars。保留 Header 的 ****** 表示同源地址下沿用原密钥，替换为新值可更新，删除键可移除。'}
             </p>
             {originChanged && (
               <p role="status" className="text-sm text-amber-600">

@@ -33,7 +33,7 @@ from src.modules.conversation.model import Conversation, Message
 from src.modules.knowledge.processing.parsers import count_tokens
 from src.modules.knowledge.retrieval import RetrievedChunk, retrieve
 from src.modules.model.model import LLMModel
-from src.modules.tool.builtins.registry import BUILTINS, run_builtin
+from src.modules.tool.builtins.registry import BUILTINS
 from src.modules.tool.executor import ToolExecutionResult, execute_tool
 from src.modules.tool.model import Tool, ToolCallLog
 from src.modules.usage.model import LLMUsageLog
@@ -336,7 +336,7 @@ async def _persist_tool_call(
     trace: list[dict],
 ) -> None:
     async with AsyncSessionLocal() as session:
-        if tool:
+        if tool and not result.logged:
             output = (
                 result.output
                 if isinstance(result.output, str)
@@ -397,27 +397,22 @@ async def _run_runtime_tool(
         "conversation_id": context.conversation_id,
         "message_id": context.user_message_id,
     }
-    if name == "knowledge_search":
+    from types import SimpleNamespace
+
+    effective = tool or SimpleNamespace(
+        id=0,
+        name=name,
+        type="builtin",
+        config=None,
+        function_definition={"name": name, **BUILTINS[name]},
+    )
+    kwargs["source"] = context.source
+    if name == "knowledge_search" or effective.type == "db_query":
         async with AsyncSessionLocal() as db:
-            try:
-                from src.modules.tool.executor import validate_arguments
-
-                validate_arguments(BUILTINS[name]["parameters"], arguments)
-                result = await run_builtin(name, arguments, {**kwargs, "db": db})
-                return ToolExecutionResult(True, output=result)
-            except Exception as exc:
-                return ToolExecutionResult(False, error=str(exc)[:500])
-    if tool is not None:
-        return await execute_tool(tool, arguments, {**kwargs, "db": None})
-    try:
-        from src.modules.tool.executor import validate_arguments
-
-        validate_arguments(BUILTINS[name]["parameters"], arguments)
-        return ToolExecutionResult(
-            True, output=await run_builtin(name, arguments, kwargs)
-        )
-    except Exception as exc:
-        return ToolExecutionResult(False, error=str(exc)[:500])
+            result = await execute_tool(effective, arguments, {**kwargs, "db": db})
+            await db.commit()
+            return result
+    return await execute_tool(effective, arguments, kwargs)
 
 
 async def _sync_conversation_usage(session, conversation: Conversation) -> None:
@@ -483,11 +478,21 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             {
                 "conversation_id": context.conversation_id,
                 "message_id": context.user_message_id,
-                **({"variables": context.variables} if context.source == "agent_debug" else {}),
+                **(
+                    {"variables": context.variables}
+                    if context.source == "agent_debug"
+                    else {}
+                ),
             },
         )
         if context.variable_warnings and context.source == "agent_debug":
-            yield _event("debug", {"message": "提示词包含未定义的占位符，已原样保留", "undefined_variables": context.variable_warnings})
+            yield _event(
+                "debug",
+                {
+                    "message": "提示词包含未定义的占位符，已原样保留",
+                    "undefined_variables": context.variable_warnings,
+                },
+            )
         async with asyncio.timeout(context.config.timeout):
             current = {"role": "user", "content": message}
             system_content = context.config.system_prompt
@@ -905,7 +910,9 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
         raise
     except Exception as exc:
         # 不捕获局部变量，避免渲染后的提示词和会话变量进入异常日志。
-        logger.error(f"Agent 对话失败 agent_id={context.agent_id} type={type(exc).__name__}")
+        logger.error(
+            f"Agent 对话失败 agent_id={context.agent_id} type={type(exc).__name__}"
+        )
         final_status = "error"
         failed_usage = {}
         if isinstance(exc, LLMOutputLimitError):

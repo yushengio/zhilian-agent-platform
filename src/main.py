@@ -26,6 +26,7 @@ from src.modules.prompt.api import router as prompt_router
 from src.modules.provider.api import router as provider_router
 from src.modules.role.api import router as role_router
 from src.modules.tool.api import router as tool_router
+from src.modules.tool.datasources.api import router as datasource_router
 from src.modules.user.api import router as user_router
 
 _FERNET_KEY_COMMAND = (
@@ -213,6 +214,7 @@ def create_app() -> FastAPI:
     app.include_router(prompt_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(tool_router, prefix="/api/v1")
+    app.include_router(datasource_router, prefix="/api/v1")
     app.include_router(agent_router, prefix="/api/v1")
     app.include_router(conversation_router, prefix="/api/v1")
     app.include_router(analytics_router, prefix="/api/v1")

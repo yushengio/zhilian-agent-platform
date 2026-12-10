@@ -26,6 +26,7 @@ const KnowledgeDetail = lazy(() => import('./pages/knowledge/Detail'));
 const KnowledgeDocuments = lazy(() => import('./pages/knowledge/Documents'));
 const KnowledgeSegments = lazy(() => import('./pages/knowledge/Segments'));
 const KnowledgeTest = lazy(() => import('./pages/knowledge/Test'));
+const Datasources = lazy(() => import('./pages/tool/Datasources'));
 const ToolList = lazy(() => import('./pages/tool/List'));
 const ToolCreate = lazy(() => import('./pages/tool/Create'));
 const ToolDetail = lazy(() => import('./pages/tool/Detail'));
@@ -283,6 +284,14 @@ function App() {
               element={
                 <RequirePermission code="knowledge:read">
                   <KnowledgeTest />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="tools/datasources"
+              element={
+                <RequirePermission code="datasource:read">
+                  <Datasources />
                 </RequirePermission>
               }
             />

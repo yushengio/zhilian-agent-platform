@@ -19,6 +19,7 @@ from src.core.base_model import Base
 from src.core.config import get_settings
 from src.infra.database import engine
 from src.infra.redis_cache import _redis_client
+from src.modules.tool.datasources.model import ToolDatasource  # noqa: F401
 
 
 def pytest_addoption(parser):

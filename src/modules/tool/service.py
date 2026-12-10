@@ -1,4 +1,3 @@
-import json
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -161,22 +160,33 @@ class ToolService:
             data.function_definition.model_dump() if data.function_definition else None
         )
         await self._validate_definition(definition)
-        try:
-            config = validate_http_config(data.config)
-            encrypted_config = self._encrypt_headers(config)
-        except Exception as exc:
-            raise BizException(code=44006, message=str(exc)) from None
+        config = await self._validate_config(data.type, data.config, definition)
         tool = Tool(
             name=data.name,
             description=data.description,
-            type="http_api",
-            config=encrypted_config,
+            type=data.type,
+            config=config,
             function_definition=definition,
             status="disabled",
             created_by=current_user,
         )
         tool = await self.repo.create(tool)
         return self._to_read(tool)
+
+    async def _validate_config(self, kind, config, definition, previous=None):
+        try:
+            if kind == "db_query":
+                from src.modules.tool.datasources.service import DatasourceService
+                from src.modules.tool.db_query import validate_db_config
+
+                config = validate_db_config(config, definition["parameters"])
+                await DatasourceService(self.db).require(config["datasource_id"], True)
+                return config
+            return self._encrypt_headers(validate_http_config(config), previous)
+        except BizException:
+            raise
+        except Exception as exc:
+            raise BizException(code=44006, message=str(exc)) from None
 
     async def get_tool(self, tool_id: int) -> ToolRead:
         tool = await self.repo.get_by_id(tool_id)
@@ -214,16 +224,21 @@ class ToolService:
             if data.status is not None:
                 tool.status = data.status
         else:
-            if data.config is not None:
-                try:
-                    validated = validate_http_config(data.config)
-                    tool.config = self._encrypt_headers(validated, tool.config)
-                except Exception as exc:
-                    raise BizException(code=44006, message=str(exc)) from None
+            definition = (
+                data.function_definition.model_dump()
+                if data.function_definition is not None
+                else tool.function_definition
+            )
             if data.function_definition is not None:
-                definition = data.function_definition.model_dump()
                 await self._validate_definition(definition, exclude_tool_id=tool.id)
-                tool.function_definition = definition
+            if data.config is not None or data.function_definition is not None:
+                tool.config = await self._validate_config(
+                    tool.type,
+                    data.config if data.config is not None else tool.config,
+                    definition,
+                    tool.config,
+                )
+            tool.function_definition = definition
             if data.status is not None:
                 tool.status = data.status
         tool = await self.repo.update(tool)
@@ -260,42 +275,16 @@ class ToolService:
             raise BizException(code=44002, message="工具不存在")
         context = {
             "db": self.db,
+            "source": "tool_test",
             "knowledge_base_ids": data.input.get("knowledge_base_ids", []),
         }
         tool_input = dict(data.input)
         if tool.name == "knowledge_search":
             tool_input.pop("knowledge_base_ids", None)
         result = await execute_tool(tool, tool_input, context)
-        await self._write_log(tool, "tool_test", data.input, result)
         return ToolTestResponse(
             success=result.success,
             output=result.output,
             error=result.error,
             latency_ms=result.latency_ms,
-        )
-
-    async def _write_log(
-        self, tool: Tool, source: str, arguments: dict, result, **context
-    ) -> None:
-        from src.modules.tool.model import ToolCallLog
-
-        output = (
-            result.output
-            if isinstance(result.output, str)
-            else json.dumps(result.output, ensure_ascii=False, default=str)
-        )
-        self.db.add(
-            ToolCallLog(
-                tool_id=tool.id,
-                tool_name=tool.name,
-                source=source,
-                agent_id=context.get("agent_id"),
-                conversation_id=context.get("conversation_id"),
-                message_id=context.get("message_id"),
-                arguments=arguments,
-                output=(output or "")[:4000],
-                success=result.success,
-                error_message=result.error,
-                latency_ms=result.latency_ms,
-            )
         )

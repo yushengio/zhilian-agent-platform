@@ -108,7 +108,8 @@ async def test_a5_delete_self_last_admin_and_other_user(client):
 @pytest.mark.asyncio(loop_scope="session")
 async def test_a5b_calculator_limits_and_event_loop(monkeypatch):
     from src.modules.tool.builtins.calculator import calculate
-    from src.modules.tool.builtins.registry import run_builtin
+    from src.modules.tool.executor import execute_tool
+    from test.test_tool_upgrade import builtin
     for expression in ("((9**100)**100)**100", "(((9**100)**100)**100)**10", "+".join(["1"] * 110)):
         started = time.perf_counter()
         with pytest.raises(ValueError):
@@ -120,13 +121,13 @@ async def test_a5b_calculator_limits_and_event_loop(monkeypatch):
     def slow(_):
         time.sleep(1.2)
         return "9"
-    monkeypatch.setattr("src.modules.tool.builtins.registry.calculate", slow)
-    task = asyncio.create_task(run_builtin("calculator", {"expression": "1+2"}, {}))
+    monkeypatch.setattr("src.modules.tool.builtins.calculator.calculate", slow)
+    task = asyncio.create_task(execute_tool(builtin("calculator"), {"expression": "1+2"}))
     started = time.perf_counter()
     await asyncio.sleep(0.02)
     assert time.perf_counter() - started < 0.5
-    with pytest.raises(ValueError, match="超时"):
-        await task
+    result = await task
+    assert not result.success and "超时" in result.error
 
 
 @pytest.mark.asyncio(loop_scope="session")

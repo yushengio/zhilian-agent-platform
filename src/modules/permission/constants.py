@@ -1,6 +1,11 @@
 """系统内置权限编码及中文名称。"""
 
 PERMISSIONS = [
+    ("datasource:read", "查看数据源"),
+    ("datasource:create", "创建数据源"),
+    ("datasource:update", "更新数据源"),
+    ("datasource:delete", "删除数据源"),
+    ("datasource:test", "测试数据源"),
     ("user:read", "查看用户"),
     ("user:create", "创建用户"),
     ("user:delete", "删除用户"),

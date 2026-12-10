@@ -16,7 +16,7 @@ class FunctionDefinitionSchema(BaseModel):
 class ToolCreate(BaseModel):
     name: str
     description: str | None = None
-    type: Literal["http_api", "builtin"]
+    type: Literal["http_api", "builtin", "db_query"]
     config: dict | None = None
     function_definition: FunctionDefinitionSchema | None = None
 

@@ -10,6 +10,7 @@ from src.core.base_model import Base
 
 # 加载 .env 配置
 from src.core.config import get_settings
+from src.modules.tool.datasources.model import ToolDatasource  # noqa: F401
 
 settings = get_settings()
 
