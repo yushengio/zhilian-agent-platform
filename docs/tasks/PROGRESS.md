@@ -249,3 +249,12 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 - 任务16本地最终：完整后端连续两次417 passed / 1 skipped / 4 deselected，0 error（202.65s、195.11s）；本次临时目录均清理完毕。前端80项及tsc/lint/format/build、Ruff/diff、README60链接通过。仅保留旧pytest结果缓存跨账户写入告警，不影响断言；详见delivery/16.md。用户确认保留现有Git作者，不追加额外署名。
 
 - 任务15提交`a9f157a`（109文件）；任务16本地验收通过，准备独立提交和远端收尾。
+
+
+### 任务15–16远端交付（2026-12-12）
+
+- 项目目录已确认为zhilian-agent-platform，任务15提交`a9f157a`（109文件）；任务16提交`446f2ed`（12文件），均已普通push。
+- 草稿PR #2保持目标codex/all-tasks、open且未合并，标题/说明已补充更名和测试清理。
+- `446f2ed` CI run48825386318后端/前端success，实际日志416 passed / 2 skipped / 4 deselected（190.42s）、前端80项、Ruff/类型/lint/format/build通过；E2E run48825386295为20 passed（44.5s，无flaky）。CI后端无MinIO，上传项额外skip，已解释与本地417项差异。
+- 两次本地全量417项、0 error和临时目录清理已验；PID49004是优酷，未操作。用户未跟踪文档/项目介绍/logs未纳入，dotenv、开发服务、开发库、历史迁移和Git历史保持。详细证据及用户手动事项见delivery/16.md。
+- 本次记录同步为文档提交，仍需确认最新PR检查，不自行合并。
