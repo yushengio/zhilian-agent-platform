@@ -19,9 +19,9 @@ def test_system_setting_definitions_are_allowlisted_and_validate_ranges():
         validate_settings,
     )
 
-    assert validate_settings({"monthly_budget_cny": 250, "site_name": "辰光"}) == {
+    assert validate_settings({"monthly_budget_cny": 250, "site_name": "智链"}) == {
         "monthly_budget_cny": 250,
-        "site_name": "辰光",
+        "site_name": "智链",
     }
     with pytest.raises(ValueError):
         validate_settings({"DB_PASSWORD": "changed"})

@@ -67,3 +67,5 @@ beautifulsoup4==4.14.3
 charset-normalizer==3.4.4
 tiktoken==0.12.0
 jsonschema==4.26.0
+sqlglot==30.40.0
+regex==2026.11.25

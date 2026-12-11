@@ -26,7 +26,7 @@ def test_upload():
             client.make_bucket(bucket_name)
         with TemporaryDirectory() as temporary_directory:
             source_path = Path(temporary_directory) / "upload.txt"
-            source_path.write_bytes(b"chenguang test upload")
+            source_path.write_bytes(b"zhilian test upload")
             client.fput_object(bucket_name, object_name, str(source_path))
         assert client.stat_object(bucket_name, object_name).size > 0
     finally:

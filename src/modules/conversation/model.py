@@ -38,6 +38,7 @@ class Conversation(BaseModel):
     )
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     title: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    variables: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="active", server_default="active"
     )

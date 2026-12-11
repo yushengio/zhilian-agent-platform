@@ -15,7 +15,7 @@ async def test_live_milvus_bm25_dense_hybrid_and_cleanup():
         {
             "segment_id": 910001,
             "document_id": 920001,
-            "content": "\u8fb0\u5149\u5e73\u53f0\u7528\u6237\u4f7f\u7528\u624b\u518c",
+            "content": "\u667a\u94fe\u5e73\u53f0\u7528\u6237\u4f7f\u7528\u624b\u518c",
             "dense": [1.0, 0.0, 0.0],
         },
         {

@@ -17,6 +17,7 @@ def test_agent_config_uses_flat_frontend_contract_and_defaults():
     assert config.model_dump() == {
         "system_prompt": "hello",
         "prompt_id": None,
+        "variables": [],
         "temperature": 1.2,
         "max_tokens": 4096,
         "top_p": 1.0,
@@ -104,6 +105,7 @@ async def test_agent_flat_config_round_trip_and_reference_validation(client):
     config = {
         "system_prompt": "act as helper",
         "prompt_id": None,
+        "variables": [],
         "temperature": 1.1,
         "max_tokens": 2048,
         "top_p": 0.9,

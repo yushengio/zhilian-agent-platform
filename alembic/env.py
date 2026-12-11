@@ -10,6 +10,7 @@ from src.core.base_model import Base
 
 # 加载 .env 配置
 from src.core.config import get_settings
+from src.modules.tool.datasources.model import ToolDatasource  # noqa: F401
 
 settings = get_settings()
 
@@ -67,7 +68,7 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     lock = connection.exec_driver_sql(
-        "SELECT GET_LOCK('chenguang_alembic_migration', 120)"
+        "SELECT GET_LOCK('zhilian_alembic_migration', 120)"
     ).scalar()
     if lock != 1:
         raise RuntimeError("等待 Alembic 数据库迁移锁超时")
@@ -80,7 +81,7 @@ def do_run_migrations(connection: Connection) -> None:
         with context.begin_transaction():
             context.run_migrations()
     finally:
-        connection.exec_driver_sql("SELECT RELEASE_LOCK('chenguang_alembic_migration')")
+        connection.exec_driver_sql("SELECT RELEASE_LOCK('zhilian_alembic_migration')")
 
 
 async def run_async_migrations() -> None:

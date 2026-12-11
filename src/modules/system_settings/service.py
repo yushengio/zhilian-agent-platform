@@ -10,7 +10,7 @@ SETTING_DEFINITIONS = {
     },
     "site_name": {
         "type": "string",
-        "default": "辰光Agent平台",
+        "default": "智链Agent平台",
         "min_length": 1,
         "max_length": 80,
         "description": "登录页与顶栏显示名称",

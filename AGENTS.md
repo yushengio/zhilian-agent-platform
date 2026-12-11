@@ -1,6 +1,6 @@
 # 仓库协作规则（给 AI 编码助手）
 
-本项目是"辰光Agent平台"：FastAPI + 异步 SQLAlchemy + MySQL 的后端（`src/`），React + TypeScript 的前端（`app/`）。
+本项目是"智链Agent平台"：FastAPI + 异步 SQLAlchemy + MySQL 的后端（`src/`），React + TypeScript 的前端（`app/`）。
 
 ## 开发任务
 
@@ -12,12 +12,12 @@
 2. **允许验收通过后向本仓库 GitHub 远端推送工作分支，并创建 PR、运行和跟进 CI。** 用户已于 2026-11-29 授权。禁止强制推送、删除远端分支或直接推送 main，除非用户另行明确授权。提交规则见 `docs/tasks/README.md` 的"连续执行模式"。
 3. **只操作名字以 `cg-` 开头的 Docker 容器。** 本机还有其他项目的容器（`qy-`、`sp-`、`tiangong-` 前缀），不要启动、停止、修改或删除。
 4. **自动化测试不得调用真实的大模型和向量化接口**，用 mock。真实调用写成 `@pytest.mark.live`，默认跳过，累计消耗控制在几千 token 以内。
-5. **测试不得读写开发库 `chenguang`**，使用 `chenguang_test` 库和 Redis 15 号库。
+5. **测试不得读写开发库 `zhilian`**，使用 `zhilian_test` 库和 Redis 15 号库。
 6. 不修改任务文档以外、也不在任务范围内的文件。需要时在交付说明里写明原因。
 
 ## 环境
 
-- Python：`D:\App\miniconda3\envs\chenguang\python.exe`（3.12）。没有激活环境时，用完整路径调用。
+- Python：3.12。没有激活环境时，使用本机已安装的项目环境解释器。
 - 运行测试：`python -m pytest -q`（在项目根目录）。
 - 启动后端：`python -m uvicorn src.main:app --port 8080`。
 - 前端：`cd app && npm run dev`（5173 端口）。

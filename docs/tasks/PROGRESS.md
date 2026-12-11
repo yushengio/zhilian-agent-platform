@@ -9,11 +9,11 @@
 | 01 | 安全基线 | 已完成 | `3e79840` | 最终 `python -m pytest -q`：26 passed；短 JWT 密钥启动被拒绝；seed_admin 两次运行幂等（第二次新建权限/角色均为 0）；print 与旧 JWT 硬编码扫描无匹配。初始 pytest 收集曾因 docker/mysql/data/mysql.sock 的 WinError 1920 失败，新增 pytest.ini 后消除。 |
 | 02 | 契约修复与数据一致性 | 已完成 | `0a528bb` | 最终 `python -m pytest -q`：40 passed；两份数据迁移脚本幂等测试通过；前端类型诊断由基线 204 降至 196，本任务修改的 TypeScript 文件为 0 个诊断。 |
 | 03 | 大模型接入层 | 已完成 | `f162b43` | `python -m pytest -q`：56 passed、1 个 live 测试按默认标记排除；live 命令：1 passed，实测 49 token；Alembic 用量表迁移成功；seed_admin/seed_demo 重复执行幂等；前端 TypeScript 诊断与任务 02 基线一致，改动文件为 0。 |
-| 04 | 知识库 RAG | 已完成 | `5527d57` | `python -m pytest -q`：77 passed、3 deselected；`python -m pytest -m live -q`：3 passed、77 deselected；Alembic 从空 `chenguang_test` 升级及 downgrade/upgrade 往返成功；Milvus 2.6.22、etcd、MinIO healthy；seed_demo 文档 completed，实测 10,188 向量 token；知识库 TS/TSX 文件 0 条诊断（全项目仍有 194 条历史诊断）；Milvus 主机端口因冲突映射为 19531/19091。 |
+| 04 | 知识库 RAG | 已完成 | `5527d57` | `python -m pytest -q`：77 passed、3 deselected；`python -m pytest -m live -q`：3 passed、77 deselected；Alembic 从空 `zhilian_test` 升级及 downgrade/upgrade 往返成功；Milvus 2.6.22、etcd、MinIO healthy；seed_demo 文档 completed，实测 10,188 向量 token；知识库 TS/TSX 文件 0 条诊断（全项目仍有 194 条历史诊断）；Milvus 主机端口因冲突映射为 19531/19091。 |
 | 05 | 工具与 Agent 运行时 | 已完成 | | `python -m pytest -q`：99 passed、4 deselected；`python -m pytest -m live -q`：4 passed、99 deselected，实际 Agent 工具调用 772 tokens，最终 live Suite 合计 898 tokens；迁移空库升级及 downgrade/upgrade 往返成功，head=`9903938583ea`；seed_admin/seed_demo 两次运行幂等；前端 calculator 返回 9，HTTP 内网工具提示“禁止访问内网地址”，Agent 页面显示知识检索与工具调用；新增缺失的 `app/src/lib/utils.ts` 后全项目仍有 174 条历史诊断，本任务修改的 TS/TSX 文件 0 条诊断。 |
 | 06 | 对话日志与数据统计 | 已完成 | `beafe77` | 最终 `python -m pytest -q`：106 passed、4 deselected；Alembic `a9e4d9176b21` 空表升级及 downgrade/upgrade 往返成功；30 天用量查询实测 59 ms（目标 <500 ms）；演示历史生成/清理 300 条，真实记录保留；浏览器验证列表分页、会话标注与点踩、评估最近点踩、工作台及统计页；`npx tsc -b` 全项目 151 条既有诊断，本任务范围 0 条。交付说明见 `delivery/06.md`。 |
-| 07 | 系统管理扩展与安全加固 | 已完成 | `e2badab` | `python -m pytest -q`：118 passed、4 deselected；任务安全测试覆盖 API Key Open API 流式事件过滤、跨 Key 隔离、限流、配置化登录锁定、告警冷却/恢复和生产 debug 拒绝；Alembic `c7f78fe3a102` 在 `chenguang_test` 升级成功；seed_admin 连跑两次幂等；任务涉及前端文件 0 条类型诊断（全项目 78 条历史 Mock 诊断）。交付说明见 `delivery/07.md`。 |
-| 08 | 前端收尾与交付 | 已完成 | 任务提交见 Git 历史 | 后端最终 `python -m pytest -q`：117 passed、4 deselected；`ruff check .`、`git diff --check` 和 `bash -n scripts/init.sh` 通过。前端最终 `npx tsc -b`、`npm run lint` 通过；Vitest 5 files / 11 tests；Vite 构建 90 个 JS 文件，最大 405,168 bytes。E2E 经 nginx 的逐字流式主流程 1 passed（14.6s），fake clients 使用 `chenguang_e2e` / Redis DB 15；生产路径下首页/ready=200、`/docs`、`/redoc`、`/openapi.json` 和 `/api/v1/../docs`=404。新 clone 快照中运行 `scripts/init.ps1`，Compose 7/7 healthy、seed_admin 新建 62 权限/2 角色/管理员，首页与 ready=200；演示 seed 因合成 API 密钥而选择跳过。开发 `cg-` 中间件已恢复运行。详见 `delivery/08.md`。 |
+| 07 | 系统管理扩展与安全加固 | 已完成 | `e2badab` | `python -m pytest -q`：118 passed、4 deselected；任务安全测试覆盖 API Key Open API 流式事件过滤、跨 Key 隔离、限流、配置化登录锁定、告警冷却/恢复和生产 debug 拒绝；Alembic `c7f78fe3a102` 在 `zhilian_test` 升级成功；seed_admin 连跑两次幂等；任务涉及前端文件 0 条类型诊断（全项目 78 条历史 Mock 诊断）。交付说明见 `delivery/07.md`。 |
+| 08 | 前端收尾与交付 | 已完成 | 任务提交见 Git 历史 | 后端最终 `python -m pytest -q`：117 passed、4 deselected；`ruff check .`、`git diff --check` 和 `bash -n scripts/init.sh` 通过。前端最终 `npx tsc -b`、`npm run lint` 通过；Vitest 5 files / 11 tests；Vite 构建 90 个 JS 文件，最大 405,168 bytes。E2E 经 nginx 的逐字流式主流程 1 passed（14.6s），fake clients 使用 `zhilian_e2e` / Redis DB 15；生产路径下首页/ready=200、`/docs`、`/redoc`、`/openapi.json` 和 `/api/v1/../docs`=404。新 clone 快照中运行 `scripts/init.ps1`，Compose 7/7 healthy、seed_admin 新建 62 权限/2 角色/管理员，首页与 ready=200；演示 seed 因合成 API 密钥而选择跳过。开发 `cg-` 中间件已恢复运行。详见 `delivery/08.md`。 |
 
 ## 遗留问题
 
@@ -21,6 +21,8 @@
 - 任务 04：主机 19530/9091 被其他项目的 Milvus 占用，因此 `cg-milvus` 使用主机 19531/19091，容器内仍是 19530/9091。任务开始时只读检查见到 Tiangong validation 容器运行；最后只读检查时该运行容器不再出现在列表中，未对其执行 Docker 操作，外部状态变化原因无法确认。
 
 ## 需要用户处理
+
+- 任务11–14最终push前：用户已接受历史凭据保留风险；本地实现、作品集与验收全部完成后，必须提醒用户手动清理 `.env` 敏感值。收到用户确认前不push、不创建本轮PR；确认后推送 `codex/resume-upgrade`、创建草稿PR并跟进CI。助手不读取或修改 `.env`，不改写历史。
 
 - 本轮续审E：新增日汇总币种迁移`e106c8d92a41`已在测试库验证，未在开发库执行。维护时先备份开发库，再正常`python -m alembic upgrade head`，不要stamp代替DDL；有完整原始账单的日期可用`scripts.rebuild_stats --from YYYY-MM-DD --to YYYY-MM-DD`重建分币种派生统计。历史错误模型币种若存在，需逐条明确真实币种后使用`scripts.repair_model_config`的dry-run/apply（可CAS回滚），无凭据账单继续UNKNOWN。本轮没有要求新增.env变量。
 
@@ -73,10 +75,10 @@
 ### 本机环境后续处理（2026-11-29，用户明确授权）
 
 - 用户确认根.env已手动修改，授权处理开发库升级及旧模型。本轮未直接读、输出、复制或修改根.env；应用仍通过正常Settings机制加载配置。
-- 实查开发库chenguang为旧schema（d858feccac09），用户、模型、供应商均0，故无需删除/重命名旧记录。
+- 实查开发库zhilian为旧schema（d858feccac09），用户、模型、供应商均0，故无需删除/重命名旧记录。
 - 停止项目后端进行维护，操作前备份：`.cache/chenguang-before-upgrade-20261129-184014.sql`，21672 bytes，Git忽略，不提交备份。
 - 运行alembic upgrade head完成DDL后发现marker仅停a9e4d9176b21；定位GET_LOCK触发SQLAlchemy autobegin，使最后版本标记在连接关闭时回滚。修复alembic/env.py获取锁后commit（MySQL命名锁属于连接，commit不释放），不修改任何历史revision。
-- 新test/test_migration_runner.py仅在chenguang_test执行stamp head持久化回归：旧代码失败，修复后通过。所有自动化测试仍只使用chenguang_test/Redis15。
+- 新test/test_migration_runner.py仅在zhilian_test执行stamp head持久化回归：旧代码失败，修复后通过。所有自动化测试仍只使用zhilian_test/Redis15。
 - 维护核对25个ORM表及全部列、c7新增索引、password_version非空默认0、会话API Key SET NULL外键均完整后，使用alembic stamp head校准已完成DDL的marker；再upgrade head无新增DDL，current=c7f78fe3a102(head)。
 - 初始化管理员62权限、2角色、新管理员1（密码来自已有ADMIN_PASSWORD，不输出）；DeepSeek供应商1、模型2。Flash默认：每1K输入0.002/输出0.008；Pro：输入0.009/输出0.027；均CNY、1M上下文。
 - 后端重启后待恢复文档0，不再出现之前缺表错误；ready四个依赖全部true。维护读核对models/settings/dashboard/stats/conversations/api-keys/audit-logs HTTP200、code200，前端5173 HTTP200。
@@ -87,7 +89,7 @@
 
 ## 任务10：补充审查问题修复
 
-用户确认文档只有E/F，按E→F8格式化独立提交→F逻辑修复执行，A–D为已完成09。E安全已完成；F8格式化已独立提交；F逻辑及最终验收已完成。上一轮alembic/env.py与test/test_migration_runner.py待纳入F7，delivery/09.md现有补充保留。本次不读取根.env、不push、不调用真实模型，测试仅chenguang_test/Redis15。
+用户确认文档只有E/F，按E→F8格式化独立提交→F逻辑修复执行，A–D为已完成09。E安全已完成；F8格式化已独立提交；F逻辑及最终验收已完成。上一轮alembic/env.py与test/test_migration_runner.py待纳入F7，delivery/09.md现有补充保留。本次不读取根.env、不push、不调用真实模型，测试仅zhilian_test/Redis15。
 
 - 10-E安全已完成：pytest180 passed/4 deselected in43.35s；Ruff通过；前端tsc/lint/7files14tests/build通过。提交0653af7；F8格式化独立提交a341fb1。
 
@@ -109,7 +111,7 @@ F8格式化阶段已完成：Prettier与eslint-config-prettier、单引号/分�
 
 ## 任务 02、03、06、07 补充审查（2026-11-29）
 
-审查版本为 `3c606da`。以下为待修问题，测试数据仅在 `chenguang_test` 和 Redis DB 15 中构造。
+审查版本为 `3c606da`。以下为待修问题，测试数据仅在 `zhilian_test` 和 Redis DB 15 中构造。
 
 | 范围 | 复核结果 |
 |---|---|
@@ -150,7 +152,7 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 - RED：`test_review_final_boundaries.py::test_new_tool_placeholder_without_prior_secret_returns_business_validation_error` 原先为未处理ValueError/500；GREEN：该项及R01跨origin旧密钥回归 2 passed。最终后端 `python -m pytest -q --tb=short`：343 passed / 1 skipped / 4 deselected（195.83s）；Ruff及diff check通过。前端未改动。
 - 已同步更新续审交付记录和现有PR说明；此项不需要数据库迁移、服务重启或用户手动处理。
 
-用户授权按 A→F 修复并逐组提交，最终推送现有工作分支/PR并跟进CI，不自行合并。执行计划与契约见 `docs/reviews/2026-11-30-续审修复交付.md`。继续保留原报告和原作品集文档，测试严格 chenguang_test/Redis15，模型全部mock，不操作开发库。
+用户授权按 A→F 修复并逐组提交，最终推送现有工作分支/PR并跟进CI，不自行合并。执行计划与契约见 `docs/reviews/2026-11-30-续审修复交付.md`。继续保留原报告和原作品集文档，测试严格 zhilian_test/Redis15，模型全部mock，不操作开发库。
 
 - A / R01 已完成：规范化origin后决定Header占位符保留，跨源清除旧密钥、新值重新加密，前端提示同源规则。移除R01 xfail。后端253passed/1skipped/4deselected/13xfail，Ruff/diff通过；前端tsc/lint/format、56passed/1expectedfail/build通过；Chromium14passed。剩余标记均属于后续组，提交见Git历史“续审修复 A”。起始误重叠的测试结果已明确废弃，最终数据库验收串行通过。
 - B / R02 R03 R09 R13 已完成：历史正序/工具函数名与绑定启用边界/function_call别名规范/关闭与取消消息及SDK用量清理。后端264passed/1skipped/4deselected/9xfail，Ruff/diff通过；前端tsc/lint/format、56passed/1expectedfail/build，Chromium14passed。移除4个xfail，新增7项回归；正常done关闭保持success，禁用内置检索不能被隐式重新开放。提交见Git历史“续审修复 B”。
@@ -161,3 +163,98 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 - F提交`9760fee`。独立整支复核5项Important已补修：HTTPX IDNA、未配对工具历史及首帧关闭、回滚/删除当前事实、UNKNOWN不完整原始账单保留；另验证修正旧RR向量维度配置，关闭回收已启动工具。新增12项边界通过，最终全量复跑进行中；延期Minor（无旧值占位符新建时报错码未统一）及验证边界在交付中明确记录，尚未push。
 - 最终复核补修验收：后端342passed/1skipped/4deselected（181.60s，无xfail），真实存储最终1passed/10.62s；前端tsc/lint/format、77passed/build、Chromium16passed，Ruff/diff通过。索引约束回归曾1failed，保留原断言修正UTC过滤后全量通过。现仅余原有未跟踪课程文档/项目介绍（保留），将推送当前工作分支、更新PR#1并跟进最新CI；开发库迁移/历史币种确认事项在“需要用户处理”及交付中说明。
 - 远端收尾：业务补修`9c826bd`已push到`origin/codex/all-tasks`，PR#1说明已更新且保持open未合并。该代码提交CI run46312775233后端/前端均success，E2E run46312775231 success；下载日志确认后端341passed/2skipped/4deselected、前端77passed、托管E2E17passed无flaky。CI后端无MinIO故原上传测试skip（另显式存储专项默认skip），本机342passed且真实存储另1passed的差异已解释。文档收尾提交后继续确认PR最新检查；所有本轮改动已提交，原有课程文档与项目介绍未跟踪保持原样。没有新增真实模型消耗或更改根.env。
+
+## 任务 11–14（2026-12-10）
+
+基线：`codex/all-tasks` / `1ba99a3`，工作分支 `codex/resume-upgrade`。严格顺序验收并逐项提交，最后推送与跟进 PR CI。保留旧未跟踪文档、项目介绍与 logs。
+
+| 任务 | 状态 | 提交 | 验收 |
+|---|---|---|---|
+| 11 提示词变量替换 | 已完成 | `8529072` | 356 passed / 1 skipped / 4 deselected；前端 78 tests、tsc/lint/format/build 通过；Chromium API 模拟 1 passed；测试库变量迁移升降级通过。见 delivery/11.md |
+| 12 工具接入扩展 | 已完成 | `418e624` | 405 passed / 1 skipped / 4 deselected；前端80 tests与tsc/lint/format/build，Chromium3 passed；测试库新迁移升降级、真实SQL与SDK闭环通过。独立审查未返回有效结果，见delivery/12.md |
+| 13 压测与效率实测 | 已完成 | `6b251b9` | 414 passed / 1 skipped / 4 deselected；前端80 tests、tsc/lint/format/build通过。29阶段9079请求保留；4worker纯对话200路682/682、P95首内容1214ms达标；1worker工具10路33/33、P95 1769ms。人工计时留空。见delivery/13.md |
+| 14 作品集整理 | 已完成，已推送草稿PR且CI通过 | `8a5beca` | 后端415passed/1skipped/4deselected；前端80tests与tsc/lint/format/build通过；API模拟3passed，隔离Docker主流程1passed。历史风险用户接受；最终push前等用户手动清理.env并确认。见delivery/14.md |
+
+执行取舍：遵循附件直接连续执行；在当前检出切工作分支，避免复制任何 `.env`。测试启动器显式禁用 dotenv 源，凭据仅使用 Compose 内的合成默认值。
+
+
+### 任务14：历史凭据风险决定（2026-12-10，用户时区）
+
+- gitleaks未安装，按附件允许的fallback使用git log --all -p和常见密钥正则，覆盖51个可达提交；只输出命中文件、提交、规则，未读取任何dotenv内容。
+- `a263aced862c03d0fc5567476ea3c4c661196b67:test/test_file_uploader.py`：历史MinIO SDK直接使用非占位符access/secret凭据；`dd5a190a36135b3b127f7d26b8740d7ef47d28a2:src/utils/jwt_utils.py`：旧固定JWT签名密钥。历史HTTP请求另有Bearer令牌。当前有效性未验证，未连接/重放这些凭据。
+- 2026-12-10发现历史认证凭据后按附件立即暂停task14；2026-12-10用户决定“接受保留风险”，允许继续整理，不要求轮换凭据，不改写Git历史。
+- 用户将在所有项目工作结束后手动删除 `.env` 敏感值。助手不得读取或修改 `.env`，因此最终push前提醒用户并等待确认。
+- 接受风险不表示凭据已被验证为失效；未连接、重放或验证这些凭据。不要在文档、截图或命令输出中复述密钥。
+- 元数据检查未见.env路径进入历史；`.cache/` 已忽略。任务14计划补充 `logs/` 忽略规则并复核。完整卫生与展示验收未完成，不能声称作品集完成。
+- task11 `8529072`、task12 `418e624`、task13 `6b251b9`已完成并提交；当前安全停止记录及task14扫描脚本/报告未提交。保留原有历史文档链接修改、旧未跟踪文档/项目介绍/logs，未擅自覆盖。
+
+### 任务14本地交付（2026-12-10）
+
+- 中英文README更新能力、架构、版本变量/统一工具/HTTP与DB安全/RRF/租约及源码链接；仅引用任务13实测值。保留课程来源与LICENSE，按本地学习基线83292c8及任务提交区分工作，加入过程记录、GitHub徽章、About/topics和简历草稿。
+- 专属 `docker/docker-compose.demo.yaml`：7个cg-portfolio容器/独立卷，zhilian_test/Redis15、假模型，仅本机8089。显式空env文件与SETTINGS_ENV_FILE=none，不接触.env。初次假模型种子仍校验公网域名而失败，新增离线DNS用例先复现后改为local供应商；不改真实模式验证规则。相关27项通过，最后完整415passed/1skipped/4deselected（191.26s）。
+- 前端80passed（25.56s），tsc/lint/format/build通过。Docker演示7服务healthy、seed_e2e成功；真实MinIO/Milvus主流程1passed（14.7s），含检索实际结果/流式回答/对话正文/费用图；API模拟3passed。9张截图均目视检查。
+- 51个可达提交历史启发式扫描记录8个唯一命中（含明确合成值）；用户接受保留风险，无轮换、验证、重放或历史重写。dotenv仅路径元数据检查，未见.env入历史；.env.example敏感项为占位符或空；.env/.cache/logs忽略，已跟踪.env/log/cache为0。
+- 已跟踪文本路径审计只余通用Windows文件名安全测试；泛化协作/任务/审查中的本机路径，将示意邮箱改example.com。60个README相对目标缺失0，Ruff/diff通过。原有两份历史文档修改及未跟踪旧文档/项目介绍保留，不纳入本轮提交。
+- 最终push、草稿PR和CI尚未执行；按用户要求等其手动清理.env敏感值并确认。人工效率计时/真实模型/生产容量未验证，不编造结果。
+
+- 独立审查代理两次只返回规则确认，未产生有效审查结果；不记为通过。主代理已自审diff与全部任务验收。独立演示7容器及网络已收回，数据卷保留，原cg-upgrade中间件继续运行。
+
+
+### 2026-12-11 复检与远端收尾授权
+
+- 用户明确指示“不改 .env，取消这个前置条件，继续 push”。此前等待手动清理的条件已取消；保留本地配置，不读取、修改或提交 `.env`。历史凭据保留风险的既有决定不变。
+- `8a5beca` 复检：后端415 passed / 1 skipped / 4 deselected（220.58s）；前端22 files / 80 tests，tsc/lint/format/build通过；Chromium API模拟3 passed（12.0s）；Ruff/diff与60个README本地相对链接检查通过。未重跑完整Docker演示或压测。
+- GitHub API确认PR #1为open、未合并；本轮草稿PR目标为`codex/all-tasks`，工作分支`codex/resume-upgrade`。当前开始推送并跟进本轮CI，结果另行补录。
+
+
+### 2026-12-11 首轮 CI 与测试初始化修复
+
+- 已推送`codex/resume-upgrade`并创建草稿PR #2：https://github.com/yushengio/zhilian-agent-platform/pull/2，目标`codex/all-tasks`；未合并。
+- 首轮CI run48739742399：前端80项通过；后端410 passed / 2 skipped / 4 deselected / 1 failed / 3 errors。E2E run48739742492为20 passed（47.9s，无flaky）。
+- 后端失败原因为全新检出缺少basetemp父目录，以及create_all先建表却无Alembic版本记录，导致新变量迁移测试重复建users表。仅修改`test/conftest.py`：pytest配置时创建临时目录父级；测试库创建后先实际执行Alembic upgrade head，再补齐metadata表。未修改业务代码或历史迁移，也未用stamp跳过DDL。
+- 在本地仅重建`zhilian_test`，以全新空库和原先不存在的临时目录复跑完整验收：415 passed / 1 skipped / 4 deselected（211.73s）；Ruff与git diff --check通过。未触及开发库或真实模型。新一轮远端CI仍需实际确认。
+
+
+- 第二轮CI run48741655854消除了临时目录和迁移错误，但压测准备测试因默认pytest入口尚未禁用dotenv而被隔离断言拒绝：413 passed / 2 skipped / 4 deselected / 1 failed。前端80项及E2E run48741655886的20项（45.1s，无flaky）通过。
+- 补齐`test/conftest.py`在导入Settings前设置`SETTINGS_ENV_FILE=none`，保留压测隔离断言。使用未预设该变量的进程直接运行`python -m pytest -q`全量，415 passed / 1 skipped / 4 deselected（196.11s），Ruff/diff通过。测试凭据只使用隔离Compose合成值，未读取dotenv；待新提交远端复验。
+
+
+### 2026-12-11 远端交付验收
+
+- 工作分支已推送：`codex/resume-upgrade`；草稿[PR #2](https://github.com/yushengio/zhilian-agent-platform/pull/2)目标为`codex/all-tasks`，保持open、draft且未合并。用户明确取消清理`.env`前置条件；没有读取、修改或提交`.env`，没有强推或推送main。
+- 最新业务/测试配置提交`40d60a5`：[CI run48743238877](https://github.com/yushengio/zhilian-agent-platform/actions/runs/48743238877)后端与前端均success；[E2E run48743238835](https://github.com/yushengio/zhilian-agent-platform/actions/runs/48743238835) success。
+- 下载原始日志确认：后端414 passed / 2 skipped / 4 deselected（179.68s），Ruff通过；前端22 files / 80 tests，类型、lint、format、build通过；E2E20 passed（43.6s，无flaky）。CI后端未运行MinIO，上传测试跳过；本地具备MinIO时415 passed / 1 skipped / 4 deselected，两者差异来自环境覆盖。
+- 本地补修验证包含空测试库实际迁移与不存在的临时目录（415 passed，211.73s），以及不依赖包装器的直接pytest入口（415 passed，196.11s）；模型全mock、仅zhilian_test/Redis15。
+- 本轮修复只在测试初始化：创建basetemp父目录、空库先真实Alembic升级、默认禁用dotenv。三处问题均保留首次远端失败证据，未关闭隔离断言或用stamp代替DDL。未修改历史迁移。
+- 29个阶段9079条压测原始请求重新核对通过；没有重跑负载测试、完整本地Docker演示或真实模型。人工搭建耗时、真实模型及生产容量仍未验证，历史凭据风险仍按用户决定保留。
+- 此后的交付记录同步仅修改文档；提交后继续核对PR最新SHA的三项检查。原有两份用户文档改动与未跟踪内容保持原样。
+
+
+## 任务15：项目更名（2026-12-11）
+
+- 用户确认中文“智链”、英文`zhilian`。源码、注释、文档、前端包名、Compose/CI和新测试库同步更名；真实dotenv、Git历史、原始测量数据和开发数据保持。
+- 全量后端415 passed / 1 skipped / 4 deselected；前端80 tests与tsc/lint/format/build；Chromium API模拟3 passed、真实隔离演示主流程1 passed；Ruff和README60链接通过。
+- 重生成8张界面截图，项目介绍Word更名并更新内嵌截图，最终9页逐页检查。演示容器/网络已清理，卷保留。
+- 根目录改名被Claude项目会话的Windows目录锁阻止，等待用户完全退出Claude后重试；新路径核查尚未执行。详细边界和失败修正见delivery/15.md。本轮未提交或推送。
+
+- Claude已由用户退出，剩余Codex文件监视占用。准备限时后台更名，等待用户退出Codex释放后执行；结果见新目录`.cache/directory-rename-result.json`，尚不能声明目录完成。
+
+
+## 任务16：更名收尾（2026-12-12）
+
+- 已确认目录更名完成，真实备份文件名保持原样；本轮校正文档引用及中英文测试入口。
+- PID49004为优酷播放器，不是项目后端，未结束。固定pytest-temp由另一Windows沙箱账户持有0700等效ACL，修复前全量已复现3项ERROR，实际结果为412 passed / 1 skipped / 4 deselected / 3 errors（202.04s）。
+- 使用独立临时目录和仅本次清理，保留断言退出码；准备连续两次完整后端及全部前端验收。验收后分更名、收尾两次提交，普通push并保持PR #2草稿及目标分支。
+
+- 任务16本地最终：完整后端连续两次417 passed / 1 skipped / 4 deselected，0 error（202.65s、195.11s）；本次临时目录均清理完毕。前端80项及tsc/lint/format/build、Ruff/diff、README60链接通过。仅保留旧pytest结果缓存跨账户写入告警，不影响断言；详见delivery/16.md。用户确认保留现有Git作者，不追加额外署名。
+
+- 任务15提交`a9f157a`（109文件）；任务16本地验收通过，准备独立提交和远端收尾。
+
+
+### 任务15–16远端交付（2026-12-12）
+
+- 项目目录已确认为zhilian-agent-platform，任务15提交`a9f157a`（109文件）；任务16提交`446f2ed`（12文件），均已普通push。
+- 草稿PR #2保持目标codex/all-tasks、open且未合并，标题/说明已补充更名和测试清理。
+- `446f2ed` CI run48825386318后端/前端success，实际日志416 passed / 2 skipped / 4 deselected（190.42s）、前端80项、Ruff/类型/lint/format/build通过；E2E run48825386295为20 passed（44.5s，无flaky）。CI后端无MinIO，上传项额外skip，已解释与本地417项差异。
+- 两次本地全量417项、0 error和临时目录清理已验；PID49004是优酷，未操作。用户未跟踪文档/项目介绍/logs未纳入，dotenv、开发服务、开发库、历史迁移和Git历史保持。详细证据及用户手动事项见delivery/16.md。
+- 本次记录同步为文档提交，仍需确认最新PR检查，不自行合并。

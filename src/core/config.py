@@ -1,10 +1,14 @@
 # 读取环境变量
+import os
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings
 
+_settings_env_file = os.environ.get("SETTINGS_ENV_FILE", ".env")
+
 
 class Settings(BaseSettings):
+    SETTINGS_ENV_FILE: str = ".env"
     APP_NAME: str = "MyApp"
     APP_ENV: str = "development"
     APP_DEBUG: bool = True
@@ -39,6 +43,14 @@ class Settings(BaseSettings):
     KB_MAX_FILE_MB: int = 20
     KB_INDEX_CONCURRENCY: int = 2
     TOOL_HTTP_ALLOW_PRIVATE: bool = False
+    TOOL_DB_ALLOW_PRIVATE: bool = False
+
+    # 本地压测/手写基线脚本的配置；普通业务流程不使用这些值。
+    CG_MOCK_FIRST_TOKEN_MS: float = 800
+    CG_MOCK_TOKENS_PER_SECOND: float = 30
+    CG_MOCK_OUTPUT_TOKENS: int = 200
+    CG_MOCK_ERROR_RATE: float = 0
+    CG_BASELINE_DB: str = ".cache/loadtest/manual.sqlite"
 
     # 敏感字段加密（Fernet 密钥），任务 02 使用
     ENCRYPTION_KEY: str = ""
@@ -79,7 +91,10 @@ class Settings(BaseSettings):
         )
 
     # 指定环境变量文件
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {
+        "env_file": None if _settings_env_file in {"", "none"} else _settings_env_file,
+        "env_file_encoding": "utf-8",
+    }
 
 
 # 保存到内存缓存中。以后直接获取。

@@ -35,7 +35,7 @@ async def test_alembic_stamp_persists_after_connection_closes():
             "alembic",
             "stamp",
             "head",
-            env={**os.environ, "DB_NAME": "chenguang_test"},
+            env={**os.environ, "DB_NAME": "zhilian_test"},
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )

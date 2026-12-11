@@ -582,7 +582,7 @@ async def test_demo_agent_and_builtin_tools_seed_idempotently():
                 is_default=True,
             )
         )
-        db.add(KnowledgeBase(name="辰光平台使用手册", embedding_dim=1024))
+        db.add(KnowledgeBase(name="智链平台使用手册", embedding_dim=1024))
         await db.commit()
     assert await seed_agent_demo() == (1, 1)
     assert await seed_agent_demo() == (0, 0)

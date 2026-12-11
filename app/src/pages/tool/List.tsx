@@ -40,6 +40,7 @@ export default function ToolList() {
   const canDelete = usePermission('tool:delete');
   const canToggle = usePermission('tool:toggle');
   const navigate = useNavigate();
+  const canReadDatasources = usePermission('datasource:read');
   const [tools, setTools] = useState<ToolRead[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -111,7 +112,11 @@ export default function ToolList() {
   };
 
   const getTypeLabel = (type: string) => {
-    const labels: Record<string, string> = { builtin: '内置', http_api: 'HTTP API' };
+    const labels: Record<string, string> = {
+      builtin: '内置',
+      http_api: 'HTTP API',
+      db_query: '数据库查询',
+    };
     return labels[type] || type;
   };
 
@@ -126,6 +131,11 @@ export default function ToolList() {
           <h1 className="text-3xl font-bold">工具管理</h1>
           <p className="text-muted-foreground mt-1">管理Agent可用的工具和函数</p>
         </div>
+        {canReadDatasources && (
+          <Button variant="outline" onClick={() => navigate('/tools/datasources')}>
+            数据源管理
+          </Button>
+        )}
         {canCreate && (
           <Button onClick={() => navigate('/tools/create')}>
             <Plus className="h-4 w-4 mr-2" />

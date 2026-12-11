@@ -3,6 +3,8 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from src.core.base_schema import UtcDateTime
+from src.modules.agent.variables import RequestVariables
+from src.modules.prompt.schema import PromptVariableSchema
 
 
 class AgentConfigSchema(BaseModel):
@@ -10,6 +12,13 @@ class AgentConfigSchema(BaseModel):
 
     system_prompt: str = Field(default="", max_length=20000)
     prompt_id: int | None = None
+    variables: list[PromptVariableSchema] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def unique_variables(self):
+        if len({v.name for v in self.variables}) != len(self.variables):
+            raise ValueError("变量名不能重复")
+        return self
     temperature: float = Field(default=0.7, ge=0, le=2)
     max_tokens: int = Field(default=4096, ge=1, le=32768)
     top_p: float = Field(default=1.0, ge=0, le=1)
@@ -96,3 +105,4 @@ class AgentChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     conversation_id: int | None = None
     use_draft: bool = True
+    variables: RequestVariables | None = None

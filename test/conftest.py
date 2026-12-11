@@ -1,6 +1,13 @@
+import asyncio
 import os
+import shutil
+import sys
+import warnings
+from pathlib import Path
+from uuid import uuid4
 
-os.environ["DB_NAME"] = "chenguang_test"
+os.environ["SETTINGS_ENV_FILE"] = "none"
+os.environ["DB_NAME"] = "zhilian_test"
 os.environ["REDIS_DB"] = "15"
 os.environ["JWT_SECRET_KEY"] = (
     "test-jwt-secret-key-0123456789abcdef0123456789abcdef0123456789abcd"
@@ -19,16 +26,42 @@ from src.core.base_model import Base
 from src.core.config import get_settings
 from src.infra.database import engine
 from src.infra.redis_cache import _redis_client
+from src.modules.tool.datasources.model import ToolDatasource  # noqa: F401
 
 
 def pytest_addoption(parser):
     parser.addoption("--live-token-budget", type=int, default=500, help="本次已授权的 live 总额度，默认500 token")
 
 
+def pytest_configure(config):
+    # 不复用其他 Windows 账户以 0700 权限创建的目录；显式 basetemp 仍按调用者配置。
+    if config.option.basetemp:
+        Path(config.option.basetemp).resolve().parent.mkdir(parents=True, exist_ok=True)
+        return
+    temporary_root = (config.rootpath / ".cache" / "pytest-runs").resolve()
+    temporary_root.mkdir(parents=True, exist_ok=True)
+    run_directory = temporary_root / ("run-" + uuid4().hex)
+    config.option.basetemp = str(run_directory)
+
+    def cleanup_run_directory():
+        # 只删除本次生成的目录，拒绝链接指向其他位置，不动其他用户的旧缓存。
+        if run_directory.is_symlink() or run_directory.resolve().parent != temporary_root:
+            warnings.warn("本次测试临时目录边界异常，已保留供检查", RuntimeWarning)
+            return
+        if not run_directory.exists():
+            return
+        try:
+            shutil.rmtree(run_directory)
+        except OSError:
+            warnings.warn("本次测试临时目录未能清理，已保留；不影响测试退出码", RuntimeWarning)
+
+    config.add_cleanup(cleanup_run_directory)
+
+
 @pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)
 async def prepare_test_database():
     settings = get_settings()
-    if settings.DB_NAME != "chenguang_test" or settings.REDIS_DB != 15:
+    if settings.DB_NAME != "zhilian_test" or settings.REDIS_DB != 15:
         raise RuntimeError("测试数据库隔离配置错误")
     server_engine = create_async_engine(
         URL.create(
@@ -44,11 +77,31 @@ async def prepare_test_database():
         async with server_engine.begin() as connection:
             await connection.execute(
                 text(
-                    "CREATE DATABASE IF NOT EXISTS `chenguang_test` CHARACTER SET utf8mb4"
+                    "CREATE DATABASE IF NOT EXISTS `zhilian_test` CHARACTER SET utf8mb4"
                 )
             )
     finally:
         await server_engine.dispose()
+    # 空测试库先真实执行迁移，避免 create_all 先建表却没有版本记录。
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "alembic",
+        "upgrade",
+        "head",
+        env={**os.environ, "SETTINGS_ENV_FILE": "none"},
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, error = await asyncio.wait_for(process.communicate(), 120)
+    except BaseException:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+        raise
+    if process.returncode:
+        raise RuntimeError("测试库迁移失败：" + error.decode(errors="replace"))
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     await _redis_client.ping()

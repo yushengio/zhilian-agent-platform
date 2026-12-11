@@ -26,6 +26,7 @@ from src.modules.prompt.api import router as prompt_router
 from src.modules.provider.api import router as provider_router
 from src.modules.role.api import router as role_router
 from src.modules.tool.api import router as tool_router
+from src.modules.tool.datasources.api import router as datasource_router
 from src.modules.user.api import router as user_router
 
 _FERNET_KEY_COMMAND = (
@@ -77,7 +78,7 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 if await _redis_client.set(
-                    "chenguang:usage-daily-stats-lock", "1", nx=True, ex=590
+                    "zhilian:usage-daily-stats-lock", "1", nx=True, ex=590
                 ):
                     await refresh_daily_stats()
             except Exception as exc:
@@ -92,7 +93,7 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 if await _redis_client.set(
-                    "chenguang:alert-evaluation-lock", "1", nx=True, ex=290
+                    "zhilian:alert-evaluation-lock", "1", nx=True, ex=290
                 ):
                     from src.infra.database import AsyncSessionLocal
 
@@ -108,7 +109,7 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 if await _redis_client.set(
-                    "chenguang:audit-purge-lock", "1", nx=True, ex=86300
+                    "zhilian:audit-purge-lock", "1", nx=True, ex=86300
                 ):
                     from src.modules.audit.service import purge_expired_audit_logs
 
@@ -123,7 +124,7 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 if await _redis_client.set(
-                    "chenguang:api-key-usage-lock", "1", nx=True, ex=55
+                    "zhilian:api-key-usage-lock", "1", nx=True, ex=55
                 ):
                     from src.infra.database import AsyncSessionLocal
                     from src.modules.api_key.service import flush_usage
@@ -213,6 +214,7 @@ def create_app() -> FastAPI:
     app.include_router(prompt_router, prefix="/api/v1")
     app.include_router(knowledge_router, prefix="/api/v1")
     app.include_router(tool_router, prefix="/api/v1")
+    app.include_router(datasource_router, prefix="/api/v1")
     app.include_router(agent_router, prefix="/api/v1")
     app.include_router(conversation_router, prefix="/api/v1")
     app.include_router(analytics_router, prefix="/api/v1")

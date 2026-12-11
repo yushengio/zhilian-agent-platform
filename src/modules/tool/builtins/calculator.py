@@ -2,6 +2,8 @@ import ast
 import math
 import operator
 
+from .base import Builtin, parameters
+
 _BINARY = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -27,9 +29,16 @@ def _evaluate(node):
         if isinstance(node.op, ast.Pow) and abs(right) > 100:
             raise ValueError("幂运算指数绝对值不能超过 100")
         if isinstance(left, int) and isinstance(right, int):
-            if isinstance(node.op, ast.Pow) and right > 0 and left.bit_length() * right > 3500:
+            if (
+                isinstance(node.op, ast.Pow)
+                and right > 0
+                and left.bit_length() * right > 3500
+            ):
                 raise ValueError("幂运算结果过大")
-            if isinstance(node.op, ast.Mult) and left.bit_length() + right.bit_length() > 3500:
+            if (
+                isinstance(node.op, ast.Mult)
+                and left.bit_length() + right.bit_length() > 3500
+            ):
                 raise ValueError("乘法结果过大")
         value = _BINARY[type(node.op)](left, right)
         if isinstance(value, float) and not math.isfinite(value):
@@ -56,3 +65,17 @@ def calculate(expression: str) -> str:
     if len(output) > 1000:
         raise ValueError("计算结果超过 1000 个字符")
     return output
+
+
+class Calculator(Builtin):
+    name = "calculator"
+    description = "计算受限算术表达式，不执行代码。"
+    timeout = 1.0
+    parameters = parameters(
+        {"expression": {"type": "string", "maxLength": 1000}}, ["expression"]
+    )
+
+    async def run(self, args, ctx):
+        import asyncio
+
+        return await asyncio.to_thread(calculate, args["expression"])

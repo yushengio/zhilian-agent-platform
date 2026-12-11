@@ -83,7 +83,13 @@ export default function ToolDetail() {
             <p className="text-muted-foreground">{tool.description}</p>
             <div className="flex gap-2 mt-2">
               <Badge variant={statusVariant}>{tool.status === 'enabled' ? '启用' : '停用'}</Badge>
-              <Badge variant="outline">{tool.type === 'builtin' ? '内置' : 'HTTP API'}</Badge>
+              <Badge variant="outline">
+                {tool.type === 'builtin'
+                  ? '内置'
+                  : tool.type === 'db_query'
+                    ? '数据库查询'
+                    : 'HTTP API'}
+              </Badge>
             </div>
           </div>
         </div>
@@ -139,7 +145,13 @@ export default function ToolDetail() {
             <CardContent className="space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">工具类型</span>
-                <span>{tool.type === 'builtin' ? '内置' : 'HTTP API'}</span>
+                <span>
+                  {tool.type === 'builtin'
+                    ? '内置'
+                    : tool.type === 'db_query'
+                      ? '数据库查询'
+                      : 'HTTP API'}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">状态</span>

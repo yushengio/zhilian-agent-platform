@@ -77,7 +77,7 @@ async def test_model_cannot_invoke_undeclared_builtin(monkeypatch, state):
     monkeypatch.setattr(
         "src.modules.agent.runtime.retrieve", AsyncMock(return_value=[])
     )
-    monkeypatch.setattr("src.modules.agent.runtime.run_builtin", builtin)
+    monkeypatch.setattr("src.modules.tool.builtins.registry.run_builtin", builtin)
     events = [event async for event in stream_agent_chat(context, "next")]
     builtin.assert_not_called()
     assert any('"success": false' in event for event in events)

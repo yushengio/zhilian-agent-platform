@@ -15,7 +15,7 @@ async def migrate(timeout=120, runner=None):
     try:
         async with engine.connect() as connection:
             locked = await connection.scalar(
-                text("SELECT GET_LOCK('chenguang_migrate', :timeout)"),
+                text("SELECT GET_LOCK('zhilian_migrate', :timeout)"),
                 {"timeout": timeout},
             )
             await connection.commit()
@@ -27,7 +27,7 @@ async def migrate(timeout=120, runner=None):
                 )
             finally:
                 await connection.execute(
-                    text("SELECT RELEASE_LOCK('chenguang_migrate')")
+                    text("SELECT RELEASE_LOCK('zhilian_migrate')")
                 )
     finally:
         await engine.dispose()

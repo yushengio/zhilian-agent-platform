@@ -26,6 +26,7 @@ const KnowledgeDetail = lazy(() => import('./pages/knowledge/Detail'));
 const KnowledgeDocuments = lazy(() => import('./pages/knowledge/Documents'));
 const KnowledgeSegments = lazy(() => import('./pages/knowledge/Segments'));
 const KnowledgeTest = lazy(() => import('./pages/knowledge/Test'));
+const Datasources = lazy(() => import('./pages/tool/Datasources'));
 const ToolList = lazy(() => import('./pages/tool/List'));
 const ToolCreate = lazy(() => import('./pages/tool/Create'));
 const ToolDetail = lazy(() => import('./pages/tool/Detail'));
@@ -66,7 +67,7 @@ const pageTitles: Record<string, string> = {
 function RouteTitle() {
   const { pathname } = useLocation();
   useEffect(() => {
-    const siteName = document.documentElement.dataset.siteName || '辰光 Agent 平台';
+    const siteName = document.documentElement.dataset.siteName || '智链 Agent 平台';
     const page = pageTitles[pathname] || (pathname === '/login' ? '登录' : '页面');
     document.title = `${siteName} - ${page}`;
   }, [pathname]);
@@ -283,6 +284,14 @@ function App() {
               element={
                 <RequirePermission code="knowledge:read">
                   <KnowledgeTest />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="tools/datasources"
+              element={
+                <RequirePermission code="datasource:read">
+                  <Datasources />
                 </RequirePermission>
               }
             />

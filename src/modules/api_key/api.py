@@ -15,6 +15,7 @@ from src.infra.database import get_db
 from src.infra.redis_cache import get_redis_client
 from src.modules.agent.model import Agent, AgentVersion
 from src.modules.agent.runtime import prepare_agent_chat, stream_agent_chat
+from src.modules.agent.variables import RequestVariables
 from src.modules.api_key.model import ApiKey
 from src.modules.api_key.service import create_api_key, validate_api_key
 from src.modules.audit.service import audit, audit_write_routes
@@ -42,6 +43,7 @@ class OpenChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
     conversation_id: int | None = None
     stream: bool = True
+    variables: RequestVariables | None = None
 
 
 def _read(key: ApiKey):
@@ -244,6 +246,7 @@ async def open_agent_chat(
         message=data.message,
         conversation_id=data.conversation_id,
         use_draft=False,
+        variables=data.variables,
         source="api",
         api_key_id=key.id,
     )

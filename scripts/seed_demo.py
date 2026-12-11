@@ -53,22 +53,31 @@ DEMO_MODELS = (
 
 async def seed_demo() -> tuple[int, int]:
     settings = get_settings()
+    # 假模型演示不依赖公网 DNS，也不把真实供应商密钥写入演示数据。
+    provider_name = "本地假模型（演示）" if settings.LLM_FAKE_MODE else "DeepSeek"
+    provider_type = "local" if settings.LLM_FAKE_MODE else "deepseek"
+    endpoint = (
+        "http://127.0.0.1:8080/v1"
+        if settings.LLM_FAKE_MODE
+        else settings.DEEPSEEK_BASE_URL
+    )
+    api_key = None if settings.LLM_FAKE_MODE else settings.DEEPSEEK_API_KEY or None
     provider_created = 0
     model_created = 0
     async with AsyncSessionLocal() as session:
         async with session.begin():
             provider_service = ProviderService(session)
             provider = await session.scalar(
-                select(ModelProvider).where(ModelProvider.name == "DeepSeek")
+                select(ModelProvider).where(ModelProvider.name == provider_name)
             )
             if provider is None:
                 provider = await provider_service.create_provider(
                     ProviderCreate(
-                        name="DeepSeek",
-                        type="deepseek",
-                        endpoint=settings.DEEPSEEK_BASE_URL,
-                        api_key=settings.DEEPSEEK_API_KEY or None,
-                        description="DeepSeek OpenAI 兼容服务",
+                        name=provider_name,
+                        type=provider_type,
+                        endpoint=endpoint,
+                        api_key=api_key,
+                        description="本地假模型，无外部请求" if settings.LLM_FAKE_MODE else "DeepSeek OpenAI 兼容服务",
                     )
                 )
                 provider_created = 1
@@ -77,12 +86,9 @@ async def seed_demo() -> tuple[int, int]:
                 provider_id = provider.id
                 current_key = await provider_service.get_api_key(provider.id)
                 update = ProviderUpdate(
-                    type="deepseek",
-                    endpoint=settings.DEEPSEEK_BASE_URL,
-                    api_key=settings.DEEPSEEK_API_KEY
-                    if settings.DEEPSEEK_API_KEY
-                    and current_key != settings.DEEPSEEK_API_KEY
-                    else None,
+                    type=provider_type,
+                    endpoint=endpoint,
+                    api_key=api_key if api_key and current_key != api_key else None,
                 )
                 await provider_service.update_provider(provider.id, update)
 
@@ -119,7 +125,7 @@ async def seed_demo() -> tuple[int, int]:
 
 async def seed_knowledge_demo() -> tuple[str, int]:
     settings = get_settings()
-    kb_name = "\u8fb0\u5149\u5e73\u53f0\u4f7f\u7528\u624b\u518c"
+    kb_name = "\u667a\u94fe\u5e73\u53f0\u4f7f\u7528\u624b\u518c"
     source_path = Path(__file__).resolve().parents[1] / "docs" / "PROJECT_SPEC.md"
     content = source_path.read_bytes()
     content_hash = hashlib.sha256(content).hexdigest()
@@ -132,7 +138,7 @@ async def seed_knowledge_demo() -> tuple[str, int]:
             kb = await service.create_kb(
                 KnowledgeBaseCreate(
                     name=kb_name,
-                    description="\u8fb0\u5149 Agent \u5e73\u53f0\u9879\u76ee\u89c4\u683c\u4e0e\u4f7f\u7528\u624b\u518c",
+                    description="\u667a\u94fe Agent \u5e73\u53f0\u9879\u76ee\u89c4\u683c\u4e0e\u4f7f\u7528\u624b\u518c",
                     embedding_model=settings.EMBEDDING_MODEL,
                     chunk_method="paragraph",
                     chunk_size=500,
@@ -191,7 +197,7 @@ async def seed_agent_demo() -> tuple[int, int]:
             knowledge_base = await session.scalar(
                 select(KnowledgeBase).where(
                     KnowledgeBase.name
-                    == "\u8fb0\u5149\u5e73\u53f0\u4f7f\u7528\u624b\u518c"
+                    == "\u667a\u94fe\u5e73\u53f0\u4f7f\u7528\u624b\u518c"
                 )
             )
             if model is None or knowledge_base is None:
@@ -223,7 +229,7 @@ async def seed_agent_demo() -> tuple[int, int]:
                         "headers": {
                             "Accept": encrypt("text/plain"),
                             "X-GitHub-Api-Version": encrypt("2026-03-10"),
-                            "User-Agent": encrypt("Chenguang-Agent-Platform-Demo"),
+                            "User-Agent": encrypt("Zhilian-Agent-Platform-Demo"),
                         },
                     },
                     function_definition={
@@ -244,7 +250,7 @@ async def seed_agent_demo() -> tuple[int, int]:
                 select(Agent).where(Agent.name == "\u5e73\u53f0\u52a9\u624b")
             )
             config = AgentConfigSchema(
-                system_prompt="你是辰光 Agent 平台助手。优先依据知识库资料回答，缺少依据时明确说明。",
+                system_prompt="你是智链 Agent 平台助手。优先依据知识库资料回答，缺少依据时明确说明。",
                 rag_enabled=True,
                 knowledge_base_ids=[knowledge_base.id],
                 retrieval_strategy="hybrid",
@@ -252,7 +258,7 @@ async def seed_agent_demo() -> tuple[int, int]:
                 similarity_threshold=0.4,
                 tools_enabled=True,
                 tool_ids=[tool.id for tool in builtins] + [http_tool.id],
-                welcome_message="你好，我可以帮你了解辰光 Agent 平台。",
+                welcome_message="你好，我可以帮你了解智链 Agent 平台。",
                 suggested_questions=[
                     "这个平台的知识库支持哪些文件格式？",
                     "今天星期几？",
@@ -263,7 +269,7 @@ async def seed_agent_demo() -> tuple[int, int]:
             if agent is None:
                 agent = Agent(
                     name="\u5e73\u53f0\u52a9\u624b",
-                    description="辰光 Agent 平台知识库与工具演示。",
+                    description="智链 Agent 平台知识库与工具演示。",
                     type="conversation",
                     status="inactive",
                     model_id=model.id,

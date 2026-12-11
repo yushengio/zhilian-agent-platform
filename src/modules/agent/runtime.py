@@ -3,7 +3,7 @@ import hashlib
 import json
 import time
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -23,12 +23,17 @@ from src.infra.llm_client import (
 )
 from src.modules.agent.model import Agent, AgentVersion
 from src.modules.agent.schema import AgentConfigSchema
+from src.modules.agent.variables import (
+    prepare_variables,
+    render_prompt,
+    resolve_variables,
+)
 from src.modules.agent.version_snapshot import read_snapshot
 from src.modules.conversation.model import Conversation, Message
 from src.modules.knowledge.processing.parsers import count_tokens
 from src.modules.knowledge.retrieval import RetrievedChunk, retrieve
 from src.modules.model.model import LLMModel
-from src.modules.tool.builtins.registry import BUILTINS, run_builtin
+from src.modules.tool.builtins.registry import BUILTINS
 from src.modules.tool.executor import ToolExecutionResult, execute_tool
 from src.modules.tool.model import Tool, ToolCallLog
 from src.modules.usage.model import LLMUsageLog
@@ -51,6 +56,8 @@ class RuntimeContext:
     source: str = "agent_debug"
     api_key_id: int | None = None
     rag_tool_allowed: bool = True
+    variables: dict | None = None
+    variable_warnings: list[str] = field(default_factory=list)
 
 
 def _event(name: str, data: dict) -> str:
@@ -101,6 +108,7 @@ async def prepare_agent_chat(
     use_draft: bool,
     source: str = "debug",
     api_key_id: int | None = None,
+    variables: dict | None = None,
 ) -> RuntimeContext:
     agent = await db.scalar(
         select(Agent).options(selectinload(Agent.versions)).where(Agent.id == agent_id)
@@ -138,6 +146,7 @@ async def prepare_agent_chat(
     if model_id is None:
         raise BizException(code=45007, message="Agent 未配置模型且没有可用默认模型")
     target = await resolve_target(db, model_id)
+    existing = None
     if conversation_id is not None:
         existing = await db.scalar(
             select(Conversation).where(
@@ -150,6 +159,24 @@ async def prepare_agent_chat(
         )
         if existing is None:
             raise BizException(code=45008, message="对话不存在或无权访问")
+
+    if existing is not None:
+        values = existing.variables
+        if variables is not None:
+            requested = resolve_variables(config.variables, variables)
+            if requested != (values or {}):
+                raise BizException(code=45011, message="会话变量不可修改，请新开会话")
+        if values is None or not config.variables:
+            rendered, warnings = config.system_prompt, []
+        else:
+            rendered, warnings = render_prompt(
+                config.system_prompt, values, {v.name for v in config.variables}
+            )
+    else:
+        rendered, values, warnings = prepare_variables(
+            config.system_prompt, config.variables, variables
+        )
+    config = config.model_copy(update={"system_prompt": rendered})
 
     enabled_tools: list[Tool] = []
     rag_tool_status = await db.scalar(
@@ -167,76 +194,78 @@ async def prepare_agent_chat(
                 )
             ).all()
         )
-    async with AsyncSessionLocal() as session:
-        if conversation_id is None:
-            conversation = Conversation(
-                agent_id=agent.id,
-                agent_name=agent.name,
-                agent_version=version_name,
-                user_id=user_id,
-                source=source,
-                api_key_id=api_key_id,
-                title=message[:50],
-                status="active",
-                tags=[],
-            )
-            session.add(conversation)
-            await session.flush()
-        else:
-            conversation = await session.get(Conversation, conversation_id)
-        user_message = Message(
-            conversation_id=conversation.id,
-            role="user",
-            content=message,
-            status="success",
+    # 复用请求会话，避免持有读连接时再次申请写连接。
+    session = db
+    if conversation_id is None:
+        conversation = Conversation(
+            agent_id=agent.id,
+            agent_name=agent.name,
+            agent_version=version_name,
+            user_id=user_id,
+            source=source,
+            api_key_id=api_key_id,
+            title=message[:50],
+            status="active",
+            tags=[],
+            variables=values,
         )
-        session.add(user_message)
+        session.add(conversation)
         await session.flush()
-        if api_key_id is not None:
-            session.expire(conversation, ["api_key_id"])
-        conversation.message_count += 1
-        conversation.last_message_at = datetime.now(timezone.utc).replace(tzinfo=None)
-        await session.commit()
-        conversation_id = conversation.id
-        message_id = user_message.id
-        history_records = list(
-            (
-                await session.scalars(
-                    select(Message)
-                    .where(
-                        Message.conversation_id == conversation_id,
-                        Message.id != message_id,
-                    )
-                    .order_by(Message.id)
+    else:
+        conversation = await session.get(Conversation, conversation_id)
+    user_message = Message(
+        conversation_id=conversation.id,
+        role="user",
+        content=message,
+        status="success",
+    )
+    session.add(user_message)
+    await session.flush()
+    if api_key_id is not None:
+        session.expire(conversation, ["api_key_id"])
+    conversation.message_count += 1
+    conversation.last_message_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    await session.commit()
+    conversation_id = conversation.id
+    message_id = user_message.id
+    history_records = list(
+        (
+            await session.scalars(
+                select(Message)
+                .where(
+                    Message.conversation_id == conversation_id,
+                    Message.id != message_id,
                 )
-            ).all()
-        )
-        history = []
-        replayable_calls = set()
-        for index, item in enumerate(history_records):
-            if item.role == "tool" and item.tool_call_id not in replayable_calls:
-                continue
-            if item.role != "tool":
-                replayable_calls = set()
-            payload = {"role": item.role, "content": item.content}
-            if item.tool_calls:
-                matched_results = set()
-                for following in history_records[index + 1 :]:
-                    if following.role != "tool":
-                        break
-                    matched_results.add(following.tool_call_id)
-                # 中断时保留原始审计消息，SDK历史只回放已有结果的调用，不重执行缺失工具。
-                complete = [
-                    call
-                    for call in item.tool_calls
-                    if call.get("id") in matched_results
-                ]
-                if complete:
-                    payload["tool_calls"] = complete
-                    replayable_calls.update(call["id"] for call in complete)
-            if item.tool_call_id:
-                payload["tool_call_id"] = item.tool_call_id
-            history.append(payload)
+                .order_by(Message.id)
+            )
+        ).all()
+    )
+    history = []
+    replayable_calls = set()
+    for index, item in enumerate(history_records):
+        if item.role == "tool" and item.tool_call_id not in replayable_calls:
+            continue
+        if item.role != "tool":
+            replayable_calls = set()
+        payload = {"role": item.role, "content": item.content}
+        if item.tool_calls:
+            matched_results = set()
+            for following in history_records[index + 1 :]:
+                if following.role != "tool":
+                    break
+                matched_results.add(following.tool_call_id)
+            # 中断时保留原始审计消息，SDK历史只回放已有结果的调用，不重执行缺失工具。
+            complete = [
+                call for call in item.tool_calls if call.get("id") in matched_results
+            ]
+            if complete:
+                payload["tool_calls"] = complete
+                replayable_calls.update(call["id"] for call in complete)
+        if item.tool_call_id:
+            payload["tool_call_id"] = item.tool_call_id
+        history.append(payload)
+    # 历史已物化，流式模型与后续账单不得占用请求读事务的连接。
+    await session.commit()
 
     return RuntimeContext(
         agent_id=agent_id,
@@ -252,6 +281,8 @@ async def prepare_agent_chat(
         source="agent_api" if source == "api" else "agent_debug",
         api_key_id=api_key_id,
         rag_tool_allowed=rag_tool_status != "disabled",
+        variables=values,
+        variable_warnings=warnings,
     )
 
 
@@ -306,7 +337,7 @@ async def _persist_tool_call(
     trace: list[dict],
 ) -> None:
     async with AsyncSessionLocal() as session:
-        if tool:
+        if tool and not result.logged:
             output = (
                 result.output
                 if isinstance(result.output, str)
@@ -367,27 +398,22 @@ async def _run_runtime_tool(
         "conversation_id": context.conversation_id,
         "message_id": context.user_message_id,
     }
-    if name == "knowledge_search":
+    from types import SimpleNamespace
+
+    effective = tool or SimpleNamespace(
+        id=0,
+        name=name,
+        type="builtin",
+        config=None,
+        function_definition={"name": name, **BUILTINS[name]},
+    )
+    kwargs["source"] = context.source
+    if name == "knowledge_search" or effective.type == "db_query":
         async with AsyncSessionLocal() as db:
-            try:
-                from src.modules.tool.executor import validate_arguments
-
-                validate_arguments(BUILTINS[name]["parameters"], arguments)
-                result = await run_builtin(name, arguments, {**kwargs, "db": db})
-                return ToolExecutionResult(True, output=result)
-            except Exception as exc:
-                return ToolExecutionResult(False, error=str(exc)[:500])
-    if tool is not None:
-        return await execute_tool(tool, arguments, {**kwargs, "db": None})
-    try:
-        from src.modules.tool.executor import validate_arguments
-
-        validate_arguments(BUILTINS[name]["parameters"], arguments)
-        return ToolExecutionResult(
-            True, output=await run_builtin(name, arguments, kwargs)
-        )
-    except Exception as exc:
-        return ToolExecutionResult(False, error=str(exc)[:500])
+            result = await execute_tool(effective, arguments, {**kwargs, "db": db})
+            await db.commit()
+            return result
+    return await execute_tool(effective, arguments, kwargs)
 
 
 async def _sync_conversation_usage(session, conversation: Conversation) -> None:
@@ -453,8 +479,21 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
             {
                 "conversation_id": context.conversation_id,
                 "message_id": context.user_message_id,
+                **(
+                    {"variables": context.variables}
+                    if context.source == "agent_debug"
+                    else {}
+                ),
             },
         )
+        if context.variable_warnings and context.source == "agent_debug":
+            yield _event(
+                "debug",
+                {
+                    "message": "提示词包含未定义的占位符，已原样保留",
+                    "undefined_variables": context.variable_warnings,
+                },
+            )
         async with asyncio.timeout(context.config.timeout):
             current = {"role": "user", "content": message}
             system_content = context.config.system_prompt
@@ -871,7 +910,10 @@ async def stream_agent_chat(context: RuntimeContext, message: str):
                 await session.commit()
         raise
     except Exception as exc:
-        logger.exception(f"Agent 对话失败 agent_id={context.agent_id}")
+        # 不捕获局部变量，避免渲染后的提示词和会话变量进入异常日志。
+        logger.error(
+            f"Agent 对话失败 agent_id={context.agent_id} type={type(exc).__name__}"
+        )
         final_status = "error"
         failed_usage = {}
         if isinstance(exc, LLMOutputLimitError):

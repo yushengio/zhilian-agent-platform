@@ -26,10 +26,12 @@ import { apiToolService } from '@/services/api/tool';
 import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import AgentVariablesEditor from './AgentVariablesEditor';
 
 const DEFAULT_CONFIG: AgentConfig = {
   system_prompt: '',
   prompt_id: null,
+  variables: [],
   temperature: 0.7,
   max_tokens: 4096,
   top_p: 1,
@@ -333,7 +335,12 @@ export default function AgentCreate() {
                     const prompt = prompts.find((item) => item.id === promptId);
                     setConfig({
                       prompt_id: promptId,
-                      ...(prompt ? { system_prompt: prompt.content } : {}),
+                      ...(prompt
+                        ? {
+                            system_prompt: prompt.content,
+                            variables: prompt.variables.map((v) => ({ ...v })),
+                          }
+                        : {}),
                     });
                   }}
                 >
@@ -350,6 +357,10 @@ export default function AgentCreate() {
                   </SelectContent>
                 </Select>
               </div>
+              <AgentVariablesEditor
+                variables={formData.config.variables ?? []}
+                onChange={(variables) => setConfig({ variables })}
+              />
               <div className="grid grid-cols-3 gap-3">
                 <div className="space-y-1.5">
                   <Label>Temperature</Label>

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 import time
@@ -22,6 +23,7 @@ class ToolExecutionResult:
     output: Any = None
     error: str | None = None
     latency_ms: int = 0
+    logged: bool = False
 
 
 def validate_function_definition(definition: dict) -> dict:
@@ -109,7 +111,7 @@ def _decrypt_headers(headers: dict | None) -> dict[str, str]:
 
 
 async def execute_http_tool(
-    config: dict, function_definition: dict, arguments: dict
+    config: dict, function_definition: dict, arguments: dict, *, response_transform=None
 ) -> ToolExecutionResult:
     started = time.perf_counter()
     try:
@@ -153,10 +155,13 @@ async def execute_http_tool(
                 if not 200 <= response.status_code < 300:
                     raise ValueError(f"HTTP 请求失败，状态码 {response.status_code}")
                 text = body.decode(response.encoding or "utf-8", errors="replace")
-        try:
-            output = json.loads(text)
-        except (ValueError, json.JSONDecodeError):
-            output = text
+        if response_transform is not None:
+            output = await asyncio.to_thread(response_transform, text)
+        else:
+            try:
+                output = json.loads(text)
+            except (ValueError, json.JSONDecodeError):
+                output = text
         serialized = (
             output
             if isinstance(output, str)
@@ -179,20 +184,58 @@ async def execute_http_tool(
 async def execute_tool(
     tool, arguments: dict, ctx: dict | None = None
 ) -> ToolExecutionResult:
-    if tool.type == "http_api":
-        return await execute_http_tool(
-            tool.config or {}, tool.function_definition or {}, arguments
-        )
-    if tool.type == "builtin":
-        from src.modules.tool.builtins.registry import run_builtin
+    from src.modules.tool.builtins.registry import REGISTRY, run_builtin
 
-        try:
-            validate_arguments(
-                (tool.function_definition or {}).get("parameters", {"type": "object"}),
-                arguments,
+    started = time.perf_counter()
+    ctx = ctx or {}
+    config = tool.config or {}
+    try:
+        validate_arguments(
+            (tool.function_definition or {}).get("parameters", {"type": "object"}),
+            arguments,
+        )
+        timeout = (
+            REGISTRY[tool.name].timeout
+            if tool.type == "builtin"
+            else int(config.get("timeout", 10000)) / 1000
+        )
+        async with asyncio.timeout(timeout):
+            if tool.type == "http_api":
+                result = await execute_http_tool(
+                    config, tool.function_definition or {}, arguments
+                )
+            elif tool.type == "builtin":
+                result = ToolExecutionResult(
+                    True, output=await run_builtin(tool.name, arguments, ctx)
+                )
+            elif tool.type == "db_query":
+                from src.modules.tool.db_query import execute_db_query
+
+                result = ToolExecutionResult(
+                    True,
+                    output=await execute_db_query(
+                        config, tool.function_definition, arguments, ctx
+                    ),
+                )
+            else:
+                raise ValueError("不支持的工具类型")
+        if result.success:
+            serialized = (
+                result.output
+                if isinstance(result.output, str)
+                else json.dumps(result.output, ensure_ascii=False, default=str)
             )
-            output = await run_builtin(tool.name, arguments, ctx or {})
-            return ToolExecutionResult(True, output=output)
-        except Exception as exc:
-            return ToolExecutionResult(False, error=str(exc)[:500])
-    return ToolExecutionResult(False, error="不支持的工具类型")
+            max_chars = min(20000, max(1, int(config.get("max_response_chars", 4000))))
+            if len(serialized) > max_chars:
+                result.output = serialized[:max_chars] + "[已截断]"
+    except TimeoutError:
+        result = ToolExecutionResult(False, error="工具执行超时")
+    except Exception as exc:
+        result = ToolExecutionResult(False, error=str(exc)[:500])
+    result.latency_ms = int((time.perf_counter() - started) * 1000)
+    if ctx.get("source"):
+        from src.modules.tool.logging import write_tool_log
+
+        await write_tool_log(tool, arguments, result, ctx)
+        result.logged = True
+    return result

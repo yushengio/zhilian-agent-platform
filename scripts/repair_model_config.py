@@ -213,7 +213,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("dry-run", "apply", "rollback"))
     parser.add_argument(
-        "--database", required=True, choices=("chenguang", "chenguang_test")
+        "--database", required=True, choices=("zhilian", "zhilian_test")
     )
     parser.add_argument("--plan", required=True, help="无密钥 JSON 计划/回滚快照路径")
     parser.add_argument(

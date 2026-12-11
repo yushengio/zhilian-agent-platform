@@ -123,7 +123,7 @@ async def test_history_plan_rejects_cross_database_and_tampered_prices_before_wr
         model.input_price = Decimal("2")
         await db.commit()
         plan = await build_plan(db, {str(mid): "USD"})
-        wrong_db = {**plan, "database": "chenguang"}
+        wrong_db = {**plan, "database": "zhilian"}
         with pytest.raises(ValueError, match="数据库"):
             await apply_plan(db, wrong_db)
         tampered = copy.deepcopy(plan)

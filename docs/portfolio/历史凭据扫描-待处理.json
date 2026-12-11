@@ -1,0 +1,80 @@
+{
+  "status": "local_acceptance_passed_pending_user_confirmation_for_final_push",
+  "user_decision": "2026-12-10: accepts retaining the risk; continue task 14 without credential rotation or Git history rewrite; user will manually remove sensitive .env values before final push",
+  "scanner": "git log --all -p + common secret regex (fallback; gitleaks not installed)",
+  "commits_scanned": 51,
+  "dotenv_content_read": false,
+  "dotenv_history_metadata": "git log path-only inspection found no .env or non-example .env.* paths",
+  "findings": [
+    {
+      "commit": "35f9c636a30add7de478de86912ba9a48038541c",
+      "file": "test_api.http",
+      "rule": "jwt-literal",
+      "assessment": "历史HTTP示例中的Bearer令牌，未重放或验证"
+    },
+    {
+      "commit": "36a5c05bd7c2d5b68075e577374dc68c62d0835e",
+      "file": "scripts/seed_e2e.py",
+      "rule": "secret-assignment",
+      "assessment": "E2E合成测试密钥，不是供应商凭据"
+    },
+    {
+      "commit": "6b251b9708d21bf5198dceb7bd5e286da3d3e194",
+      "file": "scripts/loadtest/environment.py",
+      "rule": "secret-assignment",
+      "assessment": "明确测试或压测合成凭据"
+    },
+    {
+      "commit": "8529072f2449186eee686bc1347117d17c7449ed",
+      "file": "scripts/testing/run.py",
+      "rule": "secret-assignment",
+      "assessment": "明确测试或压测合成凭据"
+    },
+    {
+      "commit": "a263aced862c03d0fc5567476ea3c4c661196b67",
+      "file": "test/test_file_uploader.py",
+      "rule": "secret-assignment",
+      "assessment": "历史测试文件包含非占位符MinIO认证凭据；当前有效性未验证，用户接受保留风险"
+    },
+    {
+      "commit": "dd5a190a36135b3b127f7d26b8740d7ef47d28a2",
+      "file": "src/utils/jwt_utils.py",
+      "rule": "secret-assignment",
+      "assessment": "历史JWT实现包含固定签名密钥；当前有效性未验证，用户接受保留风险"
+    },
+    {
+      "commit": "dd5a190a36135b3b127f7d26b8740d7ef47d28a2",
+      "file": "test/test_jwt.py",
+      "rule": "jwt-literal",
+      "assessment": "历史JWT单元测试令牌；未重放或验证"
+    },
+    {
+      "commit": "dd5a190a36135b3b127f7d26b8740d7ef47d28a2",
+      "file": "test_api.http",
+      "rule": "jwt-literal",
+      "assessment": "历史HTTP示例中的Bearer令牌，未重放或验证"
+    }
+  ],
+  "synthetic_findings": [
+    "scripts/seed_e2e.py",
+    "scripts/loadtest/environment.py",
+    "scripts/testing/run.py",
+    "test/test_jwt.py：单元测试令牌字面量"
+  ],
+  "not_completed": [
+    "最终push/PR/CI（用户手动清理.env并确认后）"
+  ],
+  "observed_hygiene": {
+    "cache_ignored": true,
+    "logs_directory_ignored": true,
+    "tracked_logs_or_cache": false,
+    "example_sensitive_values": "placeholders or empty"
+  },
+  "history_rewritten": false,
+  "pushed": false,
+  "credential_validity_verified": false,
+  "limitations": [
+    "gitleaks未安装，按任务允许采用git log和启发式规则；不能证明不存在规则以外的凭据",
+    "历史凭据有效性未验证，用户接受保留风险，不轮换或改写历史"
+  ]
+}
