@@ -17,7 +17,7 @@
 
 ## 环境
 
-- Python：`D:\App\miniconda3\envs\chenguang\python.exe`（3.12）。没有激活环境时，用完整路径调用。
+- Python：3.12。没有激活环境时，使用本机已安装的项目环境解释器。
 - 运行测试：`python -m pytest -q`（在项目根目录）。
 - 启动后端：`python -m uvicorn src.main:app --port 8080`。
 - 前端：`cd app && npm run dev`（5173 端口）。

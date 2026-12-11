@@ -53,22 +53,31 @@ DEMO_MODELS = (
 
 async def seed_demo() -> tuple[int, int]:
     settings = get_settings()
+    # 假模型演示不依赖公网 DNS，也不把真实供应商密钥写入演示数据。
+    provider_name = "本地假模型（演示）" if settings.LLM_FAKE_MODE else "DeepSeek"
+    provider_type = "local" if settings.LLM_FAKE_MODE else "deepseek"
+    endpoint = (
+        "http://127.0.0.1:8080/v1"
+        if settings.LLM_FAKE_MODE
+        else settings.DEEPSEEK_BASE_URL
+    )
+    api_key = None if settings.LLM_FAKE_MODE else settings.DEEPSEEK_API_KEY or None
     provider_created = 0
     model_created = 0
     async with AsyncSessionLocal() as session:
         async with session.begin():
             provider_service = ProviderService(session)
             provider = await session.scalar(
-                select(ModelProvider).where(ModelProvider.name == "DeepSeek")
+                select(ModelProvider).where(ModelProvider.name == provider_name)
             )
             if provider is None:
                 provider = await provider_service.create_provider(
                     ProviderCreate(
-                        name="DeepSeek",
-                        type="deepseek",
-                        endpoint=settings.DEEPSEEK_BASE_URL,
-                        api_key=settings.DEEPSEEK_API_KEY or None,
-                        description="DeepSeek OpenAI 兼容服务",
+                        name=provider_name,
+                        type=provider_type,
+                        endpoint=endpoint,
+                        api_key=api_key,
+                        description="本地假模型，无外部请求" if settings.LLM_FAKE_MODE else "DeepSeek OpenAI 兼容服务",
                     )
                 )
                 provider_created = 1
@@ -77,12 +86,9 @@ async def seed_demo() -> tuple[int, int]:
                 provider_id = provider.id
                 current_key = await provider_service.get_api_key(provider.id)
                 update = ProviderUpdate(
-                    type="deepseek",
-                    endpoint=settings.DEEPSEEK_BASE_URL,
-                    api_key=settings.DEEPSEEK_API_KEY
-                    if settings.DEEPSEEK_API_KEY
-                    and current_key != settings.DEEPSEEK_API_KEY
-                    else None,
+                    type=provider_type,
+                    endpoint=endpoint,
+                    api_key=api_key if api_key and current_key != api_key else None,
                 )
                 await provider_service.update_provider(provider.id, update)
 

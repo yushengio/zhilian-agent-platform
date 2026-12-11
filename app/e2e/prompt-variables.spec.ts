@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 
 test('变量必填、默认布尔值、提交和会话锁定（API 模拟）', async ({ page }) => {
   const writes: Record<string, unknown>[] = [];
@@ -43,6 +45,12 @@ test('变量必填、默认布尔值、提交和会话锁定（API 模拟）', a
   await page.getByLabel('customer *', { exact: true }).fill('演示客户');
   await page.getByRole('button', { name: '发送', exact: true }).click();
   await expect(page.getByText('演示回答', { exact: true })).toBeVisible();
+  const screenshotDirectory = resolve(process.cwd(), '../docs/images');
+  await mkdir(screenshotDirectory, { recursive: true });
+  await page.screenshot({
+    path: resolve(screenshotDirectory, '06-prompt-variables.png'),
+    fullPage: true,
+  });
   expect(writes[0].variables).toEqual({ customer: '演示客户', enabled: false });
   await expect(page.getByLabel('customer *', { exact: true })).toBeDisabled();
   await page.getByRole('button', { name: '新对话', exact: true }).click();

@@ -25,7 +25,7 @@
 
 | 项 | 值 |
 |---|---|
-| Python | `D:\App\miniconda3\envs\chenguang\python.exe`（3.12） |
+| Python | 已安装的 Python 3.12 环境，使用 `python` 命令 |
 | Node | 24.x，前端在 `app/`，依赖已安装 |
 | 工作目录 | 项目根目录 |
 | 中间件 | Docker 容器统一使用 `cg-` 前缀，compose 项目名 `chenguang`，文件 `docker/docker-compose.yaml`。启动：`docker compose -f docker/docker-compose.yaml --project-directory . up -d` |

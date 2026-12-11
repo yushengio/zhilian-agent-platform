@@ -5,6 +5,8 @@ import { resolve } from 'node:path';
 const api = process.env.E2E_API_BASE || 'http://127.0.0.1:8080/api/v1';
 const captchaCode = 'E2E7';
 
+test.use({ viewport: { width: 1440, height: 1050 } });
+
 test('管理员创建知识库和 Agent 并完成流式对话', async ({ page }) => {
   const username = process.env.E2E_ADMIN_USERNAME || 'admin';
   const password = process.env.E2E_ADMIN_PASSWORD;
@@ -124,7 +126,13 @@ test('管理员创建知识库和 Agent 并完成流式对话', async ({ page })
     fullPage: true,
   });
   await page.goto(`/knowledge/${resources.knowledgeBaseId}/test`);
-  await expect(page.getByRole('heading').first()).toBeVisible();
+  await expect(page.getByText(knowledgeName, { exact: true })).toBeVisible();
+  await page.getByPlaceholder('输入查询内容...').fill('辰光 Agent 平台支持知识库检索和流式对话。');
+  await page.getByRole('button', { name: '开始检索', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '检索结果', exact: true })).toBeVisible();
+  await expect(
+    page.getByText('辰光 Agent 平台支持知识库检索和流式对话。', { exact: true }),
+  ).toBeVisible();
   await page.screenshot({
     path: resolve(screenshotDirectory, '03-knowledge-retrieval.png'),
     fullPage: true,
@@ -144,13 +152,17 @@ test('管理员创建知识库和 Agent 并完成流式对话', async ({ page })
     { apiBase: api, agentId: resources.agentId },
   );
   await page.goto(`/conversations/${conversationId}`);
-  await expect(page.getByRole('heading').first()).toBeVisible();
+  await expect(page.getByText(answer, { exact: true })).toBeVisible();
   await page.screenshot({
     path: resolve(screenshotDirectory, '04-conversation-detail.png'),
     fullPage: true,
   });
   await page.goto('/analytics/costs');
   await expect(page.getByRole('heading', { name: '费用统计' })).toBeVisible();
+  await expect(page.getByText('总费用', { exact: true })).toBeVisible();
+  await expect(page.locator('canvas').first()).toBeVisible();
+  // 等待 ECharts 入场动画完成，避免把未绘制完的饼图交付为截图。
+  await page.waitForTimeout(1500);
   await page.screenshot({
     path: resolve(screenshotDirectory, '05-cost-statistics.png'),
     fullPage: true,

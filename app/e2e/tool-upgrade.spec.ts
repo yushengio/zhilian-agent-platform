@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 const source = {
   id: 1,
   name: '演示数据源',
@@ -88,6 +90,8 @@ async function setup(page: Page) {
 }
 test('db_query 创建与详情标签（API 模拟）', async ({ page }) => {
   const writes = await setup(page);
+  const screenshotDirectory = resolve(process.cwd(), '../docs/images');
+  await mkdir(screenshotDirectory, { recursive: true });
   await page.goto('/tools/create');
   await page.getByLabel('工具类型', { exact: true }).selectOption('db_query');
   await page.getByLabel('工具名称', { exact: true }).fill('demo_query');
@@ -103,6 +107,14 @@ test('db_query 创建与详情标签（API 模拟）', async ({ page }) => {
     additionalProperties: false,
   };
   await page.getByLabel('参数 JSON Schema', { exact: true }).fill(JSON.stringify(parameters));
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.locator('main').evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await page.screenshot({
+    path: resolve(screenshotDirectory, '07-db-query-tool.png'),
+    fullPage: true,
+  });
   await page.getByRole('button', { name: '创建工具', exact: true }).click();
   await expect(page).toHaveURL(/\/tools\/9$/);
   expect(writes[0].body).toMatchObject({
@@ -116,6 +128,12 @@ test('数据源创建编辑连接测试删除（API 模拟）', async ({ page })
   const writes = await setup(page);
   await page.goto('/tools/datasources');
   await expect(page.getByText('演示数据源', { exact: true })).toBeVisible();
+  const screenshotDirectory = resolve(process.cwd(), '../docs/images');
+  await mkdir(screenshotDirectory, { recursive: true });
+  await page.screenshot({
+    path: resolve(screenshotDirectory, '08-tool-datasources.png'),
+    fullPage: true,
+  });
   await page.getByRole('button', { name: '创建数据源', exact: true }).click();
   for (const [name, value] of [
     ['名称', '新增演示源'],

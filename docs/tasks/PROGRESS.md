@@ -22,6 +22,8 @@
 
 ## 需要用户处理
 
+- 任务11–14最终push前：用户已接受历史凭据保留风险；本地实现、作品集与验收全部完成后，必须提醒用户手动清理 `.env` 敏感值。收到用户确认前不push、不创建本轮PR；确认后推送 `codex/resume-upgrade`、创建草稿PR并跟进CI。助手不读取或修改 `.env`，不改写历史。
+
 - 本轮续审E：新增日汇总币种迁移`e106c8d92a41`已在测试库验证，未在开发库执行。维护时先备份开发库，再正常`python -m alembic upgrade head`，不要stamp代替DDL；有完整原始账单的日期可用`scripts.rebuild_stats --from YYYY-MM-DD --to YYYY-MM-DD`重建分币种派生统计。历史错误模型币种若存在，需逐条明确真实币种后使用`scripts.repair_model_config`的dry-run/apply（可CAS回滚），无凭据账单继续UNKNOWN。本轮没有要求新增.env变量。
 
 - 已完成（2026-11-29用户授权后续处理）：本机开发库已升级并校准至c7f78fe3a102(head)，后端重启后6项业务读接口与就绪检查均200。
@@ -170,7 +172,29 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 |---|---|---|---|
 | 11 提示词变量替换 | 已完成 | `8529072` | 356 passed / 1 skipped / 4 deselected；前端 78 tests、tsc/lint/format/build 通过；Chromium API 模拟 1 passed；测试库变量迁移升降级通过。见 delivery/11.md |
 | 12 工具接入扩展 | 已完成 | `418e624` | 405 passed / 1 skipped / 4 deselected；前端80 tests与tsc/lint/format/build，Chromium3 passed；测试库新迁移升降级、真实SQL与SDK闭环通过。独立审查未返回有效结果，见delivery/12.md |
-| 13 压测与效率实测 | 已完成 | 本任务提交 | 414 passed / 1 skipped / 4 deselected；前端80 tests、tsc/lint/format/build通过。29阶段9079请求保留；4worker纯对话200路682/682、P95首内容1214ms达标；1worker工具10路33/33、P95 1769ms。人工计时留空。见delivery/13.md |
-| 14 作品集整理 | 未开始 | — | — |
+| 13 压测与效率实测 | 已完成 | `6b251b9` | 414 passed / 1 skipped / 4 deselected；前端80 tests、tsc/lint/format/build通过。29阶段9079请求保留；4worker纯对话200路682/682、P95首内容1214ms达标；1worker工具10路33/33、P95 1769ms。人工计时留空。见delivery/13.md |
+| 14 作品集整理 | 本地完成，最终push待用户确认 | 本任务提交 | 后端415passed/1skipped/4deselected；前端80tests与tsc/lint/format/build通过；API模拟3passed，隔离Docker主流程1passed。历史风险用户接受；最终push前等用户手动清理.env并确认。见delivery/14.md |
 
 执行取舍：遵循附件直接连续执行；在当前检出切工作分支，避免复制任何 `.env`。测试启动器显式禁用 dotenv 源，凭据仅使用 Compose 内的合成默认值。
+
+
+### 任务14：历史凭据风险决定（2026-12-10，用户时区）
+
+- gitleaks未安装，按附件允许的fallback使用git log --all -p和常见密钥正则，覆盖51个可达提交；只输出命中文件、提交、规则，未读取任何dotenv内容。
+- `a263aced862c03d0fc5567476ea3c4c661196b67:test/test_file_uploader.py`：历史MinIO SDK直接使用非占位符access/secret凭据；`dd5a190a36135b3b127f7d26b8740d7ef47d28a2:src/utils/jwt_utils.py`：旧固定JWT签名密钥。历史HTTP请求另有Bearer令牌。当前有效性未验证，未连接/重放这些凭据。
+- 2026-12-10发现历史认证凭据后按附件立即暂停task14；2026-12-10用户决定“接受保留风险”，允许继续整理，不要求轮换凭据，不改写Git历史。
+- 用户将在所有项目工作结束后手动删除 `.env` 敏感值。助手不得读取或修改 `.env`，因此最终push前提醒用户并等待确认。
+- 接受风险不表示凭据已被验证为失效；未连接、重放或验证这些凭据。不要在文档、截图或命令输出中复述密钥。
+- 元数据检查未见.env路径进入历史；`.cache/` 已忽略。任务14计划补充 `logs/` 忽略规则并复核。完整卫生与展示验收未完成，不能声称作品集完成。
+- task11 `8529072`、task12 `418e624`、task13 `6b251b9`已完成并提交；当前安全停止记录及task14扫描脚本/报告未提交。保留原有历史文档链接修改、旧未跟踪文档/项目介绍/logs，未擅自覆盖。
+
+### 任务14本地交付（2026-12-10）
+
+- 中英文README更新能力、架构、版本变量/统一工具/HTTP与DB安全/RRF/租约及源码链接；仅引用任务13实测值。保留课程来源与LICENSE，按本地学习基线83292c8及任务提交区分工作，加入过程记录、GitHub徽章、About/topics和简历草稿。
+- 专属 `docker/docker-compose.demo.yaml`：7个cg-portfolio容器/独立卷，chenguang_test/Redis15、假模型，仅本机8089。显式空env文件与SETTINGS_ENV_FILE=none，不接触.env。初次假模型种子仍校验公网域名而失败，新增离线DNS用例先复现后改为local供应商；不改真实模式验证规则。相关27项通过，最后完整415passed/1skipped/4deselected（191.26s）。
+- 前端80passed（25.56s），tsc/lint/format/build通过。Docker演示7服务healthy、seed_e2e成功；真实MinIO/Milvus主流程1passed（14.7s），含检索实际结果/流式回答/对话正文/费用图；API模拟3passed。9张截图均目视检查。
+- 51个可达提交历史启发式扫描记录8个唯一命中（含明确合成值）；用户接受保留风险，无轮换、验证、重放或历史重写。dotenv仅路径元数据检查，未见.env入历史；.env.example敏感项为占位符或空；.env/.cache/logs忽略，已跟踪.env/log/cache为0。
+- 已跟踪文本路径审计只余通用Windows文件名安全测试；泛化协作/任务/审查中的本机路径，将示意邮箱改example.com。60个README相对目标缺失0，Ruff/diff通过。原有两份历史文档修改及未跟踪旧文档/项目介绍保留，不纳入本轮提交。
+- 最终push、草稿PR和CI尚未执行；按用户要求等其手动清理.env敏感值并确认。人工效率计时/真实模型/生产容量未验证，不编造结果。
+
+- 独立审查代理两次只返回规则确认，未产生有效审查结果；不记为通过。主代理已自审diff与全部任务验收。独立演示7容器及网络已收回，数据卷保留，原cg-upgrade中间件继续运行。
