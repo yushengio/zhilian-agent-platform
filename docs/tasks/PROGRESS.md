@@ -173,7 +173,7 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 | 11 提示词变量替换 | 已完成 | `8529072` | 356 passed / 1 skipped / 4 deselected；前端 78 tests、tsc/lint/format/build 通过；Chromium API 模拟 1 passed；测试库变量迁移升降级通过。见 delivery/11.md |
 | 12 工具接入扩展 | 已完成 | `418e624` | 405 passed / 1 skipped / 4 deselected；前端80 tests与tsc/lint/format/build，Chromium3 passed；测试库新迁移升降级、真实SQL与SDK闭环通过。独立审查未返回有效结果，见delivery/12.md |
 | 13 压测与效率实测 | 已完成 | `6b251b9` | 414 passed / 1 skipped / 4 deselected；前端80 tests、tsc/lint/format/build通过。29阶段9079请求保留；4worker纯对话200路682/682、P95首内容1214ms达标；1worker工具10路33/33、P95 1769ms。人工计时留空。见delivery/13.md |
-| 14 作品集整理 | 本地完成，最终push待用户确认 | 本任务提交 | 后端415passed/1skipped/4deselected；前端80tests与tsc/lint/format/build通过；API模拟3passed，隔离Docker主流程1passed。历史风险用户接受；最终push前等用户手动清理.env并确认。见delivery/14.md |
+| 14 作品集整理 | 本地完成，远端收尾进行中 | `8a5beca` | 后端415passed/1skipped/4deselected；前端80tests与tsc/lint/format/build通过；API模拟3passed，隔离Docker主流程1passed。历史风险用户接受；最终push前等用户手动清理.env并确认。见delivery/14.md |
 
 执行取舍：遵循附件直接连续执行；在当前检出切工作分支，避免复制任何 `.env`。测试启动器显式禁用 dotenv 源，凭据仅使用 Compose 内的合成默认值。
 
@@ -198,3 +198,10 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 - 最终push、草稿PR和CI尚未执行；按用户要求等其手动清理.env敏感值并确认。人工效率计时/真实模型/生产容量未验证，不编造结果。
 
 - 独立审查代理两次只返回规则确认，未产生有效审查结果；不记为通过。主代理已自审diff与全部任务验收。独立演示7容器及网络已收回，数据卷保留，原cg-upgrade中间件继续运行。
+
+
+### 2026-12-11 复检与远端收尾授权
+
+- 用户明确指示“不改 .env，取消这个前置条件，继续 push”。此前等待手动清理的条件已取消；保留本地配置，不读取、修改或提交 `.env`。历史凭据保留风险的既有决定不变。
+- `8a5beca` 复检：后端415 passed / 1 skipped / 4 deselected（220.58s）；前端22 files / 80 tests，tsc/lint/format/build通过；Chromium API模拟3 passed（12.0s）；Ruff/diff与60个README本地相对链接检查通过。未重跑完整Docker演示或压测。
+- GitHub API确认PR #1为open、未合并；本轮草稿PR目标为`codex/all-tasks`，工作分支`codex/resume-upgrade`。当前开始推送并跟进本轮CI，结果另行补录。
