@@ -68,7 +68,7 @@ async function mockApi(page: Page, permissions: string[]) {
     }
     const responses: Record<string, unknown> = {
       '/auth/me/permissions': { permissions },
-      '/settings/public': { site_name: '辰光 Agent' },
+      '/settings/public': { site_name: '智链 Agent' },
       '/users/me': { id: 1, username: 'readonly', email: 'mock@example.test' },
       '/agents/1': agent,
       '/agents/1/versions': [version],

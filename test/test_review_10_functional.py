@@ -300,7 +300,7 @@ async def test_f7_migration_runner_waits_for_owner_and_refuses_timeout():
 
     runner = Mock()
     async with engine.connect() as owner:
-        assert await owner.scalar(text("SELECT GET_LOCK('chenguang_migrate', 0)")) == 1
+        assert await owner.scalar(text("SELECT GET_LOCK('zhilian_migrate', 0)")) == 1
         await owner.commit()
         try:
             with pytest.raises(RuntimeError):
@@ -310,7 +310,7 @@ async def test_f7_migration_runner_waits_for_owner_and_refuses_timeout():
             await asyncio.sleep(0.1)
             assert not task.done()
         finally:
-            await owner.execute(text("SELECT RELEASE_LOCK('chenguang_migrate')"))
+            await owner.execute(text("SELECT RELEASE_LOCK('zhilian_migrate')"))
         await task
     runner.assert_called_once()
 

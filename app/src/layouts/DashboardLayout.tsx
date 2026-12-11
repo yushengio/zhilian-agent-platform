@@ -38,7 +38,7 @@ export default function DashboardLayout() {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [unresolvedAlerts, setUnresolvedAlerts] = useState(0);
   const [siteName, setSiteName] = useState(
-    document.documentElement.dataset.siteName || '辰光 Agent',
+    document.documentElement.dataset.siteName || '智链 Agent',
   );
   useEffect(() => {
     void apiAuthService

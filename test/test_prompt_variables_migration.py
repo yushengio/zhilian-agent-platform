@@ -10,7 +10,7 @@ from test.test_review_fixes_e_migration import _alembic
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_conversation_variables_roundtrip():
-    assert get_settings().DB_NAME == "chenguang_test"
+    assert get_settings().DB_NAME == "zhilian_test"
     await _alembic("upgrade", "head")
     try:
         await _alembic("downgrade", "e106c8d92a41")

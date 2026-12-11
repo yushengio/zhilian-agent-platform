@@ -17,7 +17,7 @@ import pytest
         "SELECT BENCHMARK(10,1)",
         'SELECT GET_LOCK("x",1)',
         "SELECT @x:=1",
-        "SELECT * FROM chenguang.users",
+        "SELECT * FROM zhilian.users",
         "SELECT /*!50000 SLEEP(1) */ 1",
         "WITH x AS (SELECT 1) DELETE FROM example",
         "SELECT custom_function(1)",
@@ -58,6 +58,10 @@ async def test_datasource_private_and_self_database_protection(monkeypatch):
     monkeypatch.setattr(settings, "TOOL_DB_ALLOW_PRIVATE", True)
     with pytest.raises(ValueError):
         await validate_address(settings.DB_HOST, settings.DB_PORT, settings.DB_NAME)
+    # 新旧开发库都不能通过公网地址别名绕过开发数据隔离。
+    for database in ("zhilian", "chenguang"):
+        with pytest.raises(ValueError, match="禁止查询平台开发数据库"):
+            await validate_address("db.example.com", 3306, database)
     await validate_address("127.0.0.1", 3306, "external_test")
 
 
@@ -198,14 +202,14 @@ async def test_mysql_binding_rows_serialization_readonly_and_client_timeout(
     source = SimpleNamespace(
         host=settings.DB_HOST,
         port=settings.DB_PORT,
-        database="chenguang_test",
+        database="zhilian_test",
         username=settings.DB_USER,
         password=encrypt(settings.DB_PASSWORD),
     )
     platform = SimpleNamespace(
         DB_HOST=settings.DB_HOST,
         DB_PORT=settings.DB_PORT,
-        DB_NAME="chenguang",
+        DB_NAME="zhilian",
         TOOL_DB_ALLOW_PRIVATE=True,
     )
     monkeypatch.setattr(

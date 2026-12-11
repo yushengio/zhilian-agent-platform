@@ -2,8 +2,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 config_file="${CG_CONFIG_FILE:-.env}"
-project_name="${CG_PROJECT_NAME:-chenguang}"
-case "$project_name" in cg-*|chenguang) ;; *) echo "项目名必须为 chenguang 或 cg- 开头" >&2; exit 1 ;; esac
+project_name="${CG_PROJECT_NAME:-zhilian}"
+case "$project_name" in cg-*|zhilian) ;; *) echo "项目名必须为 zhilian 或 cg- 开头" >&2; exit 1 ;; esac
 if [ ! -f "$config_file" ]; then
   cp .env.example "$config_file"
   echo "已创建配置文件，请填写模型、向量化 API Key 和管理员密码后重新运行。"

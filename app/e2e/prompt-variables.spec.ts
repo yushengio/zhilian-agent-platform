@@ -33,7 +33,7 @@ test('变量必填、默认布尔值、提交和会话锁定（API 模拟）', a
         },
       };
     else if (path === '/auth/me/permissions') data = { permissions: ['agent:read', 'agent:debug'] };
-    else if (path === '/settings/public') data = { site_name: '辰光 Agent 平台' };
+    else if (path === '/settings/public') data = { site_name: '智链 Agent 平台' };
     else if (path === '/users/me') data = { id: 1, username: 'demo' };
     await route.fulfill({ json: { code: 200, data } });
   });

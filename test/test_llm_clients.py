@@ -42,7 +42,7 @@ async def test_fake_stream_emits_incremental_text_chunks(monkeypatch):
     ]
     assert len(chunks) > 1
     assert all(len(chunk) == 1 for chunk in chunks)
-    assert "".join(chunks) == "这是辰光 Agent 平台的本地测试回答。"
+    assert "".join(chunks) == "这是智链 Agent 平台的本地测试回答。"
 
 
 def install_openai_mock(monkeypatch, module, handler):

@@ -53,11 +53,11 @@ async def test_manual_baseline_stream_tools_history_and_rag(
         if scene == "E2":
             assert (
                 await client.post(
-                    "/knowledge", json={"text": "辰光平台支持知识检索和工具调用。"}
+                    "/knowledge", json={"text": "智链平台支持知识检索和工具调用。"}
                 )
             ).status_code == 200
         response = await client.post(
-            f"/agents/{scene}/chat", json={"message": "辰光平台天气"}
+            f"/agents/{scene}/chat", json={"message": "智链平台天气"}
         )
         assert "event: token" in response.text and "event: done" in response.text
         history = (await client.get("/conversations/1")).json()
@@ -72,6 +72,6 @@ async def test_manual_baseline_stream_tools_history_and_rag(
             and history["tool_logs"][0]["output"]["temperature"] == 20
         )
         if scene == "E2":
-            assert "辰光平台" in history["retrieved"][0]
+            assert "智链平台" in history["retrieved"][0]
 
     await llm.close()

@@ -53,7 +53,7 @@ test('管理员创建知识库和 Agent 并完成流式对话', async ({ page })
   await page.locator('#doc-upload').setInputFiles({
     name: 'e2e.txt',
     mimeType: 'text/plain',
-    buffer: Buffer.from('辰光 Agent 平台支持知识库检索和流式对话。'),
+    buffer: Buffer.from('智链 Agent 平台支持知识库检索和流式对话。'),
   });
   await expect(page.getByText('e2e.txt')).toBeVisible({ timeout: 10_000 });
   let documentReady = false;
@@ -95,7 +95,7 @@ test('管理员创建知识库和 Agent 并完成流式对话', async ({ page })
   await expect(page).toHaveURL(`/agents/${agentId}/test`);
   const resources = { agentId, knowledgeBaseId, agentName };
 
-  const answer = '这是辰光 Agent 平台的本地测试回答。';
+  const answer = '这是智链 Agent 平台的本地测试回答。';
   await page.evaluate(() => {
     Object.defineProperty(window, '__assistantTextSamples', {
       value: [] as string[],
@@ -127,11 +127,11 @@ test('管理员创建知识库和 Agent 并完成流式对话', async ({ page })
   });
   await page.goto(`/knowledge/${resources.knowledgeBaseId}/test`);
   await expect(page.getByText(knowledgeName, { exact: true })).toBeVisible();
-  await page.getByPlaceholder('输入查询内容...').fill('辰光 Agent 平台支持知识库检索和流式对话。');
+  await page.getByPlaceholder('输入查询内容...').fill('智链 Agent 平台支持知识库检索和流式对话。');
   await page.getByRole('button', { name: '开始检索', exact: true }).click();
   await expect(page.getByRole('heading', { name: '检索结果', exact: true })).toBeVisible();
   await expect(
-    page.getByText('辰光 Agent 平台支持知识库检索和流式对话。', { exact: true }),
+    page.getByText('智链 Agent 平台支持知识库检索和流式对话。', { exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: resolve(screenshotDirectory, '03-knowledge-retrieval.png'),

@@ -226,7 +226,7 @@ Agent 目前只是一条配置记录。"启动"和"停止"只改状态字段，A
 
 扩展 `scripts/seed_demo.py`，幂等：
 
-- Agent "平台助手"：使用 `deepseek-chat`，绑定任务 04 创建的"辰光平台使用手册"知识库，启用 RAG，启用工具并绑定 `get_current_time` 和 `calculator`，配置欢迎语和 3 个推荐问题，发布一个版本。
+- Agent "平台助手"：使用 `deepseek-chat`，绑定任务 04 创建的"智链平台使用手册"知识库，启用 RAG，启用工具并绑定 `get_current_time` 和 `calculator`，配置欢迎语和 3 个推荐问题，发布一个版本。
 - 一个演示用的 HTTP 工具，调用一个公开、免费、无需 Key 的接口（自行选择，在交付说明中写明，并确认该接口当前可用），默认禁用。
 
 ## 6. 测试

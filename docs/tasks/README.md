@@ -18,6 +18,7 @@
 | 12 | [工具接入扩展](12-工具接入扩展.md) | 11 | 按对应文档验收 |
 | 13 | [压测与效率实测](13-压测与效率实测.md) | 12 | 按对应文档验收 |
 | 14 | [作品集整理](14-作品集整理.md) | 13 | 按对应文档验收 |
+| 15 | [项目更名](15-项目更名.md) | 14 | 智链 / zhilian品牌、运行配置与目录统一 |
 
 ## 所有任务共用的约定
 
@@ -28,7 +29,7 @@
 | Python | 已安装的 Python 3.12 环境，使用 `python` 命令 |
 | Node | 24.x，前端在 `app/`，依赖已安装 |
 | 工作目录 | 项目根目录 |
-| 中间件 | Docker 容器统一使用 `cg-` 前缀，compose 项目名 `chenguang`，文件 `docker/docker-compose.yaml`。启动：`docker compose -f docker/docker-compose.yaml --project-directory . up -d` |
+| 中间件 | Docker 容器统一使用 `cg-` 前缀，compose 项目名 `zhilian`，文件 `docker/docker-compose.yaml`。启动：`docker compose -f docker/docker-compose.yaml --project-directory . up -d` |
 | 后端 | `python -m uvicorn src.main:app --port 8080` |
 | 前端 | `cd app && npm run dev`（5173 端口），`app/.env.local` 已设置 `VITE_USE_MOCK=false`、`VITE_API_BASE=http://localhost:8080/api/v1` |
 
@@ -51,7 +52,7 @@ DeepSeek 按量计费，百炼向量化有 100 万 token 免费额度。
 
 - 表结构变更必须通过 Alembic 迁移：先 `python -m alembic revision --autogenerate -m "描述"`，**人工检查**生成的脚本（尤其是 NOT NULL 列要有 `server_default`，以免已有数据的表迁移失败），再 `python -m alembic upgrade head`。
 - 新模型文件要在 `alembic/env.py` 中导入，测试的建表逻辑也要能导入到它。
-- 测试使用 `chenguang_test` 库和 Redis 15 号库（见任务 01 的 `test/conftest.py`），不得读写开发库。
+- 测试使用 `zhilian_test` 库和 Redis 15 号库（见任务 01 的 `test/conftest.py`），不得读写开发库。
 
 ### 代码风格
 

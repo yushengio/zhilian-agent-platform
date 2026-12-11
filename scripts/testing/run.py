@@ -7,7 +7,7 @@ import pytest
 
 os.environ.update(
     SETTINGS_ENV_FILE="none",
-    DB_NAME="chenguang_test",
+    DB_NAME="zhilian_test",
     REDIS_DB="15",
     DB_PASSWORD="123456",
     REDIS_PASSWORD="123456",

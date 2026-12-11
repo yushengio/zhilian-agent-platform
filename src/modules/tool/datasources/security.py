@@ -15,8 +15,9 @@ async def validate_address(host, port, database):
     settings = get_settings()
     target_host = host.lower().rstrip(".")
     platform_host = settings.DB_HOST.lower().rstrip(".")
-    if database.lower() == "chenguang":
-        raise ValueError("禁止查询平台开发数据库 chenguang")
+    # 更名前的开发库也必须继续禁止，避免品牌变更削弱数据隔离。
+    if database.lower() in {"zhilian", "chenguang"}:
+        raise ValueError("禁止查询平台开发数据库")
     ips = await addresses(target_host)
     if not ips:
         raise ValueError("数据源没有可用地址")

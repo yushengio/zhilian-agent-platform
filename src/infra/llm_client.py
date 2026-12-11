@@ -233,7 +233,7 @@ async def chat(
     from src.core.config import get_settings
 
     if get_settings().LLM_FAKE_MODE:
-        content = "这是辰光 Agent 平台的本地测试回答。"
+        content = "这是智链 Agent 平台的本地测试回答。"
         prompt_tokens = _estimate_prompt_tokens(messages)
         completion_tokens = _estimate_text_tokens(content)
         latency_ms = 1
@@ -357,7 +357,7 @@ async def chat_stream(
     from src.core.config import get_settings
 
     if get_settings().LLM_FAKE_MODE:
-        content = "这是辰光 Agent 平台的本地测试回答。"
+        content = "这是智链 Agent 平台的本地测试回答。"
         prompt_tokens = _estimate_prompt_tokens(messages)
         completion_tokens = _estimate_text_tokens(content)
         context = _context(target, source, usage_context)

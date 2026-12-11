@@ -34,7 +34,7 @@ async def test_sdk_db_query_and_new_builtin_persist_messages_logs_and_usage(
     platform = SimpleNamespace(
         DB_HOST=settings.DB_HOST,
         DB_PORT=settings.DB_PORT,
-        DB_NAME="chenguang",
+        DB_NAME="zhilian",
         TOOL_DB_ALLOW_PRIVATE=True,
     )
     monkeypatch.setattr(
@@ -55,7 +55,7 @@ async def test_sdk_db_query_and_new_builtin_persist_messages_logs_and_usage(
                 name="runtime",
                 host=settings.DB_HOST,
                 port=settings.DB_PORT,
-                database="chenguang_test",
+                database="zhilian_test",
                 username=settings.DB_USER,
                 password=encrypt(settings.DB_PASSWORD),
             )

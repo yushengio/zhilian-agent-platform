@@ -19,7 +19,7 @@ async def _alembic(*args):
         "-m",
         "alembic",
         *args,
-        env={**os.environ, "DB_NAME": "chenguang_test", "REDIS_DB": "15"},
+        env={**os.environ, "DB_NAME": "zhilian_test", "REDIS_DB": "15"},
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
@@ -35,7 +35,7 @@ async def _alembic(*args):
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_currency_revision_upgrade_downgrade_preserves_derived_facts_and_raw_bills():
-    assert get_settings().DB_NAME == "chenguang_test"
+    assert get_settings().DB_NAME == "zhilian_test"
     # create_all不能给既有测试表补列；首次先显式升级，之后仍真实走降级/升级验证。
     async with engine.connect() as db:
         has_column = bool(

@@ -1,12 +1,12 @@
 # 本机作品集演示：固定合成凭据，独立容器/数据卷，不加载 .env。
-name: cg-portfolio
+name: cg-zhilian-portfolio
 services:
   cg-mysql:
     image: mysql:8.4
     container_name: cg-portfolio-mysql
     environment:
       MYSQL_ROOT_PASSWORD: demo-mysql-password
-      MYSQL_DATABASE: chenguang_test
+      MYSQL_DATABASE: zhilian_test
     volumes: [demo-mysql:/var/lib/mysql]
     healthcheck:
       test: [CMD-SHELL, 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD"']
@@ -80,7 +80,7 @@ services:
       DB_PORT: 3306
       DB_USER: root
       DB_PASSWORD: demo-mysql-password
-      DB_NAME: chenguang_test
+      DB_NAME: zhilian_test
       REDIS_HOST: cg-redis
       REDIS_PASSWORD: demo-redis-password
       REDIS_DB: 15

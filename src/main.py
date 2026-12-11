@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 if await _redis_client.set(
-                    "chenguang:usage-daily-stats-lock", "1", nx=True, ex=590
+                    "zhilian:usage-daily-stats-lock", "1", nx=True, ex=590
                 ):
                     await refresh_daily_stats()
             except Exception as exc:
@@ -93,7 +93,7 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 if await _redis_client.set(
-                    "chenguang:alert-evaluation-lock", "1", nx=True, ex=290
+                    "zhilian:alert-evaluation-lock", "1", nx=True, ex=290
                 ):
                     from src.infra.database import AsyncSessionLocal
 
@@ -109,7 +109,7 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 if await _redis_client.set(
-                    "chenguang:audit-purge-lock", "1", nx=True, ex=86300
+                    "zhilian:audit-purge-lock", "1", nx=True, ex=86300
                 ):
                     from src.modules.audit.service import purge_expired_audit_logs
 
@@ -124,7 +124,7 @@ async def lifespan(app: FastAPI):
         while True:
             try:
                 if await _redis_client.set(
-                    "chenguang:api-key-usage-lock", "1", nx=True, ex=55
+                    "zhilian:api-key-usage-lock", "1", nx=True, ex=55
                 ):
                     from src.infra.database import AsyncSessionLocal
                     from src.modules.api_key.service import flush_usage

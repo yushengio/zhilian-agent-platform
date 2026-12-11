@@ -5,10 +5,10 @@ import os
 
 def configure():
     if (
-        os.environ.get("DB_NAME", "chenguang_test") != "chenguang_test"
+        os.environ.get("DB_NAME", "zhilian_test") != "zhilian_test"
         or os.environ.get("REDIS_DB", "15") != "15"
     ):
-        raise RuntimeError("压测只允许 chenguang_test / Redis15")
+        raise RuntimeError("压测只允许 zhilian_test / Redis15")
     defaults = {
         "DB_HOST": "127.0.0.1",
         "DB_PORT": "3306",
@@ -26,7 +26,7 @@ def configure():
         os.environ.setdefault(key, value)
     os.environ.update(
         SETTINGS_ENV_FILE="none",
-        DB_NAME="chenguang_test",
+        DB_NAME="zhilian_test",
         REDIS_DB="15",
         APP_ENV="test",
         APP_DEBUG="false",
@@ -43,7 +43,7 @@ def assert_isolated():
 
     value = get_settings()
     if (
-        value.DB_NAME != "chenguang_test"
+        value.DB_NAME != "zhilian_test"
         or value.REDIS_DB != 15
         or Settings.model_config["env_file"] is not None
     ):

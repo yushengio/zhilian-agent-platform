@@ -21,7 +21,7 @@ async def main(output):
                 (
                     await db.execute(
                         text(
-                            "SELECT COMMAND,STATE,COUNT(*) AS connections FROM information_schema.PROCESSLIST WHERE DB='chenguang_test' AND ID<>CONNECTION_ID() GROUP BY COMMAND,STATE"
+                            "SELECT COMMAND,STATE,COUNT(*) AS connections FROM information_schema.PROCESSLIST WHERE DB='zhilian_test' AND ID<>CONNECTION_ID() GROUP BY COMMAND,STATE"
                         )
                     )
                 )
@@ -30,11 +30,11 @@ async def main(output):
             )
             transactions = await db.scalar(
                 text(
-                    "SELECT COUNT(*) FROM information_schema.INNODB_TRX t JOIN information_schema.PROCESSLIST p ON t.trx_mysql_thread_id=p.ID WHERE p.DB='chenguang_test'"
+                    "SELECT COUNT(*) FROM information_schema.INNODB_TRX t JOIN information_schema.PROCESSLIST p ON t.trx_mysql_thread_id=p.ID WHERE p.DB='zhilian_test'"
                 )
             )
         result = {
-            "database": "chenguang_test",
+            "database": "zhilian_test",
             "states": [dict(row) for row in rows],
             "open_transactions": transactions,
         }

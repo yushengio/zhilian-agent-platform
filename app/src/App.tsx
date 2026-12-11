@@ -67,7 +67,7 @@ const pageTitles: Record<string, string> = {
 function RouteTitle() {
   const { pathname } = useLocation();
   useEffect(() => {
-    const siteName = document.documentElement.dataset.siteName || '辰光 Agent 平台';
+    const siteName = document.documentElement.dataset.siteName || '智链 Agent 平台';
     const page = pageTitles[pathname] || (pathname === '/login' ? '登录' : '页面');
     document.title = `${siteName} - ${page}`;
   }, [pathname]);

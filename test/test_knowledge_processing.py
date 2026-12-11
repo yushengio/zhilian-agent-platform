@@ -78,7 +78,7 @@ def test_fixed_chunker_splits_long_sentences_and_preserves_overlap():
 
 
 def test_token_counter_is_positive_estimate():
-    assert count_tokens("\u8fb0\u5149 agent platform") >= 1
+    assert count_tokens("\u667a\u94fe agent platform") >= 1
 
 
 def test_embedding_cost_fits_usage_log_precision():

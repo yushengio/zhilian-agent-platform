@@ -453,7 +453,7 @@ VITE_USE_MOCK=true
 
 ```env
 VITE_USE_MOCK=false
-VITE_API_BASE=https://api.chenguang.ai/api
+VITE_API_BASE=https://api.zhilian.ai/api
 ```
 
 ### .env.local（本地开发连接后端）

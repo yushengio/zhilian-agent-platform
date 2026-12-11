@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot '../..')
 Set-Location $repoRoot
 $env:SETTINGS_ENV_FILE = 'none'
-$env:DB_NAME = 'chenguang_test'
+$env:DB_NAME = 'zhilian_test'
 $env:REDIS_DB = '15'
 $env:DB_PASSWORD = '123456'
 $env:REDIS_PASSWORD = '123456'

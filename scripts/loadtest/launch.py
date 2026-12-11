@@ -122,7 +122,7 @@ async def main(args):
             "backend_pid": processes[1].pid,
             "workers": args.workers,
             "mock": mock,
-            "database": "chenguang_test",
+            "database": "zhilian_test",
             "redis_db": 15,
         }
         (directory / f"{args.label}-processes.json").write_text(

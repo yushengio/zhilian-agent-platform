@@ -1,11 +1,11 @@
 ﻿param(
   [string]$EnvFile = '.env',
-  [string]$ProjectName = 'chenguang',
+  [string]$ProjectName = 'zhilian',
   [switch]$SkipDemo
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot '..')
-if ($ProjectName -ne 'chenguang' -and $ProjectName -notmatch '^cg-[a-z0-9-]+$') { throw '项目名必须为 chenguang 或 cg- 开头' }
+if ($ProjectName -ne 'zhilian' -and $ProjectName -notmatch '^cg-[a-z0-9-]+$') { throw '项目名必须为 zhilian 或 cg- 开头' }
 if (-not (Test-Path -LiteralPath $EnvFile)) {
   Copy-Item -LiteralPath '.env.example' -Destination $EnvFile
   Write-Host '已创建配置文件，请填写模型、向量化 API Key 和管理员密码后重新运行。'

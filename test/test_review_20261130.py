@@ -919,7 +919,7 @@ async def test_real_storage_upload_retrieval_agent_answer_and_delete_chain(
     from src.modules.usage.service import record_usage
 
     settings = get_settings()
-    assert settings.DB_NAME == "chenguang_test" and settings.REDIS_DB == 15
+    assert settings.DB_NAME == "zhilian_test" and settings.REDIS_DB == 15
     # 只使用已核对的 cg 端口、独立集合前缀及本用例上传的对象，不动开发数据。
     monkeypatch.setattr(settings, "MILVUS_URI", "http://127.0.0.1:19531")
     monkeypatch.setattr(
@@ -961,7 +961,7 @@ async def test_real_storage_upload_retrieval_agent_answer_and_delete_chain(
                 kb_id=kid,
                 file_name="review.txt",
                 content_type="text/plain",
-                file_bytes="辰光合成验收：退款期限七天。".encode(),
+                file_bytes="智链合成验收：退款期限七天。".encode(),
                 current_user=user.username,
                 background_tasks=tasks,
             )

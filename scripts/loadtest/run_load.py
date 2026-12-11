@@ -278,7 +278,7 @@ def markdown(result):
 
 async def main(args):
     manifest = json.loads(args.manifest.read_text(encoding="utf-8"))
-    if manifest.get("database") != "chenguang_test" or manifest.get("redis_db") != 15:
+    if manifest.get("database") != "zhilian_test" or manifest.get("redis_db") != 15:
         raise RuntimeError("manifest隔离信息错误")
     if args.base not in {"http://127.0.0.1:8090", "http://localhost:8090"}:
         raise RuntimeError("仅允许压测专用8090后端")
@@ -304,7 +304,7 @@ async def main(args):
             "mock_tokens_per_second": mock["tokens_per_second"],
             "mock_output_tokens": mock["output_tokens"],
             "mock_error_rate": mock["error_rate"],
-            "database": "chenguang_test",
+            "database": "zhilian_test",
             "redis_db": 15,
         },
         "stages": [],

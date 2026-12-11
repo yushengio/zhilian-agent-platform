@@ -27,13 +27,13 @@ async def test_live_platform_agent_calls_current_time_tool():
     async with AsyncSessionLocal() as db:
         if (
             await db.scalar(
-                select(KnowledgeBase.id).where(KnowledgeBase.name == "辰光平台使用手册")
+                select(KnowledgeBase.id).where(KnowledgeBase.name == "智链平台使用手册")
             )
             is None
         ):
             db.add(
                 KnowledgeBase(
-                    name="辰光平台使用手册",
+                    name="智链平台使用手册",
                     embedding_model=settings.EMBEDDING_MODEL,
                     embedding_dim=settings.EMBEDDING_DIM,
                 )

@@ -21,7 +21,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [captchaLoading, setCaptchaLoading] = useState(false);
   const [error, setError] = useState('');
-  const [siteName, setSiteName] = useState('辰光 Agent');
+  const [siteName, setSiteName] = useState('智链 Agent');
   const {
     register,
     handleSubmit: submitForm,
@@ -208,7 +208,7 @@ export default function Login() {
         </Card>
 
         <p className="text-center text-sm text-gray-500 mt-8">
-          © 2025 辰光 Agent. All rights reserved.
+          © 2025 智链 Agent. All rights reserved.
         </p>
       </div>
     </div>

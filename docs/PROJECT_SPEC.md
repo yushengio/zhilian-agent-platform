@@ -1,8 +1,8 @@
-# 辰光 Agent 平台 — 项目说明
+# 智链 Agent 平台 — 项目说明
 
 ## 项目定位
 
-辰光 Agent 平台是一个面向企业内部知识与工作流的 Agent 管理和运行平台。当前仓库覆盖身份权限、模型供应商、Prompt、RAG 知识库、工具执行、Agent 生命周期、对话观测、费用统计和系统运维。
+智链 Agent 平台是一个面向企业内部知识与工作流的 Agent 管理和运行平台。当前仓库覆盖身份权限、模型供应商、Prompt、RAG 知识库、工具执行、Agent 生命周期、对话观测、费用统计和系统运维。
 
 ## 当前实现
 
@@ -17,7 +17,7 @@
 | 系统运维 | API Key 开放接口、审计、告警、白名单系统设置、安全响应头和请求 ID。 |
 | 交付 | Docker Compose 生产配置、Windows/Linux 初始化脚本、GitHub Actions、Vitest 和 Playwright E2E。 |
 
-前端必须连接真实后端；Mock 目录和切换开关已移除。E2E 使用 `chenguang_e2e` 与 Redis DB 15，并通过 `LLM_FAKE_MODE` 生成确定性聊天和向量结果。
+前端必须连接真实后端；Mock 目录和切换开关已移除。E2E 使用 `zhilian_e2e` 与 Redis DB 15，并通过 `LLM_FAKE_MODE` 生成确定性聊天和向量结果。
 
 ## 架构与目录
 
@@ -38,7 +38,7 @@ python -m ruff check .
 cd app && npx tsc -b && npm run lint && npm test && npm run build
 ```
 
-真实模型和向量化调用只在显式运行的 `live` 测试中发生。E2E 单独运行：先配置 `E2E_ADMIN_PASSWORD`，再在 `app/` 执行 `npm run e2e`；初始化脚本只允许清理并重建专用 `chenguang_e2e` 数据库和 Redis DB 15。
+真实模型和向量化调用只在显式运行的 `live` 测试中发生。E2E 单独运行：先配置 `E2E_ADMIN_PASSWORD`，再在 `app/` 执行 `npm run e2e`；初始化脚本只允许清理并重建专用 `zhilian_e2e` 数据库和 Redis DB 15。
 
 ## 安全与运行边界
 

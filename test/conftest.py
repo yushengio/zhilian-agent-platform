@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 os.environ["SETTINGS_ENV_FILE"] = "none"
-os.environ["DB_NAME"] = "chenguang_test"
+os.environ["DB_NAME"] = "zhilian_test"
 os.environ["REDIS_DB"] = "15"
 os.environ["JWT_SECRET_KEY"] = (
     "test-jwt-secret-key-0123456789abcdef0123456789abcdef0123456789abcd"
@@ -39,7 +39,7 @@ def pytest_configure(config):
 @pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)
 async def prepare_test_database():
     settings = get_settings()
-    if settings.DB_NAME != "chenguang_test" or settings.REDIS_DB != 15:
+    if settings.DB_NAME != "zhilian_test" or settings.REDIS_DB != 15:
         raise RuntimeError("测试数据库隔离配置错误")
     server_engine = create_async_engine(
         URL.create(
@@ -55,7 +55,7 @@ async def prepare_test_database():
         async with server_engine.begin() as connection:
             await connection.execute(
                 text(
-                    "CREATE DATABASE IF NOT EXISTS `chenguang_test` CHARACTER SET utf8mb4"
+                    "CREATE DATABASE IF NOT EXISTS `zhilian_test` CHARACTER SET utf8mb4"
                 )
             )
     finally:

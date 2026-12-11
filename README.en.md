@@ -1,6 +1,6 @@
-# Chenguang Agent Platform
+# Zhilian Agent Platform
 
-Chenguang Agent Platform extends a course project with versioned agents, retrieval-augmented conversations, constrained tool execution, and streaming observability.
+Zhilian Agent Platform extends a course project with versioned agents, retrieval-augmented conversations, constrained tool execution, and streaming observability.
 
 [![CI](https://github.com/yushengio/zhilian-agent-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/yushengio/zhilian-agent-platform/actions/workflows/ci.yml)
 [![E2E](https://github.com/yushengio/zhilian-agent-platform/actions/workflows/e2e.yml/badge.svg)](https://github.com/yushengio/zhilian-agent-platform/actions/workflows/e2e.yml)
@@ -59,7 +59,7 @@ The four-worker tool scenario did not meet the threshold. RAG concurrency and re
 
 ## Quick start
 
-The dedicated Docker Compose demo uses `chenguang_test`, Redis database 15, and `LLM_FAKE_MODE=true`; it requires no real model or embedding API keys. Dedicated cg-portfolio containers and volumes keep the demo separate; the seed script recreates its test database. The console is available on localhost:8089. See the [PowerShell commands in the Chinese README](README.md#快速开始).
+The dedicated Docker Compose demo uses `zhilian_test`, Redis database 15, and `LLM_FAKE_MODE=true`; it requires no real model or embedding API keys. Dedicated cg-portfolio containers and volumes keep the demo separate; the seed script recreates its test database. The console is available on localhost:8089. See the [PowerShell commands in the Chinese README](README.md#快速开始).
 
 Production deployment uses [`docker-compose.prod.yaml`](docker/docker-compose.prod.yaml), requires separately configured credentials, and rejects fake-model mode.
 
@@ -73,7 +73,7 @@ The main-flow screenshots use the isolated fake-model E2E flow; prompt variables
 
 ## Project origin and contribution
 
-This repository extends the [Chenguang Agent Platform course project](https://gitee.com/leifengyang/chenguang-agent-platform). The original Apache-2.0 `LICENSE` is retained. Redistribution should preserve the license, copyright, and attribution notices and mark modified files as required by [section 4 of Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0#section-4).
+This repository extends the [original Agent Platform course project](https://gitee.com/leifengyang/chenguang-agent-platform). The original Apache-2.0 `LICENSE` is retained. Redistribution should preserve the license, copyright, and attribution notices and mark modified files as required by [section 4 of Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0#section-4).
 
 Repository extensions include the RAG and agent runtime, model usage accounting, access and audit controls, HTTP/database tools, prompt variables, load testing, deployment, and CI. Recent task commits are `8529072` (prompt variables), `418e624` (tools), and `6b251b9` (load tests). [`docs/tasks/`](docs/tasks/README.md) contains task contracts; [`docs/tasks/delivery/`](docs/tasks/PROGRESS.md) contains progress and acceptance records. [`docs/reviews/`](docs/reviews/2026-11-30-项目续审.md) preserves code-review and gap-analysis records. These files include development-process and environment context; repository owners decide whether to remove them before making a repository public.
 
@@ -92,7 +92,7 @@ npm run build
 npm run e2e
 ```
 
-Automated tests exclude `live` checks by default and use mocked models or synthetic APIs. E2E setup is restricted to `chenguang_test` and Redis database 15.
+Automated tests exclude `live` checks by default and use mocked models or synthetic APIs. E2E setup is restricted to `zhilian_test` and Redis database 15.
 
 ## Limitations
 

@@ -22,4 +22,4 @@
 | `a9e4d9176b21` | 创建按日汇总表 `usage_daily_stats`。 |
 | `c7f78fe3a102` | 增加用户密码版本和对话 API Key 关联；创建 API Key、审计日志、告警规则/事件、系统配置表和索引。 |
 
-在线迁移通过 MySQL `GET_LOCK('chenguang_alembic_migration', 120)` 串行化，适用于多 worker 启动。常规操作仍使用 `python -m alembic upgrade head`；修改表结构必须新增 revision，不要回写已执行迁移。
+在线迁移通过 MySQL `GET_LOCK('zhilian_alembic_migration', 120)` 串行化，适用于多 worker 启动。常规操作仍使用 `python -m alembic upgrade head`；修改表结构必须新增 revision，不要回写已执行迁移。
