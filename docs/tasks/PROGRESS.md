@@ -205,3 +205,11 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 - 用户明确指示“不改 .env，取消这个前置条件，继续 push”。此前等待手动清理的条件已取消；保留本地配置，不读取、修改或提交 `.env`。历史凭据保留风险的既有决定不变。
 - `8a5beca` 复检：后端415 passed / 1 skipped / 4 deselected（220.58s）；前端22 files / 80 tests，tsc/lint/format/build通过；Chromium API模拟3 passed（12.0s）；Ruff/diff与60个README本地相对链接检查通过。未重跑完整Docker演示或压测。
 - GitHub API确认PR #1为open、未合并；本轮草稿PR目标为`codex/all-tasks`，工作分支`codex/resume-upgrade`。当前开始推送并跟进本轮CI，结果另行补录。
+
+
+### 2026-12-11 首轮 CI 与测试初始化修复
+
+- 已推送`codex/resume-upgrade`并创建草稿PR #2：https://github.com/yushengio/zhilian-agent-platform/pull/2，目标`codex/all-tasks`；未合并。
+- 首轮CI run48739742399：前端80项通过；后端410 passed / 2 skipped / 4 deselected / 1 failed / 3 errors。E2E run48739742492为20 passed（47.9s，无flaky）。
+- 后端失败原因为全新检出缺少basetemp父目录，以及create_all先建表却无Alembic版本记录，导致新变量迁移测试重复建users表。仅修改`test/conftest.py`：pytest配置时创建临时目录父级；测试库创建后先实际执行Alembic upgrade head，再补齐metadata表。未修改业务代码或历史迁移，也未用stamp跳过DDL。
+- 在本地仅重建`chenguang_test`，以全新空库和原先不存在的临时目录复跑完整验收：415 passed / 1 skipped / 4 deselected（211.73s）；Ruff与git diff --check通过。未触及开发库或真实模型。新一轮远端CI仍需实际确认。

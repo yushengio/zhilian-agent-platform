@@ -1,4 +1,7 @@
+import asyncio
 import os
+import sys
+from pathlib import Path
 
 os.environ["DB_NAME"] = "chenguang_test"
 os.environ["REDIS_DB"] = "15"
@@ -26,6 +29,12 @@ def pytest_addoption(parser):
     parser.addoption("--live-token-budget", type=int, default=500, help="本次已授权的 live 总额度，默认500 token")
 
 
+def pytest_configure(config):
+    # pytest 创建 basetemp 时不会递归建父目录；全新检出也必须可运行。
+    if config.option.basetemp:
+        Path(config.option.basetemp).resolve().parent.mkdir(parents=True, exist_ok=True)
+
+
 @pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)
 async def prepare_test_database():
     settings = get_settings()
@@ -50,6 +59,26 @@ async def prepare_test_database():
             )
     finally:
         await server_engine.dispose()
+    # 空测试库先真实执行迁移，避免 create_all 先建表却没有版本记录。
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        "alembic",
+        "upgrade",
+        "head",
+        env={**os.environ, "SETTINGS_ENV_FILE": "none"},
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        _, error = await asyncio.wait_for(process.communicate(), 120)
+    except BaseException:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+        raise
+    if process.returncode:
+        raise RuntimeError("测试库迁移失败：" + error.decode(errors="replace"))
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     await _redis_client.ping()
