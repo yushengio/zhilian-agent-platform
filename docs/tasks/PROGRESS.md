@@ -173,7 +173,7 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 | 11 提示词变量替换 | 已完成 | `8529072` | 356 passed / 1 skipped / 4 deselected；前端 78 tests、tsc/lint/format/build 通过；Chromium API 模拟 1 passed；测试库变量迁移升降级通过。见 delivery/11.md |
 | 12 工具接入扩展 | 已完成 | `418e624` | 405 passed / 1 skipped / 4 deselected；前端80 tests与tsc/lint/format/build，Chromium3 passed；测试库新迁移升降级、真实SQL与SDK闭环通过。独立审查未返回有效结果，见delivery/12.md |
 | 13 压测与效率实测 | 已完成 | `6b251b9` | 414 passed / 1 skipped / 4 deselected；前端80 tests、tsc/lint/format/build通过。29阶段9079请求保留；4worker纯对话200路682/682、P95首内容1214ms达标；1worker工具10路33/33、P95 1769ms。人工计时留空。见delivery/13.md |
-| 14 作品集整理 | 本地完成，远端收尾进行中 | `8a5beca` | 后端415passed/1skipped/4deselected；前端80tests与tsc/lint/format/build通过；API模拟3passed，隔离Docker主流程1passed。历史风险用户接受；最终push前等用户手动清理.env并确认。见delivery/14.md |
+| 14 作品集整理 | 已完成，已推送草稿PR且CI通过 | `8a5beca` | 后端415passed/1skipped/4deselected；前端80tests与tsc/lint/format/build通过；API模拟3passed，隔离Docker主流程1passed。历史风险用户接受；最终push前等用户手动清理.env并确认。见delivery/14.md |
 
 执行取舍：遵循附件直接连续执行；在当前检出切工作分支，避免复制任何 `.env`。测试启动器显式禁用 dotenv 源，凭据仅使用 Compose 内的合成默认值。
 
@@ -217,3 +217,14 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 
 - 第二轮CI run48741655854消除了临时目录和迁移错误，但压测准备测试因默认pytest入口尚未禁用dotenv而被隔离断言拒绝：413 passed / 2 skipped / 4 deselected / 1 failed。前端80项及E2E run48741655886的20项（45.1s，无flaky）通过。
 - 补齐`test/conftest.py`在导入Settings前设置`SETTINGS_ENV_FILE=none`，保留压测隔离断言。使用未预设该变量的进程直接运行`python -m pytest -q`全量，415 passed / 1 skipped / 4 deselected（196.11s），Ruff/diff通过。测试凭据只使用隔离Compose合成值，未读取dotenv；待新提交远端复验。
+
+
+### 2026-12-11 远端交付验收
+
+- 工作分支已推送：`codex/resume-upgrade`；草稿[PR #2](https://github.com/yushengio/zhilian-agent-platform/pull/2)目标为`codex/all-tasks`，保持open、draft且未合并。用户明确取消清理`.env`前置条件；没有读取、修改或提交`.env`，没有强推或推送main。
+- 最新业务/测试配置提交`40d60a5`：[CI run48743238877](https://github.com/yushengio/zhilian-agent-platform/actions/runs/48743238877)后端与前端均success；[E2E run48743238835](https://github.com/yushengio/zhilian-agent-platform/actions/runs/48743238835) success。
+- 下载原始日志确认：后端414 passed / 2 skipped / 4 deselected（179.68s），Ruff通过；前端22 files / 80 tests，类型、lint、format、build通过；E2E20 passed（43.6s，无flaky）。CI后端未运行MinIO，上传测试跳过；本地具备MinIO时415 passed / 1 skipped / 4 deselected，两者差异来自环境覆盖。
+- 本地补修验证包含空测试库实际迁移与不存在的临时目录（415 passed，211.73s），以及不依赖包装器的直接pytest入口（415 passed，196.11s）；模型全mock、仅chenguang_test/Redis15。
+- 本轮修复只在测试初始化：创建basetemp父目录、空库先真实Alembic升级、默认禁用dotenv。三处问题均保留首次远端失败证据，未关闭隔离断言或用stamp代替DDL。未修改历史迁移。
+- 29个阶段9079条压测原始请求重新核对通过；没有重跑负载测试、完整本地Docker演示或真实模型。人工搭建耗时、真实模型及生产容量仍未验证，历史凭据风险仍按用户决定保留。
+- 此后的交付记录同步仅修改文档；提交后继续核对PR最新SHA的三项检查。原有两份用户文档改动与未跟踪内容保持原样。
