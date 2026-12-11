@@ -81,6 +81,8 @@ The local learning baseline through `83292c8` already contained management pages
 
 ## Checks
 
+Local tests always disable `.env` loading: run `python -m scripts.testing.run -q`, or provide `DB_PASSWORD` and `REDIS_PASSWORD` as environment variables before `python -m pytest -q`; tests use only `zhilian_test` and Redis database 15.
+
 ```powershell
 python -m pytest -q
 python -m ruff check .

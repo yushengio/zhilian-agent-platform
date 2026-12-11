@@ -1,7 +1,10 @@
 import asyncio
 import os
+import shutil
 import sys
+import warnings
 from pathlib import Path
+from uuid import uuid4
 
 os.environ["SETTINGS_ENV_FILE"] = "none"
 os.environ["DB_NAME"] = "zhilian_test"
@@ -31,9 +34,28 @@ def pytest_addoption(parser):
 
 
 def pytest_configure(config):
-    # pytest 创建 basetemp 时不会递归建父目录；全新检出也必须可运行。
+    # 不复用其他 Windows 账户以 0700 权限创建的目录；显式 basetemp 仍按调用者配置。
     if config.option.basetemp:
         Path(config.option.basetemp).resolve().parent.mkdir(parents=True, exist_ok=True)
+        return
+    temporary_root = (config.rootpath / ".cache" / "pytest-runs").resolve()
+    temporary_root.mkdir(parents=True, exist_ok=True)
+    run_directory = temporary_root / ("run-" + uuid4().hex)
+    config.option.basetemp = str(run_directory)
+
+    def cleanup_run_directory():
+        # 只删除本次生成的目录，拒绝链接指向其他位置，不动其他用户的旧缓存。
+        if run_directory.is_symlink() or run_directory.resolve().parent != temporary_root:
+            warnings.warn("本次测试临时目录边界异常，已保留供检查", RuntimeWarning)
+            return
+        if not run_directory.exists():
+            return
+        try:
+            shutil.rmtree(run_directory)
+        except OSError:
+            warnings.warn("本次测试临时目录未能清理，已保留；不影响测试退出码", RuntimeWarning)
+
+    config.add_cleanup(cleanup_run_directory)
 
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session", autouse=True)

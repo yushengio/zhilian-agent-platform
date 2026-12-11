@@ -76,7 +76,7 @@
 
 - 用户确认根.env已手动修改，授权处理开发库升级及旧模型。本轮未直接读、输出、复制或修改根.env；应用仍通过正常Settings机制加载配置。
 - 实查开发库zhilian为旧schema（d858feccac09），用户、模型、供应商均0，故无需删除/重命名旧记录。
-- 停止项目后端进行维护，操作前备份：`.cache/zhilian-before-upgrade-20261129-184014.sql`，21672 bytes，Git忽略，不提交备份。
+- 停止项目后端进行维护，操作前备份：`.cache/chenguang-before-upgrade-20261129-184014.sql`，21672 bytes，Git忽略，不提交备份。
 - 运行alembic upgrade head完成DDL后发现marker仅停a9e4d9176b21；定位GET_LOCK触发SQLAlchemy autobegin，使最后版本标记在连接关闭时回滚。修复alembic/env.py获取锁后commit（MySQL命名锁属于连接，commit不释放），不修改任何历史revision。
 - 新test/test_migration_runner.py仅在zhilian_test执行stamp head持久化回归：旧代码失败，修复后通过。所有自动化测试仍只使用zhilian_test/Redis15。
 - 维护核对25个ORM表及全部列、c7新增索引、password_version非空默认0、会话API Key SET NULL外键均完整后，使用alembic stamp head校准已完成DDL的marker；再upgrade head无新增DDL，current=c7f78fe3a102(head)。
@@ -238,3 +238,14 @@ GitHub 远端仅列出 main，指向 `9878209`，不含本轮提交。公开 Act
 - 根目录改名被Claude项目会话的Windows目录锁阻止，等待用户完全退出Claude后重试；新路径核查尚未执行。详细边界和失败修正见delivery/15.md。本轮未提交或推送。
 
 - Claude已由用户退出，剩余Codex文件监视占用。准备限时后台更名，等待用户退出Codex释放后执行；结果见新目录`.cache/directory-rename-result.json`，尚不能声明目录完成。
+
+
+## 任务16：更名收尾（2026-12-12）
+
+- 已确认目录更名完成，真实备份文件名保持原样；本轮校正文档引用及中英文测试入口。
+- PID49004为优酷播放器，不是项目后端，未结束。固定pytest-temp由另一Windows沙箱账户持有0700等效ACL，修复前全量已复现3项ERROR，实际结果为412 passed / 1 skipped / 4 deselected / 3 errors（202.04s）。
+- 使用独立临时目录和仅本次清理，保留断言退出码；准备连续两次完整后端及全部前端验收。验收后分更名、收尾两次提交，普通push并保持PR #2草稿及目标分支。
+
+- 任务16本地最终：完整后端连续两次417 passed / 1 skipped / 4 deselected，0 error（202.65s、195.11s）；本次临时目录均清理完毕。前端80项及tsc/lint/format/build、Ruff/diff、README60链接通过。仅保留旧pytest结果缓存跨账户写入告警，不影响断言；详见delivery/16.md。用户确认保留现有Git作者，不追加额外署名。
+
+- 任务15提交`a9f157a`（109文件）；任务16本地验收通过，准备独立提交和远端收尾。

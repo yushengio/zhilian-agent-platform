@@ -123,6 +123,8 @@ docker compose --env-file NUL -f docker/docker-compose.demo.yaml down
 
 ## 验收
 
+本机测试入口强制不读取 `.env`：请使用 `python -m scripts.testing.run -q`，或通过环境变量提供 `DB_PASSWORD` 和 `REDIS_PASSWORD` 后运行 `python -m pytest -q`；测试仅使用 `zhilian_test` 和 Redis 15 号库。
+
 ```powershell
 python -m pytest -q
 python -m ruff check .
