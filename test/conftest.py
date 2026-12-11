@@ -3,6 +3,7 @@ import os
 import sys
 from pathlib import Path
 
+os.environ["SETTINGS_ENV_FILE"] = "none"
 os.environ["DB_NAME"] = "chenguang_test"
 os.environ["REDIS_DB"] = "15"
 os.environ["JWT_SECRET_KEY"] = (
