@@ -1,0 +1,137 @@
+{
+  "E1": {
+    "platform": {
+      "steps": [
+        {
+          "action": "工具创建页填写并保存",
+          "fields": [
+            "工具名称",
+            "工具描述",
+            "请求 URL",
+            "参数 JSON Schema"
+          ]
+        },
+        {
+          "action": "工具详情测试页执行一次",
+          "fields": [
+            "测试参数 JSON"
+          ]
+        },
+        {
+          "action": "工具列表启用工具",
+          "fields": []
+        },
+        {
+          "action": "Agent 创建页填写并保存",
+          "fields": [
+            "Agent 名称",
+            "模型选择",
+            "系统提示词",
+            "启用工具",
+            "工具选择"
+          ]
+        },
+        {
+          "action": "Agent 详情发布版本",
+          "fields": []
+        },
+        {
+          "action": "Agent 详情启动",
+          "fields": []
+        },
+        {
+          "action": "Agent 测试页验证流式及历史",
+          "fields": [
+            "测试消息"
+          ]
+        }
+      ],
+      "page_steps": 7,
+      "fields": 11,
+      "code_lines": 0
+    },
+    "manual": {
+      "files": {
+        "app.py": 175,
+        "storage.py": 93
+      },
+      "file_count": 2,
+      "code_lines": 268
+    }
+  },
+  "E2": {
+    "platform": {
+      "steps": [
+        {
+          "action": "知识库创建页保存",
+          "fields": [
+            "知识库名称"
+          ]
+        },
+        {
+          "action": "文档页上传合成文本",
+          "fields": [
+            "文本文件"
+          ]
+        },
+        {
+          "action": "工具创建页填写并保存",
+          "fields": [
+            "工具名称",
+            "工具描述",
+            "请求 URL",
+            "参数 JSON Schema"
+          ]
+        },
+        {
+          "action": "工具详情测试页执行一次",
+          "fields": [
+            "测试参数 JSON"
+          ]
+        },
+        {
+          "action": "工具列表启用工具",
+          "fields": []
+        },
+        {
+          "action": "Agent 创建页填写并保存",
+          "fields": [
+            "Agent 名称",
+            "模型选择",
+            "系统提示词",
+            "启用工具",
+            "工具选择",
+            "启用 RAG",
+            "知识库选择"
+          ]
+        },
+        {
+          "action": "Agent 详情发布版本",
+          "fields": []
+        },
+        {
+          "action": "Agent 详情启动",
+          "fields": []
+        },
+        {
+          "action": "Agent 测试页验证流式及历史",
+          "fields": [
+            "测试消息"
+          ]
+        }
+      ],
+      "page_steps": 9,
+      "fields": 15,
+      "code_lines": 0
+    },
+    "manual": {
+      "files": {
+        "app.py": 175,
+        "storage.py": 93,
+        "rag.py": 31
+      },
+      "file_count": 3,
+      "code_lines": 299
+    }
+  }
+}

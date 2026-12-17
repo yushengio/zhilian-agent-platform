@@ -1,0 +1,47 @@
+[
+  {
+    "run": "single-before",
+    "pids": [
+      38276,
+      42048
+    ],
+    "all_exited": true,
+    "pids_absent_now": true
+  },
+  {
+    "run": "single-after",
+    "pids": [
+      7880,
+      24956
+    ],
+    "all_exited": true,
+    "pids_absent_now": true
+  },
+  {
+    "run": "two-after",
+    "pids": [
+      10184,
+      37504
+    ],
+    "all_exited": true,
+    "pids_absent_now": true
+  },
+  {
+    "run": "four-target",
+    "pids": [
+      13260,
+      14392
+    ],
+    "all_exited": true,
+    "pids_absent_now": true
+  },
+  {
+    "run": "low-after",
+    "pids": [
+      11708,
+      47176
+    ],
+    "all_exited": true,
+    "pids_absent_now": true
+  }
+]

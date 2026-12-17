@@ -1,0 +1,5 @@
+@token = 在此粘贴登录返回的 access_token
+
+# 查询当前登录用户
+GET http://localhost:8000/api/v1/users/me
+Authorization: Bearer {{token}}
